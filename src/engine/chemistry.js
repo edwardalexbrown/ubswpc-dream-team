@@ -31,7 +31,29 @@ export function getPairData(chemistry, playerIdA, playerIdB) {
   return chemistry?.pairs?.[key] || null;
 }
 
-function buildLinkReason(tier, m, sCount, isGkBonus, isGkPerfect, isCaptainAura, isCaptainSquad) {
+/**
+ * Return the list of active seasons a card participates in for chemistry scoping.
+ */
+export function getActiveSeasons(card) {
+  if (Array.isArray(card?.seasons) && card.seasons.length > 0) {
+    return card.seasons;
+  }
+  if (card?.season && card.season !== "Career" && card.season !== "All") {
+    return [card.season];
+  }
+  return [];
+}
+
+function buildLinkReason(
+  tier,
+  m,
+  sCount,
+  overlapSeasons,
+  isGkBonus,
+  isGkPerfect,
+  isCaptainAura,
+  isCaptainSquad
+) {
   const parts = [];
   if (isGkPerfect) {
     parts.push(`GK Perfect Link (${m} shared matches, Defence)`);
@@ -44,17 +66,31 @@ function buildLinkReason(tier, m, sCount, isGkBonus, isGkPerfect, isCaptainAura,
     parts.push("Captain Aura (+1 tier)");
   }
   if (parts.length === 0) {
-    if (tier === 3) {
-      parts.push(`Tier 3 Link (${m} matches, ${sCount} seasons)`);
+    if (overlapSeasons.length === 0) {
+      parts.push("Different era (0 overlapping seasons)");
+    } else if (tier === 3) {
+      parts.push(
+        overlapSeasons.length === 1
+          ? `Tier 3 Link (${m} matches in ${overlapSeasons[0]})`
+          : `Tier 3 Link (${m} matches, ${sCount} seasons)`
+      );
     } else if (tier === 2) {
-      parts.push(`Tier 2 Link (${m} matches, ${sCount} seasons)`);
+      parts.push(
+        overlapSeasons.length === 1
+          ? `Tier 2 Link (${m} matches in ${overlapSeasons[0]})`
+          : `Tier 2 Link (${m} matches, ${sCount} seasons)`
+      );
     } else if (tier === 1) {
-      parts.push(`Tier 1 Link (${m} matches)`);
+      parts.push(
+        overlapSeasons.length === 1
+          ? `Tier 1 Link (${m} matches in ${overlapSeasons[0]})`
+          : `Tier 1 Link (${m} matches)`
+      );
     } else {
       parts.push("No shared link");
     }
   } else if (m > 0 && !isGkPerfect) {
-    parts.push(`${m}m/${sCount}s`);
+    parts.push(overlapSeasons.length === 1 ? `${m}m in ${overlapSeasons[0]}` : `${m}m/${sCount}s`);
   }
   return parts.join(" · ");
 }
@@ -75,6 +111,7 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
     sharedMatches: 0,
     sharedSeasons: 0,
     sharedTeams: [],
+    overlappingSeasons: [],
     roleBonus: null,
     reason: "No active link in hand",
   };
@@ -85,18 +122,66 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
 
   const th = config.chemThresholds;
   const pair = getPairData(chemistry, card.playerId, partner.playerId);
-  const m = pair?.m || 0;
-  const sList = Array.isArray(pair?.s) ? pair.s : [];
-  const sCount = sList.length;
-  const tList = Array.isArray(pair?.t) ? pair.t : [];
+
+  const cardSeasons = getActiveSeasons(card);
+  const partnerSeasonSet = new Set(getActiveSeasons(partner));
+  const overlapSeasons = cardSeasons.filter((s) => partnerSeasonSet.has(s));
+
+  let m = 0;
+  const sharedSeasonList = [];
+  const sharedTeamsSet = new Set();
+
+  if (overlapSeasons.length > 0 && pair) {
+    if (pair.bySeason && typeof pair.bySeason === "object") {
+      for (const sk of overlapSeasons) {
+        const entry = pair.bySeason[sk];
+        if (entry && entry.m > 0) {
+          m += entry.m;
+          sharedSeasonList.push(sk);
+          for (const tk of entry.t || []) {
+            sharedTeamsSet.add(tk);
+          }
+        }
+      }
+    } else {
+      const pairSeasons = Array.isArray(pair.s)
+        ? pair.s.filter((s) => overlapSeasons.includes(s))
+        : [];
+      if (pairSeasons.length > 0) {
+        m = pair.m || 0;
+        sharedSeasonList.push(...pairSeasons);
+        for (const tk of pair.t || []) {
+          sharedTeamsSet.add(tk);
+        }
+      }
+    }
+  }
+
+  const sCount = sharedSeasonList.length;
+  const tList = [...sharedTeamsSet].sort();
 
   let tier = 0;
-  if (m >= th.tier3Matches || sCount >= th.tier3Seasons || (m >= 10 && sCount >= 2)) {
-    tier = 3;
-  } else if (m >= th.tier2Matches || sCount >= th.tier2Seasons) {
-    tier = 2;
-  } else if (m >= th.tier1Matches) {
-    tier = 1;
+  if (overlapSeasons.length > 0) {
+    const isMultiSeasonScope = overlapSeasons.length >= 2;
+    if (!isMultiSeasonScope) {
+      if (m >= (th.sameSeasonTier3Matches ?? 8)) {
+        tier = 3;
+      } else if (m >= (th.sameSeasonTier2Matches ?? 4)) {
+        tier = 2;
+      } else if (m >= (th.sameSeasonTier1Matches ?? 1)) {
+        tier = 1;
+      }
+    } else {
+      const comboMatches = th.tier3ComboMatches ?? 10;
+      const comboSeasons = th.tier3ComboSeasons ?? 2;
+      if (m >= th.tier3Matches || sCount >= th.tier3Seasons || (m >= comboMatches && sCount >= comboSeasons)) {
+        tier = 3;
+      } else if (m >= th.tier2Matches || sCount >= th.tier2Seasons) {
+        tier = 2;
+      } else if (m >= th.tier1Matches) {
+        tier = 1;
+      }
+    }
   }
 
   const roleTags = [];
@@ -105,7 +190,7 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
   let isCaptainAura = false;
   let isCaptainSquad = false;
 
-  if (bucket === "defence" && (card.isGK || partner.isGK)) {
+  if (overlapSeasons.length > 0 && bucket === "defence" && (card.isGK || partner.isGK)) {
     if (m >= th.gkPerfectMatches) {
       tier = 3;
       isGkPerfect = true;
@@ -123,11 +208,27 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
 
   if (partner.isCaptainCard) {
     const aura = config.captainAuraBonusTiers ?? 1;
-    tier = Math.min(3, Math.max(1, tier + aura));
-    isCaptainAura = true;
-    roleTags.push("captain_aura");
+    if (aura > 0) {
+      tier = Math.min(3, tier + aura);
+      isCaptainAura = true;
+      roleTags.push("captain_aura");
+    }
 
-    if (pair && sList.includes(partner.season) && tList.includes(partner.team)) {
+    const capSeasonEntry = pair?.bySeason?.[partner.season];
+    const isSameSeasonSquadmate = capSeasonEntry
+      ? overlapSeasons.includes(partner.season) &&
+        capSeasonEntry.m >= 1 &&
+        Array.isArray(capSeasonEntry.t) &&
+        capSeasonEntry.t.includes(partner.team)
+      : Boolean(
+          pair &&
+            overlapSeasons.includes(partner.season) &&
+            Array.isArray(pair.s) &&
+            pair.s.includes(partner.season) &&
+            Array.isArray(pair.t) &&
+            pair.t.includes(partner.team)
+        );
+    if (isSameSeasonSquadmate) {
       tier = Math.max(tier, 3);
       isCaptainSquad = true;
       roleTags.push("captain_squadmate");
@@ -145,8 +246,18 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
     sharedMatches: m,
     sharedSeasons: sCount,
     sharedTeams: tList,
+    overlappingSeasons: overlapSeasons,
     roleBonus: roleTags.length > 0 ? roleTags.join("+") : null,
-    reason: buildLinkReason(tier, m, sCount, isGkBonus, isGkPerfect, isCaptainAura, isCaptainSquad),
+    reason: buildLinkReason(
+      tier,
+      m,
+      sCount,
+      overlapSeasons,
+      isGkBonus,
+      isGkPerfect,
+      isCaptainAura,
+      isCaptainSquad
+    ),
   };
 }
 

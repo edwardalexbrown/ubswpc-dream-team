@@ -94,7 +94,9 @@ function getRuntimeConfig() {
 
 function roleBadgesHtml(card) {
   let html = `<span class="badge">${esc(card.tier)}</span>`;
-  html += `<span class="badge">${esc(card.season)} · ${esc(card.team)}</span>`;
+  const eras = Array.isArray(card.seasons) && card.seasons.length > 0 ? card.seasons : [card.season];
+  const seasonLabel = eras.length > 1 ? `${eras.length} Seasons` : card.season;
+  html += `<span class="badge" title="${esc(eras.join(", "))}">${esc(seasonLabel)} · ${esc(card.team)}</span>`;
   html += `<span class="badge">${esc(card.gender)}</span>`;
   if (card.isGK) {
     html += `<span class="badge badge-gk">${card.isHybridGK ? "GK/Outfield" : "GK"}</span>`;
@@ -343,7 +345,7 @@ function renderSetupPanel() {
         ${s.mode === "club_squad" ? `
           <label>Simulated Collection:
             <select id="cfgColSim">
-              <option value="full" ${s.collectionSim === "full" ? "selected" : ""}>Full 400 Cards</option>
+              <option value="full" ${s.collectionSim === "full" ? "selected" : ""}>Full Collection (${appState.cardsData?.cards?.length ?? "All"} Cards)</option>
               <option value="25" ${s.collectionSim === "25" ? "selected" : ""}>Random 25 Cards</option>
               <option value="15" ${s.collectionSim === "15" ? "selected" : ""}>Locked 15 Cards (&lt;20 Test)</option>
             </select>
@@ -448,14 +450,16 @@ function renderClubSquadView() {
     })
     .join("");
 
+  const selectedPlayerIds = new Set(selectedCards.map((c) => c.playerId));
   const rowsHtml = filtered
     .slice(0, 120)
     .map((raw) => {
       const card = sanitizeCard(raw, { revealStats: appState.setup.revealOwnStats });
       const selected = s.selectedIds.includes(card.id);
+      const samePlayerInSquad = !selected && selectedPlayerIds.has(card.playerId);
       return `
         <tr class="${selected ? "selected-row" : ""}">
-          <td><strong>${esc(card.name)}</strong></td>
+          <td><strong>${esc(card.name)}</strong>${samePlayerInSquad ? ' <span class="badge badge-warn">Player in squad</span>' : ""}</td>
           <td>${roleBadgesHtml(card)}</td>
           <td>${card.stats ? `GPG ${formatStatVal(card.stats.gpg)} | WR ${formatStatVal(card.stats.winRate)}% | Conc ${formatStatVal(card.stats.concededPerGame)}` : '<span class="muted">Hidden</span>'}</td>
           <td><button class="btn-squad-toggle" data-card-id="${esc(card.id)}">${selected ? "Remove" : "Add"}</button></td>
@@ -484,7 +488,7 @@ function renderClubSquadView() {
       <div class="row" style="margin:10px 0;">
         <input id="squadSearch" type="text" placeholder="Search player or season..." value="${esc(s.search)}" />
         <select id="squadTierFilter">
-          ${["All", "Career", "Season", "EUSA", "Talisman", "Immortal"]
+          ${["All", "Season", "Veteran", "Legacy", "EUSA", "Talisman", "Immortal"]
             .map((t) => `<option value="${t}" ${s.tierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
             .join("")}
         </select>
@@ -868,24 +872,40 @@ function renderInspectorTab() {
   if (ins.selectedCardId && appState.cardsById.has(ins.selectedCardId)) {
     const selCard = appState.cardsById.get(ins.selectedCardId);
     const cfg = getRuntimeConfig();
-    const seenPartners = new Set();
-    const partners = [];
+    const cardsByPlayer = new Map();
 
     for (const other of cards) {
-      if (other.playerId === selCard.playerId || seenPartners.has(other.playerId)) continue;
+      if (other.playerId === selCard.playerId) continue;
       const key =
         selCard.playerId < other.playerId
           ? `${selCard.playerId}|${other.playerId}`
           : `${other.playerId}|${selCard.playerId}`;
       const pair = appState.chemistryData.pairs[key];
       if (!pair) continue;
-      seenPartners.add(other.playerId);
-      const atk = evaluatePairLink(selCard, other, "attack", appState.chemistryData, cfg);
-      const def = evaluatePairLink(selCard, other, "defence", appState.chemistryData, cfg);
+      if (!cardsByPlayer.has(other.playerId)) {
+        cardsByPlayer.set(other.playerId, { pair, editions: [] });
+      }
+      cardsByPlayer.get(other.playerId).editions.push(other);
+    }
+
+    const partners = [];
+    for (const { pair, editions } of cardsByPlayer.values()) {
+      let bestPick = null;
+      for (const other of editions) {
+        const atk = evaluatePairLink(selCard, other, "attack", appState.chemistryData, cfg);
+        const def = evaluatePairLink(selCard, other, "defence", appState.chemistryData, cfg);
+        const score = (atk.tier + def.tier) * 1000 + atk.sharedMatches * 10 + (other.tier === "Veteran" ? 1 : 0);
+        if (!bestPick || score > bestPick.score) {
+          bestPick = { other, atk, def, score };
+        }
+      }
+      const { other, atk, def } = bestPick;
       partners.push({
         name: other.name,
+        edition: `${other.tier} (${other.season})`,
         isGK: other.isGK,
-        m: pair.m,
+        scopedM: atk.sharedMatches,
+        careerM: pair.m,
         seasons: pair.s.join(", "),
         teams: pair.t.join(", "),
         atkTier: atk.tier,
@@ -893,20 +913,21 @@ function renderInspectorTab() {
         defReason: def.reason,
       });
     }
-    partners.sort((a, b) => b.m - a.m || a.name.localeCompare(b.name));
+    partners.sort((a, b) => b.scopedM - a.scopedM || b.careerM - a.careerM || a.name.localeCompare(b.name));
 
     partnerPanelHtml = `
       <div class="panel">
-        <h4>Chemistry Partners for ${esc(selCard.name)} (${roleBadgesHtml(selCard)}) — ${partners.length} teammates</h4>
+        <h4>Chemistry Partners for ${esc(selCard.name)} (${roleBadgesHtml(selCard)}) — ${partners.length} teammates (showing strongest partner edition)</h4>
         <div class="scroll-table" style="max-height:240px;margin-top:8px;">
           <table>
-            <thead><tr><th>Partner</th><th>Shared Matches</th><th>Seasons</th><th>Teams</th><th>ATK Tier</th><th>DEF Tier</th><th>Notes</th></tr></thead>
+            <thead><tr><th>Partner</th><th>Best Edition</th><th>Era / Career M</th><th>Seasons</th><th>Teams</th><th>ATK Tier</th><th>DEF Tier</th><th>Notes</th></tr></thead>
             <tbody>
               ${partners
                 .map(
                   (p) => `<tr>
                     <td><strong>${esc(p.name)}</strong>${p.isGK ? ' <span class="badge badge-gk">GK</span>' : ""}</td>
-                    <td>${p.m}</td>
+                    <td>${esc(p.edition)}</td>
+                    <td>${p.scopedM} / ${p.careerM}</td>
                     <td>${esc(p.seasons)}</td>
                     <td>${esc(p.teams)}</td>
                     <td>T${p.atkTier}</td>
@@ -914,7 +935,7 @@ function renderInspectorTab() {
                     <td class="muted">${esc(p.defReason)}</td>
                   </tr>`
                 )
-                .join("") || '<tr><td colspan="7" class="muted">No shared BUCS matches logged.</td></tr>'}
+                .join("") || '<tr><td colspan="8" class="muted">No shared BUCS matches logged.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -928,7 +949,7 @@ function renderInspectorTab() {
       <div class="row" style="margin-bottom:8px;">
         <input id="insSearch" type="text" placeholder="Search player name..." value="${esc(ins.search)}" />
         <select id="insGender">${["All", "Open", "Female"].map((v) => `<option value="${v}" ${ins.gender === v ? "selected" : ""}>Pool: ${v}</option>`).join("")}</select>
-        <select id="insTier">${["All", "Career", "Season", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
+        <select id="insTier">${["All", "Season", "Veteran", "Legacy", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
         <select id="insRole">
           <option value="All" ${ins.role === "All" ? "selected" : ""}>Role: All</option>
           <option value="GK" ${ins.role === "GK" ? "selected" : ""}>GK (incl. Hybrid)</option>

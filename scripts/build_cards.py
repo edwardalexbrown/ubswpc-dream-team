@@ -364,6 +364,7 @@ def build_card(
     positions: dict[str, str],
     is_captain: bool = False,
     best_season_gpg_override: float | None = None,
+    seasons: list[str] | None = None,
     extra: dict | None = None,
 ) -> dict:
     pid = to_player_id(player_key)
@@ -381,8 +382,16 @@ def build_card(
         "immortal": "Immortal",
         "eusa": "EUSA",
         "season": "Season",
-        "career": "Career",
+        "veteran": "Veteran",
+        "legacy": "Legacy",
     }
+    if seasons is not None:
+        card_seasons = list(seasons)
+    elif card_type in ("veteran", "legacy") or season in ("Career", "All"):
+        card_seasons = sorted({m["season"] for m in scope_matches})
+    else:
+        card_seasons = [season]
+
     card = {
         "id": card_id,
         "playerId": pid,
@@ -391,6 +400,7 @@ def build_card(
         "type": card_type,
         "tier": tier_map.get(card_type, card_type.title()),
         "season": season,
+        "seasons": card_seasons,
         "team": team,
         "isGK": is_gk,
         "isHybridGK": is_hybrid,
@@ -631,7 +641,10 @@ def build_audit_report(
     lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>={MIN_CAREER_APPS} apps: {elig_open} Open, {elig_fem} Female)")
 
     lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
-    lines.append(f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} {'Career':>7} {'Season':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6}")
+    lines.append(
+        f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} "
+        f"{'Season':>7} {'Veteran':>7} {'Legacy':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6} {'Total':>6}"
+    )
     for g in ("Open", "Female"):
         gm = [m for m in matches if m["gender"] == g]
         sht = sum(1 for m in gm if m["players"])
@@ -640,17 +653,17 @@ def build_audit_report(
         p_cnt = elig_open if g == "Open" else elig_fem
         lines.append(
             f"  {g:<10} {len(gm):>7} {sht:>7} {sc:>8} {100*sc/len(gm):>7.1f}% {p_cnt:>8} "
-            f"{sum(c['type']=='career' for c in gc):>7} {sum(c['type']=='season' for c in gc):>7} "
-            f"{sum(c['type']=='captain' for c in gc):>8} {sum(c['type']=='eusa' for c in gc):>5} "
-            f"{sum(c['type']=='immortal' for c in gc):>6}"
+            f"{sum(c['type']=='season' for c in gc):>7} {sum(c['type']=='veteran' for c in gc):>7} "
+            f"{sum(c['type']=='legacy' for c in gc):>7} {sum(c['type']=='captain' for c in gc):>8} "
+            f"{sum(c['type']=='eusa' for c in gc):>5} {sum(c['type']=='immortal' for c in gc):>6} {len(gc):>6}"
         )
     all_sht = sum(1 for m in matches if m["players"])
     all_sc = sum(1 for m in matches if m["has_scorers"])
     lines.append(
         f"  {'TOTAL':<10} {len(matches):>7} {all_sht:>7} {all_sc:>8} {100*all_sc/len(matches):>7.1f}% {len(eligible_players):>8} "
-        f"{sum(c['type']=='career' for c in cards):>7} {sum(c['type']=='season' for c in cards):>7} "
-        f"{sum(c['type']=='captain' for c in cards):>8} {sum(c['type']=='eusa' for c in cards):>5} "
-        f"{sum(c['type']=='immortal' for c in cards):>6}"
+        f"{sum(c['type']=='season' for c in cards):>7} {sum(c['type']=='veteran' for c in cards):>7} "
+        f"{sum(c['type']=='legacy' for c in cards):>7} {sum(c['type']=='captain' for c in cards):>8} "
+        f"{sum(c['type']=='eusa' for c in cards):>5} {sum(c['type']=='immortal' for c in cards):>6} {len(cards):>6}"
     )
 
     lines.append("\n3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE")
@@ -675,15 +688,21 @@ def build_audit_report(
         lines.append(f"  {sk:<10} {tk:<5} {g:<7} {len(sub):>6} {sht:>6} {sc:>7} {100*sc/len(sub):>7.1f}%")
 
     lines.append("\n5. STAT CATEGORY ELIGIBILITY (% NON-NULL CARDS — ANTI-DUD READINESS)")
-    lines.append(f"  {'Stat Key':<18} {'Bucket':<8} {'Career Open':>11} {'Career Fem':>10} {'Season Open':>11} {'Season Fem':>10}")
+    lines.append(
+        f"  {'Stat Key':<18} {'Bucket':<8} {'Season Open':>11} {'Season Fem':>10} "
+        f"{'Vet Open':>8} {'Vet Fem':>8} {'Legacy Open':>11} {'Legacy Fem':>10}"
+    )
     for skey, meta in STAT_META.items():
         vals = []
-        for ctype in ("career", "season"):
+        for ctype in ("season", "veteran", "legacy"):
             for g in ("Open", "Female"):
                 sub = [c for c in cards if c["type"] == ctype and c["gender"] == g]
                 pct = (100.0 * sum(1 for c in sub if c["stats"].get(skey) is not None) / len(sub)) if sub else 0.0
                 vals.append(f"{pct:5.1f}%")
-        lines.append(f"  {skey:<18} {meta['bucket']:<8} {vals[0]:>11} {vals[1]:>10} {vals[2]:>11} {vals[3]:>10}")
+        lines.append(
+            f"  {skey:<18} {meta['bucket']:<8} {vals[0]:>11} {vals[1]:>10} "
+            f"{vals[2]:>8} {vals[3]:>8} {vals[4]:>11} {vals[5]:>10}"
+        )
     lines.append("  Note: All Defence/Team/Longevity stats (except awayWinRate on short runs) have 100% coverage across eras.")
     lines.append("  Note: gpgVsTop3 is 0% until data/league_top3.json is populated from league-table screenshots.")
 
@@ -788,19 +807,9 @@ def main() -> None:
 
     cards: list[dict] = []
 
-    # 1. Career cards
-    for pk in eligible:
-        ms = player_matches[pk]
-        gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
-        best_sgpg = max(player_season_gpgs[pk]) if player_season_gpgs[pk] else None
-        cards.append(build_card(
-            f"career|{to_player_id(pk)}", pk, display_names[pk], gender,
-            "career", "Career", "All", ms, gk_keys, hybrid_gk_keys, positions,
-            best_season_gpg_override=best_sgpg,
-        ))
-
-    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets, skipping <50% scorer regular seasons)
+    # 1. Regular Season & EUSA 2023 cards (>=50% of available team sheets, skipping <50% scorer regular seasons)
     skipped_low_scorer_seasons: list[tuple[str, str]] = []
+    players_with_season_card: set[str] = set()
     for (sk, tk), ms in sorted(st_matches.items()):
         sheeted = [m for m in ms if m["players"]]
         avail = len(sheeted)
@@ -819,13 +828,43 @@ def main() -> None:
                     st_p_apps[pk].append(m)
         for pk, p_ms in sorted(st_p_apps.items()):
             if len(p_ms) * 2 >= avail:
+                players_with_season_card.add(pk)
                 cid = f"{ctype}|{sk}|{tk}|{to_player_id(pk)}"
                 cards.append(build_card(
                     cid, pk, display_names[pk], gender,
                     ctype, sk, tk, p_ms, gk_keys, hybrid_gk_keys, positions,
                 ))
 
-    # 3. Special Captain cards (skip <50% scorer seasons and in-progress seasons)
+    # 2. Veteran cards (3+ distinct seasons played, incl. EUSA 2023 & in-progress 26-27; coexists with all cards)
+    for pk in eligible:
+        ms = player_matches[pk]
+        played_seasons = sorted({m["season"] for m in ms})
+        if len(played_seasons) >= 3:
+            gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
+            best_sgpg = max(player_season_gpgs[pk]) if player_season_gpgs[pk] else None
+            cards.append(build_card(
+                f"veteran|{to_player_id(pk)}", pk, display_names[pk], gender,
+                "veteran", "Career", "All", ms, gk_keys, hybrid_gk_keys, positions,
+                best_season_gpg_override=best_sgpg,
+                seasons=played_seasons,
+            ))
+
+    # 3. Temporary Legacy fallback cards (0 qualifying Season/EUSA cards so nobody is dropped while [TBD])
+    for pk in eligible:
+        if pk in players_with_season_card:
+            continue
+        ms = player_matches[pk]
+        played_seasons = sorted({m["season"] for m in ms})
+        gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
+        best_sgpg = max(player_season_gpgs[pk]) if player_season_gpgs[pk] else None
+        cards.append(build_card(
+            f"legacy|{to_player_id(pk)}", pk, display_names[pk], gender,
+            "legacy", "Career", "All", ms, gk_keys, hybrid_gk_keys, positions,
+            best_season_gpg_override=best_sgpg,
+            seasons=played_seasons,
+        ))
+
+    # 4. Special Captain (Talisman) cards (skip <50% scorer seasons and in-progress seasons)
     skipped_st_set = set(skipped_low_scorer_seasons)
     for (sk, tk), cap_keys in sorted(captains_map.items()):
         if (sk, tk) in skipped_st_set or sk in IN_PROGRESS_SEASONS:
@@ -845,7 +884,7 @@ def main() -> None:
                 is_captain=True,
             ))
 
-    # 4. Dev-approved Immortal cards (max 1 per player; excludes in-progress seasons; allows <3 app one-offs)
+    # 5. Dev-approved Immortal cards (max 1 per player; excludes in-progress seasons; allows <3 app one-offs)
     seen_immortal_players: set[str] = set()
     for entry in immortals_cfg.get("approved", []):
         pk = norm_key(entry["player"])
@@ -895,21 +934,35 @@ def main() -> None:
         if len(unc) > 2:
             uncovered_gk_seasons.append((sk, tk, len(unc), len(sheeted), unc))
 
-    # Chemistry pairs
+    # Chemistry pairs (career totals + per-season bySeason breakdown)
     pair_matches: defaultdict[tuple[str, str], int] = defaultdict(int)
+    pair_scored: defaultdict[tuple[str, str], int] = defaultdict(int)
     pair_seasons: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
     pair_teams: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    pair_by_season: defaultdict[tuple[str, str], dict[str, dict]] = defaultdict(dict)
 
     for m in matches:
-        elig_on_sheet = sorted(to_player_id(pk) for pk in m["players"] if pk in eligible_set)
+        sheet_pid_goals: defaultdict[str, int] = defaultdict(int)
+        for pk, g_val in m["players"].items():
+            if pk in eligible_set:
+                sheet_pid_goals[to_player_id(pk)] += g_val
+        elig_on_sheet = sorted(sheet_pid_goals.keys())
+        sk = m["season"]
+        tk = m["team"]
         for i in range(len(elig_on_sheet)):
             a = elig_on_sheet[i]
             for j in range(i + 1, len(elig_on_sheet)):
                 b = elig_on_sheet[j]
                 pair = (a, b)
+                scored_together = 1 if (m["has_scorers"] and sheet_pid_goals[a] >= 1 and sheet_pid_goals[b] >= 1) else 0
                 pair_matches[pair] += 1
-                pair_seasons[pair].add(m["season"])
-                pair_teams[pair].add(m["team"])
+                pair_scored[pair] += scored_together
+                pair_seasons[pair].add(sk)
+                pair_teams[pair].add(tk)
+                s_bucket = pair_by_season[pair].setdefault(sk, {"m": 0, "g": 0, "t": set()})
+                s_bucket["m"] += 1
+                s_bucket["g"] += scored_together
+                s_bucket["t"].add(tk)
 
     id_to_gender = {
         to_player_id(pk): ("Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open")
@@ -930,8 +983,17 @@ def main() -> None:
             cross_pairs += 1
         chem_pairs[f"{pair[0]}|{pair[1]}"] = {
             "m": cnt,
+            "g": pair_scored[pair],
             "s": sorted(pair_seasons[pair]),
             "t": sorted(pair_teams[pair]),
+            "bySeason": {
+                sk: {
+                    "m": sdata["m"],
+                    "g": sdata["g"],
+                    "t": sorted(sdata["t"]),
+                }
+                for sk, sdata in sorted(pair_by_season[pair].items())
+            },
         }
 
     chem_meta = {

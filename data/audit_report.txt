@@ -14,10 +14,10 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
   Players                   : 224 unique -> 171 eligible (>=3 apps: 88 Open, 83 Female)
 
 2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY
-  Group      Matches  Sheets  Scorers  Scorer%  Players  Career  Season Talisman  EUSA Immort
-  Open           114     111       99    86.8%       88      88     137       11    12      0
-  Female         100      99       54    54.0%       83      83      65        4     0      0
-  TOTAL          214     210      153    71.5%      171     171     202       15    12      0
+  Group      Matches  Sheets  Scorers  Scorer%  Players  Season Veteran  Legacy Talisman  EUSA Immort  Total
+  Open           114     111       99    86.8%       88     137      34      14       11    12      0    208
+  Female         100      99       54    54.0%       83      65      24      49        4     0      0    142
+  TOTAL          214     210      153    71.5%      171     202      58      63       15    12      0    350
 
 3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE
   Era & Gender           Matches  Sheets  Scorers   Sheet%  Scorer%
@@ -55,23 +55,23 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
   EUSA 2023  1st   Open         8      8       8   100.0%
 
 5. STAT CATEGORY ELIGIBILITY (% NON-NULL CARDS — ANTI-DUD READINESS)
-  Stat Key           Bucket   Career Open Career Fem Season Open Season Fem
-  gpg                attack         96.6%      78.3%      100.0%     100.0%
-  bestGameGoals      attack         96.6%      78.3%      100.0%     100.0%
-  bestSeasonGpg      attack         96.6%      78.3%      100.0%     100.0%
-  scoringStreak      attack         96.6%      78.3%      100.0%     100.0%
-  gpgVsWelsh         attack         93.2%      67.5%       81.8%      98.5%
-  gpgVsTop3          attack          0.0%       0.0%        0.0%       0.0%
-  winRate            defence       100.0%     100.0%      100.0%     100.0%
-  awayWinRate        defence        98.9%      96.4%       95.6%     100.0%
-  concededPerGame    defence       100.0%     100.0%      100.0%     100.0%
-  cleanestGame       defence       100.0%     100.0%      100.0%     100.0%
-  goalDiffPerGame    defence       100.0%     100.0%      100.0%     100.0%
-  biggestWinMargin   defence        96.6%      80.7%       92.0%      69.2%
-  appearances        defence       100.0%     100.0%      100.0%     100.0%
-  appsPerSeason      defence       100.0%     100.0%      100.0%     100.0%
-  cupApps            defence       100.0%     100.0%      100.0%     100.0%
-  teammatesCount     defence       100.0%     100.0%      100.0%     100.0%
+  Stat Key           Bucket   Season Open Season Fem Vet Open  Vet Fem Legacy Open Legacy Fem
+  gpg                attack        100.0%     100.0%   100.0%   100.0%       78.6%      63.3%
+  bestGameGoals      attack        100.0%     100.0%   100.0%   100.0%       78.6%      63.3%
+  bestSeasonGpg      attack        100.0%     100.0%   100.0%   100.0%       78.6%      63.3%
+  scoringStreak      attack        100.0%     100.0%   100.0%   100.0%       78.6%      63.3%
+  gpgVsWelsh         attack         81.8%      98.5%   100.0%    91.7%       71.4%      44.9%
+  gpgVsTop3          attack          0.0%       0.0%     0.0%     0.0%        0.0%       0.0%
+  winRate            defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  awayWinRate        defence        95.6%     100.0%   100.0%   100.0%       92.9%      93.9%
+  concededPerGame    defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  cleanestGame       defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  goalDiffPerGame    defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  biggestWinMargin   defence        92.0%      69.2%   100.0%    95.8%       85.7%      75.5%
+  appearances        defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  appsPerSeason      defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  cupApps            defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
+  teammatesCount     defence       100.0%     100.0%   100.0%   100.0%      100.0%     100.0%
   Note: All Defence/Team/Longevity stats (except awayWinRate on short runs) have 100% coverage across eras.
   Note: gpgVsTop3 is 0% until data/league_top3.json is populated from league-table screenshots.
 

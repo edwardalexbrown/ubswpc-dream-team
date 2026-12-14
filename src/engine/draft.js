@@ -28,6 +28,11 @@ export function sanitizeCard(card, { revealStats = false } = {}) {
     type: card.type,
     tier: card.tier,
     season: card.season,
+    seasons: Array.isArray(card.seasons)
+      ? [...card.seasons]
+      : card.season && card.season !== "Career" && card.season !== "All"
+        ? [card.season]
+        : [],
     team: card.team,
     isGK: Boolean(card.isGK),
     isHybridGK: Boolean(card.isHybridGK),
@@ -184,6 +189,12 @@ export function pickDraftCandidate(draftState, cardId, cards, rawConfig) {
   const card = poolCards.find((c) => c.id === cardId);
   if (!card) {
     throw new Error(`Card ${cardId} not found in pool ${draftState.pool}`);
+  }
+  if (
+    draftState.pickedPlayerIds.includes(card.playerId) ||
+    (draftState.excludePlayerIds || []).includes(card.playerId)
+  ) {
+    throw new Error(`Max 1 copy per player allowed: ${card.name} (${card.playerId}) already drafted`);
   }
 
   const pickedIds = [...draftState.pickedIds, card.id];

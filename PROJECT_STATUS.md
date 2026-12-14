@@ -1,6 +1,6 @@
 # UBSWPC Dream Team — Project Status
 
-**Current Stage:** Stage 1 In Progress — Head-to-Head Engine & Dev Sandbox built; Season-first + Veteran & Era Chemistry spec locked (ready for quick Spoke patch before Stage 2)
+**Current Stage:** Stage 1 In Progress — Season-first + Veteran (`58`), Legacy fallback (`63`), Era-Aware Chemistry (`bySeason`), and Global Max 1 copy/`playerId` implemented & verified (`12/12` engine tests passing in Dev Sandbox; ready for playtest / Stage 2)
 
 ## Build Roadmap
 - [x] **Stage 0a:** Create standalone repo, thin `AGENTS.md`, section docs, and copy raw BUCS data snapshot
@@ -18,6 +18,7 @@
 3. **Early Women's / 0-Season Legacy Players:** Decide permanent handling for the 63 players (`49` Female, `14` Open) with `>= 3` career appearances but `0` qualifying Season cards due to early missing scorer sheets (retaining a temporary fallback career card for now so they are not dropped).
 
 ## Changelog
+- **2026-12-14:** Implemented Season-first + Veteran (`58` cards: `34` Open, `24` Female) + temporary `Legacy` fallback (`63` cards: `14` Open, `49` Female) card pipeline (`350` total cards across `171` players), per-season `chemistry.json` `bySeason` (`2,381` pairs), Era-Aware Chemistry (`1/4/8` same-season vs multi-season Veteran bridging + global Talisman Aura vs same-season `captain_squadmate`), Global Max 1 copy/`playerId` enforcement, and Dev Sandbox tier filters (`12/12` pure JS engine self-tests passing).
 - **2026-12-14:** Locked Season-first + Veteran (`tier: "Veteran"`, `3+` seasons incl. EUSA & `26-27`) card model, era-aware chemistry with per-season `chemistry.json` counts (`bySeason`), global Max 1 copy per `playerId` rule, and deferred 63 early 0-season legacy players (`[TBD]`); added `docs/IDEAS_BACKLOG.md` (Idea #1: Season Team Sets), Workflow Cheat-Sheet in `docs/CONVERSATION_PROMPTS.md`, and Rule 5 (Model Tips) in `AGENTS.md`.
 - **2026-12-14:** Built pure JS Head-to-Head engine in `src/engine/` (`config.js`, `rng.js`, `chemistry.js`, `categories.js`, `draft.js`, `match.js`, `ai.js`, `tests.js`, `index.js`) with Blind Draft, Club Squad (`>= 20`), Snake 1-of-2 cross-bucket categories, dynamic 3-tier chemistry + GK/Captain boosts, tiebreaker deck-return + 2-draw anti-stall guarantee, and zero-art Dev Sandbox (`src/ui/sandbox.html`, `src/ui/sandbox.js`, `scripts/serve_sandbox.py`).
 - **2026-12-14:** Locked **Talisman** as the Special Captain tier name (`tier: "Talisman"` on `captain` cards, `tier: "Immortal"` on `immortal` cards) and marked Stage 0b complete.
