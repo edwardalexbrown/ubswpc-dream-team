@@ -31,6 +31,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   gkDefenceMinTier: 1,
   captainAuraBonusTiers: 1,
   minClubSquadCollection: 20,
+  clubSquadCompDeckSize: 10,
   blindDraftOfferSize: 3,
   percentCappedStats: Object.freeze(["winRate", "awayWinRate"]),
   signedStats: Object.freeze(["goalDiffPerGame"]),

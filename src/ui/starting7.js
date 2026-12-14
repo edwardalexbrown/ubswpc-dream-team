@@ -3,7 +3,7 @@
  * Reuses evaluatePairLink & DEFAULT_CONFIG from ../engine/index.js.
  */
 
-import { DEFAULT_CONFIG, mergeConfig, evaluatePairLink, evaluateStarting7 } from "../engine/index.js";
+import { DEFAULT_CONFIG, mergeConfig, evaluatePairLink, evaluateStarting7, computeStarting7SquadStats } from "../engine/index.js";
 
 const SLOTS = [
   { id: "pit", label: "Pit / CF", short: "CF", x: 400, y: 70, requiresGK: false },
@@ -189,7 +189,6 @@ function assignCardToSlot(slotId, cardId, cardsById) {
   const slot = SLOT_BY_ID.get(slotId);
   const card = cardsById.get(cardId);
   if (!slot || !card) return;
-  if (slot.requiresGK && !card.isGK) return;
 
   const usedPlayers = getUsedPlayerIdSet(cardsById, slotId);
   if (usedPlayers.has(card.playerId)) return;
@@ -301,6 +300,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     slotCards[slot.id] = cid ? cardsById.get(cid) || null : null;
   }
   const s7Eval = evaluateStarting7(slotCards, chemistryData);
+  const squadStats = computeStarting7SquadStats(slotCards, s7Eval);
 
   // Evaluate all active edges
   const edgeEvaluations = new Map();
@@ -411,8 +411,9 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
             ? `<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(card.name)}">${esc(card.name)}</div>
                <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                  ${esc(card.tier)} · ${esc(card.season)} · ${esc(card.team)}
+                 ${slot.requiresGK && !card.isGK ? `<span class="badge" style="border-color:#d97706;color:#b45309;margin-left:3px;">OOP GK</span>` : ""}
                </div>`
-            : `<div class="muted" style="font-size:11px;">${slot.requiresGK ? "Click to pick GK" : "Click to pick player"}</div>`
+            : `<div class="muted" style="font-size:11px;">${slot.requiresGK ? "Click to pick GK (or outfield)" : "Click to pick player"}</div>`
         }
       </div>
     `;
@@ -431,7 +432,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     if (p.tier !== "All" && c.tier !== p.tier) return false;
     if (p.season !== "All" && c.season !== p.season) return false;
     if (p.team !== "All" && c.team !== p.team) return false;
-    if ((p.gkOnly || activeSlot.requiresGK) && !c.isGK) return false;
+    if (p.gkOnly && !c.isGK) return false;
     if (p.hideUsedPlayers && usedPlayerIds.has(c.playerId)) return false;
     if (q) {
       const hay = `${c.name} ${c.season} ${c.team} ${c.tier}`.toLowerCase();
@@ -443,9 +444,9 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
   const collectionRowsHtml = filteredCards.slice(0, 120).map((c) => {
     const isDuplicatePlayer = usedPlayerIds.has(c.playerId);
     const isPlacedHere = s7State.lineup[activeSlot.id] === c.id;
-    const gkBlocked = activeSlot.requiresGK && !c.isGK;
-    const disabled = isDuplicatePlayer || gkBlocked;
-    const btnLabel = isPlacedHere ? "Selected" : isDuplicatePlayer ? "In 7" : gkBlocked ? "GK Only" : "Add";
+    const isOutfieldInGk = activeSlot.requiresGK && !c.isGK;
+    const disabled = isDuplicatePlayer;
+    const btnLabel = isPlacedHere ? "Selected" : isDuplicatePlayer ? "In 7" : isOutfieldInGk ? "Add (OOP)" : "Add";
 
     return `
       <tr>
@@ -535,6 +536,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           <span class="badge" style="border-color:${esc(s7State.colors.tier23)};color:${esc(s7State.colors.tier23)};">Green (2): ${counts.tier23}</span>
           <span class="badge" style="border-color:${esc(s7State.colors.tier1)};color:${esc(s7State.colors.tier1)};">Orange (1): ${counts.tier1}</span>
           <span class="badge" style="border-color:${esc(s7State.colors.none)};color:${esc(s7State.colors.none)};">Dead (0): ${counts.none}</span>
+          ${s7Eval.gkOutOfPosition ? `<span class="badge" style="border-color:#d97706;color:#b45309;">Outfield in GK (0 chem, 2× conc)</span>` : ""}
         </div>
         <div class="row" style="gap:6px;">
           <button type="button" id="s7BtnToggleSettings">${s7State.showSettings ? "Hide Settings" : "Link & Colour Settings"}</button>
@@ -566,6 +568,15 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           </div>
         </div>
 
+        <div class="panel">
+          <strong>Squad Stats (Chemistry-Scaled)</strong>
+          <div class="row" style="gap:14px;margin-top:6px;font-size:13px;">
+            <span>Win Rate: <strong>${squadStats.scaled.winRate !== null ? squadStats.scaled.winRate.toFixed(1) + "%" : "—"}</strong> <span class="muted">(raw ${squadStats.raw.winRate !== null ? squadStats.raw.winRate.toFixed(1) + "%" : "—"})</span></span>
+            <span>Goals/Game: <strong>${squadStats.scaled.goalsPerGameRounded}</strong> <span class="muted">(${squadStats.scaled.goalsPerGame.toFixed(2)}, raw ${squadStats.raw.goalsPerGame.toFixed(2)})</span></span>
+            <span>Conceded/Game: <strong>${squadStats.scaled.concededPerGame !== null ? squadStats.scaled.concededPerGame.toFixed(2) : "—"}</strong> <span class="muted">(raw ${squadStats.raw.concededPerGame !== null ? squadStats.raw.concededPerGame.toFixed(2) : "—"})</span></span>
+          </div>
+        </div>
+
         <div class="panel" id="s7LinkInspector">
           ${renderLinkInspector(edgeEvaluations)}
         </div>
@@ -576,7 +587,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           <div>
             <strong>Collection Picker</strong>
             <span class="badge">Target Slot: <strong>${esc(activeSlot.label)}</strong></span>
-            ${activeSlot.requiresGK ? `<span class="badge badge-gk">GK Required</span>` : ""}
+            ${activeSlot.requiresGK ? `<span class="badge badge-gk">GK Preferred (OOP allowed w/ penalty)</span>` : ""}
           </div>
           <label style="font-size:12px;">
             <input type="checkbox" id="s7AutoAdvance" ${p.autoAdvance ? "checked" : ""} />
@@ -601,7 +612,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
         </div>
 
         <div class="row" style="gap:12px;margin-bottom:8px;font-size:12px;">
-          <label><input type="checkbox" id="s7GkOnly" ${p.gkOnly || activeSlot.requiresGK ? "checked" : ""} ${activeSlot.requiresGK ? "disabled" : ""} /> GK only</label>
+          <label><input type="checkbox" id="s7GkOnly" ${p.gkOnly ? "checked" : ""} /> GK only</label>
           <label><input type="checkbox" id="s7HideUsed" ${p.hideUsedPlayers ? "checked" : ""} /> Hide players already in 7</label>
           <span class="muted">Showing ${Math.min(120, filteredCards.length)} of ${filteredCards.length} matching cards (${cards.length} total)</span>
         </div>
@@ -670,9 +681,6 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
       const sourceSlot = SLOT_BY_ID.get(sourceSlotId);
       const targetSlot = SLOT_BY_ID.get(targetSlotId);
       if (!sourceCard || !sourceSlot || !targetSlot) return;
-
-      if (targetSlot.requiresGK && !sourceCard.isGK) return;
-      if (sourceSlot.requiresGK && targetCard && !targetCard.isGK) return;
 
       s7State.lineup[targetSlotId] = sourceCardId;
       s7State.lineup[sourceSlotId] = targetCardId || null;

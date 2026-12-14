@@ -557,6 +557,80 @@ export function evaluateStarting7(slots, chemistryData) {
     edges,
     gkOutOfPosition,
     duplicatePlayerIds,
-    valid: duplicatePlayerIds.length === 0 && !gkOutOfPosition,
+    // Outfielders in GK are allowed (penalised via 0 chem + 0-share squad stats), so only duplicates invalidate.
+    valid: duplicatePlayerIds.length === 0,
+  };
+}
+
+/**
+ * Chemistry-scaled Starting 7 squad stats.
+ *
+ * Each filled slot contributes its stats scaled by its chemistry share (`chem / maxChem`, 0..1):
+ *   - Higher-is-better (`gpg`, `winRate`): `stat * share`  (e.g. 3.0 GPG at 2/4 chem -> 1.5).
+ *   - Lower-is-better (`concededPerGame`): `stat * (2 - share)` (0 chem doubles conceded; full chem = real stat).
+ * An outfielder in the GK slot has 0 chem, so contributes 0 GPG, 0% win rate, and double conceded.
+ *
+ * Team totals: Win Rate = mean, Goals/game = sum (also rounded), Conceded/game = mean.
+ * Null stats are skipped (mean over non-null; sum treats null as 0).
+ */
+export function computeStarting7SquadStats(slots, evaluation) {
+  const slotIds = Object.keys(STARTING7_LINKS);
+  const perSlot = {};
+  let gpgRaw = 0;
+  let gpgScaled = 0;
+  const wrRaw = [];
+  const wrScaled = [];
+  const concRaw = [];
+  const concScaled = [];
+
+  for (const id of slotIds) {
+    const card = slots?.[id] || null;
+    if (!card) continue;
+    const score = evaluation?.slotScores?.[id] || { chem: 0, maxChem: STARTING7_LINKS[id].length };
+    const share = score.maxChem > 0 ? Math.max(0, Math.min(1, score.chem / score.maxChem)) : 0;
+    const st = card.stats || {};
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const gpg = num(st.gpg);
+    const wr = num(st.winRate);
+    const conc = num(st.concededPerGame);
+
+    const row = {
+      share,
+      outOfPosition: id === "gk" && !card.isGK,
+      gpg: gpg === null ? null : gpg * share,
+      winRate: wr === null ? null : wr * share,
+      concededPerGame: conc === null ? null : conc * (2 - share),
+    };
+    perSlot[id] = row;
+
+    if (gpg !== null) {
+      gpgRaw += gpg;
+      gpgScaled += row.gpg;
+    }
+    if (wr !== null) {
+      wrRaw.push(wr);
+      wrScaled.push(row.winRate);
+    }
+    if (conc !== null) {
+      concRaw.push(conc);
+      concScaled.push(row.concededPerGame);
+    }
+  }
+
+  const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  return {
+    perSlot,
+    raw: {
+      winRate: mean(wrRaw),
+      goalsPerGame: gpgRaw,
+      goalsPerGameRounded: Math.round(gpgRaw),
+      concededPerGame: mean(concRaw),
+    },
+    scaled: {
+      winRate: mean(wrScaled),
+      goalsPerGame: gpgScaled,
+      goalsPerGameRounded: Math.round(gpgScaled),
+      concededPerGame: mean(concScaled),
+    },
   };
 }

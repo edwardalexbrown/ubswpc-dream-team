@@ -5,7 +5,7 @@
 - **Play styles:** Supports both **live friend duels** and **turn-based (async)** games via shareable WhatsApp code.
 - **Two Head-to-Head modes:**
   1. **Blind Draft:** Draft blindly from the club pool (hidden stats). Eligible after the match for **Deck Spin** (spend Key(s) to claim a random card from the deck you just played with).
-  2. **Club Squad:** Build from your own owned cards (**minimum 20 cards** in collection required).
+  2. **Club Squad:** Select a **10-card Comp Deck** from your own owned cards (**minimum 20 cards** in collection required); **5** (Best of 5) or **7** (Best of 7) cards are drawn at random from that 10-card Comp Deck for the match (5-card games are higher-level; 7-card games are more varied).
      - *Future feature (Stage 6):* **Saved Decks** — save custom 5-card / 7-card decks from your collection to bring straight into Club Squad (encourages growing your overall collection while keeping strong, ready-to-play lineups).
 - **Match length:** Player choice of **5-card (Best of 5)** or **7-card (Best of 7)**.
 - **Pools:** Men's (Open), Women's (Female), or Mixed.

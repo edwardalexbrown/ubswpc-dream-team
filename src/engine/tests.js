@@ -8,6 +8,7 @@ import {
   SNAKE_SCHEDULES,
   evaluatePairLink,
   evaluateStarting7,
+  computeStarting7SquadStats,
   getBestCardChemistry,
   computeBattleScore,
   evaluateCategoryMatchup,
@@ -17,6 +18,8 @@ import {
   pickDraftCandidate,
   autoDraftDeck,
   validateClubSquadDeck,
+  validateClubSquadCompDeck,
+  drawFromClubSquadCompDeck,
   indexCards,
   createMatch,
   chooseCategory,
@@ -639,7 +642,7 @@ export function runEngineTests(cardsData, chemistryData) {
     runTestCase("Starting 7 chemistry scoring & Veteran bridge", () => {
       const synthChem = {
         pairs: {
-          "p_gk|p_cb": { bySeason: { "23-24": { m: 4, g: 0, aScored: 0, bScored: 1 } } }, // GK + CB outfielder scored -> Perfect (3)
+          "p_cb|p_gk": { bySeason: { "23-24": { m: 4, g: 0, aScored: 1, bScored: 0 } } }, // GK + CB outfielder scored -> Perfect (3)
           "p_cb|p_ld": { bySeason: { "23-24": { m: 2, g: 1, aScored: 1, bScored: 1 } } }, // Both scored -> Perfect (3)
           "p_ld|p_lw": { bySeason: { "23-24": { m: 3, g: 0, aScored: 1, bScored: 0 } } }, // Shared match, only 1 scored -> Green (2)
         },
@@ -669,7 +672,7 @@ export function runEngineTests(cardsData, chemistryData) {
   // 14. Starting 7 GK out-of-position & duplicate playerId
   results.push(
     runTestCase("Starting 7 GK out-of-position & duplicate playerId", () => {
-      const slots = {
+      const dupSlots = {
         gk: { id: "c1", playerId: "p1", name: "Outfield", isGK: false, season: "23-24", seasons: ["23-24"] },
         cb: { id: "c2", playerId: "p1", name: "Outfield Dup", isGK: false, season: "23-24", seasons: ["23-24"] },
         lw: null,
@@ -678,12 +681,106 @@ export function runEngineTests(cardsData, chemistryData) {
         rd: null,
         pit: null,
       };
-      const res = evaluateStarting7(slots, { pairs: {} });
-      assert(res.gkOutOfPosition === true, "Outfielder in GK must set gkOutOfPosition");
-      assert(res.slotScores.gk.chem === 0, "Outfielder in GK must have 0 chem");
-      assert(res.duplicatePlayerIds.includes("p1"), "Duplicate playerId must be flagged");
-      assert(res.valid === false, "Lineup with duplicate playerId / OOP GK must be invalid");
-      return "OOP GK=0 chem, duplicate playerId flagged";
+      const dupRes = evaluateStarting7(dupSlots, { pairs: {} });
+      assert(dupRes.gkOutOfPosition === true, "Outfielder in GK must set gkOutOfPosition");
+      assert(dupRes.slotScores.gk.chem === 0, "Outfielder in GK must have 0 chem");
+      assert(dupRes.duplicatePlayerIds.includes("p1"), "Duplicate playerId must be flagged");
+      assert(dupRes.valid === false, "Lineup with duplicate playerId must be invalid");
+
+      const oopOnlySlots = {
+        gk: { id: "c1", playerId: "p1", name: "Outfield", isGK: false, season: "23-24", seasons: ["23-24"] },
+        cb: { id: "c2", playerId: "p2", name: "CB", isGK: false, season: "23-24", seasons: ["23-24"] },
+        lw: null,
+        rw: null,
+        ld: null,
+        rd: null,
+        pit: null,
+      };
+      const oopRes = evaluateStarting7(oopOnlySlots, { pairs: {} });
+      assert(oopRes.gkOutOfPosition === true, "OOP GK must be flagged");
+      assert(oopRes.slotScores.gk.chem === 0, "OOP GK must have 0 chem");
+      assert(oopRes.valid === true, "Outfielder in GK without duplicates is allowed (with penalty)");
+      return "OOP GK=0 chem (allowed), duplicate playerId invalid";
+    })
+  );
+
+  // 15. Starting 7 chemistry-scaled squad stats & OOP GK penalty
+  results.push(
+    runTestCase("Starting 7 chemistry-scaled squad stats", () => {
+      const synthChem = {
+        pairs: {
+          "p_cb|p_ld": { bySeason: { "23-24": { m: 2, g: 1, aScored: 1, bScored: 1 } } }, // Perfect (3)
+          "p_ld|p_pit": { bySeason: { "23-24": { m: 1, g: 0, aScored: 0, bScored: 0 } } }, // Green (2) -> LD has 3+2=5 capped at 4 (100%), Pit has 2/4 (50%)
+        },
+      };
+      const slots = {
+        gk: { id: "c_gk", playerId: "p_gk", name: "OutfieldInGK", isGK: false, season: "23-24", seasons: ["23-24"], stats: { gpg: 4.0, winRate: 80, concededPerGame: 10 } },
+        cb: { id: "c_cb", playerId: "p_cb", name: "CB", isGK: false, season: "23-24", seasons: ["23-24"], stats: { gpg: 2.0, winRate: 60, concededPerGame: 8 } },
+        ld: { id: "c_ld", playerId: "p_ld", name: "LD", isGK: false, season: "23-24", seasons: ["23-24"], stats: { gpg: 3.0, winRate: 80, concededPerGame: 8 } },
+        pit: { id: "c_pit", playerId: "p_pit", name: "Pit", isGK: false, season: "23-24", seasons: ["23-24"], stats: { gpg: 5.0, winRate: 100, concededPerGame: 10 } },
+        lw: null,
+        rw: null,
+        rd: null,
+      };
+      const evalRes = evaluateStarting7(slots, synthChem);
+      assert(evalRes.slotScores.gk.chem === 0, "OOP GK has 0/3 chem");
+      assert(evalRes.slotScores.cb.chem === 3, `CB has 3/3 chem, got ${evalRes.slotScores.cb.chem}`);
+      assert(evalRes.slotScores.ld.chem === 4, `LD has 4/4 chem, got ${evalRes.slotScores.ld.chem}`);
+      assert(evalRes.slotScores.pit.chem === 2, `Pit has 2/4 chem, got ${evalRes.slotScores.pit.chem}`);
+
+      const squadStats = computeStarting7SquadStats(slots, evalRes);
+      // GK (0/3): gpg 0, wr 0, conc 20
+      // CB (3/3): gpg 2, wr 60, conc 8
+      // LD (4/4): gpg 3, wr 80, conc 8
+      // Pit (2/4=0.5): gpg 2.5, wr 50, conc 15
+      assertClose(squadStats.scaled.goalsPerGame, 7.5, "Scaled GPG");
+      assert(squadStats.scaled.goalsPerGameRounded === 8, `Rounded GPG should be 8, got ${squadStats.scaled.goalsPerGameRounded}`);
+      assertClose(squadStats.scaled.winRate, 47.5, "Scaled Win Rate");
+      assertClose(squadStats.scaled.concededPerGame, 12.75, "Scaled Conceded/game");
+      return `Scaled GPG=${squadStats.scaled.goalsPerGame} (raw ${squadStats.raw.goalsPerGame}), WR=${squadStats.scaled.winRate}%, Conc=${squadStats.scaled.concededPerGame}`;
+    })
+  );
+
+  // 16. Club Squad 10-card Comp Deck & random 5/7 draw
+  results.push(
+    runTestCase("Club Squad 10-card Comp Deck & 5/7 draw", () => {
+      const owned = [];
+      const uniqueTen = [];
+      const seenP = new Set();
+      for (const c of cards) {
+        if (owned.length < 25) owned.push(c.id);
+        if (!seenP.has(c.playerId) && uniqueTen.length < 10) {
+          uniqueTen.push(c.id);
+          seenP.add(c.playerId);
+        }
+      }
+      assert(uniqueTen.length === 10, "Need 10 unique players");
+
+      const tooSmall = validateClubSquadCompDeck({
+        compDeckCardIds: uniqueTen.slice(0, 5),
+        ownedCardIds: owned,
+        cardsById,
+        pool: "Mixed",
+      });
+      assert(!tooSmall.ok, "5-card Comp Deck must fail (requires 10)");
+
+      const validTen = validateClubSquadCompDeck({
+        compDeckCardIds: uniqueTen,
+        ownedCardIds: owned,
+        cardsById,
+        pool: "Mixed",
+      });
+      assert(validTen.ok, `10-card Comp Deck failed: ${validTen.errors.join("; ")}`);
+
+      const draw5 = drawFromClubSquadCompDeck({ compDeckCardIds: uniqueTen, deckSize: 5, seed: 42 });
+      const draw5Repeat = drawFromClubSquadCompDeck({ compDeckCardIds: uniqueTen, deckSize: 5, seed: 42 });
+      const draw7 = drawFromClubSquadCompDeck({ compDeckCardIds: uniqueTen, deckSize: 7, seed: 42 });
+      assert(draw5.deckIds.length === 5 && new Set(draw5.deckIds).size === 5, "Draw 5 must be 5 unique cards");
+      assert(draw7.deckIds.length === 7 && new Set(draw7.deckIds).size === 7, "Draw 7 must be 7 unique cards");
+      assert(draw5.deckIds.every((id) => uniqueTen.includes(id)), "Drawn 5 must come from Comp Deck");
+      assert(JSON.stringify(draw5.deckIds) === JSON.stringify(draw5Repeat.deckIds), "Same seed must draw deterministically");
+
+      return "Validated 10-card Comp Deck; deterministic 5- and 7-card draws verified";
     })
   );
 

@@ -11,6 +11,8 @@ import {
   pickDraftCandidate,
   autoDraftDeck,
   validateClubSquadDeck,
+  validateClubSquadCompDeck,
+  drawFromClubSquadCompDeck,
   indexCards,
   createMatch,
   chooseCategory,
@@ -214,7 +216,7 @@ function handleAutoPickClubSquad() {
     if (seenPlayers.has(c.playerId)) continue;
     picked.push(c.id);
     seenPlayers.add(c.playerId);
-    if (picked.length === Number(appState.setup.deckSize)) break;
+    if (picked.length === cfg.clubSquadCompDeckSize) break;
   }
   appState.squadState.selectedIds = picked;
   render();
@@ -222,26 +224,31 @@ function handleAutoPickClubSquad() {
 
 function handleStartClubSquadMatch() {
   const cfg = getRuntimeConfig();
-  const check = validateClubSquadDeck({
-    deckCardIds: appState.squadState.selectedIds,
+  const deckSize = Number(appState.setup.deckSize);
+  const check = validateClubSquadCompDeck({
+    compDeckCardIds: appState.squadState.selectedIds,
     ownedCardIds: appState.squadState.ownedIds,
     cardsById: appState.cardsById,
     pool: appState.setup.pool,
-    deckSize: Number(appState.setup.deckSize),
     config: cfg,
   });
   if (!check.ok) {
     alert(check.errors.join("\n"));
     return;
   }
+  const drawn = drawFromClubSquadCompDeck({
+    compDeckCardIds: appState.squadState.selectedIds,
+    deckSize,
+    seed: normalizeSeed(appState.setup.seed) + 555,
+  });
   const aiDraft = autoDraftDeck({
     cards: appState.cardsData.cards,
     pool: appState.setup.pool,
-    deckSize: Number(appState.setup.deckSize),
+    deckSize,
     seed: normalizeSeed(appState.setup.seed) + 997,
     config: cfg,
   });
-  startMatchWithDecks(appState.squadState.selectedIds, aiDraft.deckIds);
+  startMatchWithDecks(drawn.deckIds, aiDraft.deckIds);
 }
 
 function advanceAiIfNeeded(state) {
@@ -426,6 +433,7 @@ function renderClubSquadView() {
   const cfg = getRuntimeConfig();
   const s = appState.squadState;
   const deckSize = Number(appState.setup.deckSize);
+  const compDeckSize = cfg.clubSquadCompDeckSize;
   const ownedCards = s.ownedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
   const poolOwned = filterPool(ownedCards, appState.setup.pool);
   const q = s.search.trim().toLowerCase();
@@ -435,12 +443,11 @@ function renderClubSquadView() {
     return true;
   });
 
-  const validation = validateClubSquadDeck({
-    deckCardIds: s.selectedIds,
+  const validation = validateClubSquadCompDeck({
+    compDeckCardIds: s.selectedIds,
     ownedCardIds: s.ownedIds,
     cardsById: appState.cardsById,
     pool: appState.setup.pool,
-    deckSize,
     config: cfg,
   });
 
@@ -473,18 +480,18 @@ function renderClubSquadView() {
   return `
     <div class="panel">
       <div class="row" style="justify-content:space-between;">
-        <h3>Club Squad Selection (${s.selectedIds.length}/${deckSize}) — Owned: ${s.ownedIds.length} (Eligible in ${esc(appState.setup.pool)}: ${poolOwned.length})</h3>
+        <h3>Club Squad Comp Deck (${s.selectedIds.length}/${compDeckSize}) — Draws ${deckSize} for Match · Owned: ${s.ownedIds.length} (Eligible in ${esc(appState.setup.pool)}: ${poolOwned.length})</h3>
         <div class="row">
-          <button id="btnAutoSquad">Auto-Pick Valid Squad</button>
-          <button id="btnStartSquadMatch" class="primary" ${validation.ok ? "" : "disabled"}>Start Match</button>
+          <button id="btnAutoSquad">Auto-Pick 10-Card Comp Deck</button>
+          <button id="btnStartSquadMatch" class="primary" ${validation.ok ? "" : "disabled"}>Draw ${deckSize} from 10 &amp; Start Match</button>
         </div>
       </div>
 
       ${validation.ok
-        ? `<div class="badge badge-ok" style="margin:6px 0;">Squad valid (${deckSize} unique players)</div>`
+        ? `<div class="badge badge-ok" style="margin:6px 0;">Comp Deck valid (${compDeckSize} unique players — ${deckSize} will be drawn at random)</div>`
         : `<div class="alert alert-err" style="margin:8px 0;">${validation.errors.map(esc).join("<br/>")}</div>`}
 
-      <h4>Selected Squad</h4>
+      <h4>Selected Comp Deck (10 Cards)</h4>
       <ol>${selectedHtml || '<li class="muted">None selected yet.</li>'}</ol>
 
       <div class="row" style="margin:10px 0;">

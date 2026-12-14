@@ -19,7 +19,7 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
 ## `[Spoke 2: Solo Campaigns & Daily]`
 - **Daily Draft (Starting 7 Draft Mode):**
   - **Separate pools:** Men's Draft & Women's Draft (no Mixed). Runs **alongside** the Daily Challenge Match (Key balance tuned later in Spoke 4).
-  - **Draft flow:** Randomly seeded per run (not shared across players). Pick **7 starters + 1 sub (8th pick)**, filling slots in **any order** by tapping a position. Each outfield pick = **1 of 5**; the **GK slot** shows only GKs/hybrid GKs as **1 of 2**. Sub pick = 1 of 5 from any card (keepers allowed; ideally guarantee `>= 1` GK/hybrid among the 5).
+  - **Draft flow:** Randomly seeded per run (not shared across players). Pick **7 starters + 1 sub (8th pick)**, filling slots in **any order** by tapping a position. Each outfield pick = **1 of 5** (consider reducing below 5 per pick later if needed); the **GK slot** shows only GKs/hybrid GKs as **1 of 2**. Sub pick = 1 of 5 from any card (keepers allowed; ideally guarantee `>= 1` GK/hybrid among the 5).
   - **Placement:** Players can swap freely between outfield slots (incl. empty ones); only GK/hybrid GKs may occupy the GK slot. The sub doesn't count towards rating but can be swapped into the 7 to replace a weak link.
   - **Pool:** Every card in the game (all tiers, for hype). Draft odds: uniform random for now. Global Max 1 copy/`playerId` applies (picked players never reappear).
   - **Modes:** 1 rewarded run/day + unlimited unrewarded **Practice** (Practice doesn't count towards high score).
@@ -28,4 +28,5 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
   - **Overall rating:** `[TBD]` — candidates: GPG + Chemistry, Goal Diff + Chemistry, or blended slot-percentile (`60%` stat percentile + `40%` chem `/24`). Note: team stats (GD, win rate) are skewed by small-sample seasons.
 
 ## `[Unassigned / Raw Ideas]`
-- *(Drop new ideas here between Spokes.)*
+- **Chemistry Explainer (`[Spoke 3/6: UI]`):**
+  - Add a chemistry explanation button / visual diagram in the final release showing how `0/1/2/3` links and chemistry-scaled squad stats work.

@@ -330,3 +330,35 @@ export function validateClubSquadDeck({
     errors,
   };
 }
+
+/**
+ * Validate a 10-card Club Squad Comp Deck against collection minimum (20), ownership, pool, and uniqueness.
+ */
+export function validateClubSquadCompDeck({
+  compDeckCardIds,
+  ownedCardIds,
+  cardsById,
+  pool = "Mixed",
+  config: rawConfig,
+}) {
+  const config = mergeConfig(rawConfig);
+  return validateClubSquadDeck({
+    deckCardIds: compDeckCardIds,
+    ownedCardIds,
+    cardsById,
+    pool,
+    deckSize: config.clubSquadCompDeckSize,
+    config,
+  });
+}
+
+/**
+ * Deterministically draw `deckSize` (5 or 7) cards from a validated 10-card Comp Deck for a match.
+ */
+export function drawFromClubSquadCompDeck({ compDeckCardIds, deckSize = 5, seed = 1 }) {
+  const { items, rngState } = shuffleArray(compDeckCardIds || [], normalizeSeed(seed));
+  return {
+    deckIds: items.slice(0, deckSize),
+    rngState,
+  };
+}

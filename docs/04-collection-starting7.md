@@ -26,10 +26,10 @@
 - **Chemistry score (Max = Slot's Link Count; Total Max = `24`):**
   - Each slot's chemistry equals the sum of its link points (`Dead = 0`, `Orange = 1`, `Green = 2`, `Perfect = 3`), **capped at that slot's number of links** (`3` for GK, CB, Left Wing, Right Wing; `4` for Left Driver, Right Driver, Pit).
   - **Total Starting 7 Chemistry** = sum of all 7 slots' chemistry scores (max `24`).
-- **Out-of-position GK penalty:** Outfield players placed in **GK** are capped at **0 chemistry** and **contribute 0 to team goals scored**.
+- **Out-of-position GK penalty:** Outfield players **can** be placed in **GK**, capped at **0 chemistry**, contributing **0** to Goals/game and Win Rate, and **doubling** (`2×`) their Conceded/game contribution.
 
 ## Squad Stats & Historic Comparison
-Compares your Starting 7 against historic Bristol squads using three aggregated metrics:
-- **Win Rate:** Mean win rate across the 7 selected players.
-- **Goals Per Game (Team):** Sum of the 7 players' GPG, **rounded** (outfield player in GK contributes `0`).
-- **Goals Conceded Per Game:** Mean goals conceded per game across the 7 selected players.
+Compares your Starting 7 against historic Bristol squads using three **chemistry-scaled** aggregated metrics (each slot scaled by `share = chem / maxChem`):
+- **Win Rate:** Mean of `winRate * share` across the 7 selected players.
+- **Goals Per Game (Team):** Sum of `gpg * share` across the 7 players, **rounded** (outfield player in GK has `0` chem → contributes `0`).
+- **Goals Conceded Per Game:** Mean of `concededPerGame * (2 - share)` across the 7 selected players (`0` chem doubles conceded).
