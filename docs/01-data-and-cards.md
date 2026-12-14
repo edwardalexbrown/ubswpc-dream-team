@@ -10,7 +10,7 @@
 ## Card Types
 1. **Season Cards:** Stats from a single qualifying Bristol team-season (`2021/22`–`2026/27`).
 2. **Career Cards:** Overall Bristol career stats, normalised (per game / per season) so single-season and multi-year players compete fairly.
-3. **Special Captain Cards** *(captaincy tier name `[TBD]`)*: Separate edition from a player's normal card (captaincy counterpart to Immortals, with distinct styling and excluded for in-progress `2026/27`). **Captain cards give a stat boost to all other cards held in a hand/deck alongside them** and do **not** count toward the 2 Immortals/season cap.
+3. **Talisman Cards (Special Captains):** Separate edition from a player's normal card (captaincy counterpart to Immortals, with distinct styling and excluded for in-progress `2026/27`). **Talisman cards give a stat boost to all other cards held in a hand/deck alongside them** and do **not** count toward the 2 Immortals/season cap.
 4. **Immortal Cards:**
    - Rarest tier with a strictly capped pool: **max 1 Immortal per player**, **2 per completed qualifying team-season** (that has Season/EUSA cards) **+ 1 Cup card per 1s season** (none for in-progress `2026/27`).
    - **Not auto-generated:** built strictly from a dev-approved list (`data/immortals.json`), added incrementally as development progresses.

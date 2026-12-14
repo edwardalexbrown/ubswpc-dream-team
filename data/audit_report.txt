@@ -14,7 +14,7 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
   Players                   : 224 unique -> 171 eligible (>=3 apps: 88 Open, 83 Female)
 
 2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY
-  Group      Matches  Sheets  Scorers  Scorer%  Players  Career  Season  Captain  EUSA Immort
+  Group      Matches  Sheets  Scorers  Scorer%  Players  Career  Season Talisman  EUSA Immort
   Open           114     111       99    86.8%       88      88     137       11    12      0
   Female         100      99       54    54.0%       83      83      65        4     0      0
   TOTAL          214     210      153    71.5%      171     171     202       15    12      0

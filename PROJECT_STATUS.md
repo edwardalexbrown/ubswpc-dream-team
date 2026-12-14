@@ -1,10 +1,10 @@
 # UBSWPC Dream Team — Project Status
 
-**Current Stage:** Stage 0b Core Pipeline Complete — GK Roster & Immortal/Captain Rules Locked (`immortals.json` & `league_top3.json` can be filled incrementally — Ready for Stage 1!)
+**Current Stage:** Stage 0b Complete — Data Pipeline, GK Roster, Talisman & Immortal Rules Locked (Ready for Stage 1: Head-to-Head Engine & Dev Sandbox)
 
 ## Build Roadmap
 - [x] **Stage 0a:** Create standalone repo, thin `AGENTS.md`, section docs, and copy raw BUCS data snapshot
-- [ ] **Stage 0b:** Data audit & `scripts/build_cards.py` (eligibility, stat coverage report, GK tagging list, top-3 league table screenshots, approved Prime Moments list)
+- [x] **Stage 0b:** Data audit & `scripts/build_cards.py` (eligibility, Open vs Female coverage report, GK & hybrid tags locked, **Talisman** & **Immortal** rules ready; `immortals.json` & `league_top3.json` filled incrementally)
 - [ ] **Stage 1:** Plain-UI Dev Sandbox + Core Head-to-Head engine (`Blind Draft` & `Club Squad`; local browser, zero backend; test balance & packs for free)
 - [ ] **Stage 2:** Solo Campaigns (Monthly Calendar Draft, Collection Campaign & Daily Challenge Match `+1 Key/day`)
 - [ ] **Stage 3:** Collection Browser & Starting 7 Builder (water polo link map + historic comparison)
@@ -13,11 +13,11 @@
 - [ ] **Stage 6:** Named Power-Ups, Saved Club Squad Decks, Procedural Campaigns, Mastermind Daily Codes & Retro/Modern Visual Skin
 
 ## Open Decisions Queue (`[TBD]`)
-1. **Captaincy Special Tier Name:** Choose 1-word desirable captaincy tier name (counterpart to **Immortal**).
-2. **Card & UI Aesthetic:** Choose **Retro** vs **Modern** style in Stage 6 (after core gameplay is tested and locked).
-3. **Custom Domain:** Decide later in Stage 5/6 whether to stay on free `*.pages.dev` or buy a club domain.
+1. **Card & UI Aesthetic:** Choose **Retro** vs **Modern** style in Stage 6 (after core gameplay is tested and locked).
+2. **Custom Domain:** Decide later in Stage 5/6 whether to stay on free `*.pages.dev` or buy a club domain.
 
 ## Changelog
+- **2026-12-14:** Locked **Talisman** as the Special Captain tier name (`tier: "Talisman"` on `captain` cards, `tier: "Immortal"` on `immortal` cards) and marked Stage 0b complete.
 - **2026-12-14:** Locked **Immortal** tier name (`data/immortals.json`, max 1/player, 2/completed team-season + 1/1s Cup, incremental approval anytime), excluded `26-27` from Immortal & Captain cards (`15` Captain cards across completed seasons + EUSA), and generated creative multi-stat candidate catalogue (`data/review_immortals.md`).
 - **2026-12-14:** Initialised standalone `ubswpc-dream-team` repo with Hub-and-Spoke `.md` docs and raw BUCS Play data snapshot.
 - **2026-12-14:** Settled Stage 0–4 `[TBD]` decisions: kept Goal Difference per game while on sheet; chose Campaign Option A (pure Best-of-7 + pre-match Scouting Forecast), Chemistry Drill / Bench Upgrade / Match Power-Up Training Shop extras, and 1 mid-match tactical sub; set GK & Captain packs/SBCs to Mixed-only; set GK Perfect Link to 5+ shared matches; adopted uniform `%` hand chemistry boost preserving untouched real BUCS stats.

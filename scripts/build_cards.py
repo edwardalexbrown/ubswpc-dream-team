@@ -376,12 +376,20 @@ def build_card(
         or positions.get(player_key)
         or ("GK/Outfield" if is_hybrid else ("GK" if is_gk else ""))
     )
+    tier_map = {
+        "captain": "Talisman",
+        "immortal": "Immortal",
+        "eusa": "EUSA",
+        "season": "Season",
+        "career": "Career",
+    }
     card = {
         "id": card_id,
         "playerId": pid,
         "name": name,
         "gender": gender,
         "type": card_type,
+        "tier": tier_map.get(card_type, card_type.title()),
         "season": season,
         "team": team,
         "isGK": is_gk,
@@ -623,7 +631,7 @@ def build_audit_report(
     lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>={MIN_CAREER_APPS} apps: {elig_open} Open, {elig_fem} Female)")
 
     lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
-    lines.append(f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} {'Career':>7} {'Season':>7} {'Captain':>8} {'EUSA':>5} {'Immort':>6}")
+    lines.append(f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} {'Career':>7} {'Season':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6}")
     for g in ("Open", "Female"):
         gm = [m for m in matches if m["gender"] == g]
         sht = sum(1 for m in gm if m["players"])
