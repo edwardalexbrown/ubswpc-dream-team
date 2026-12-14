@@ -31,3 +31,9 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 2. **Engine separation:** Keep rules pure JS in `src/engine/` with zero DOM/network dependencies so browser & Worker share logic.
 3. **Server-side authority:** Coins, pack RNG, roulette (EV < 1.0), trades, SBCs, and match payouts run on the Worker in production.
 4. **End-of-task sync:** Update `PROJECT_STATUS.md` (and only the affected `docs/XX-*.md` if rules changed), commit cleanly, and keep replies concise.
+
+## User Coaching & Efficiency Rules (Keep Lightweight)
+1. **Right window check:** If the user asks for work in the wrong chat (e.g. coding a Spoke in the Hub, or big-picture planning in a Spoke) or where running it here would be less efficient, **stop before running**, tell them where to do it, and wait.
+2. **Lightweight feedback:** Briefly note (1–2 lines) after prompts/milestones what the user did right and any tip to be more efficient without losing detail.
+3. **Bloat prevention:** Proactively recommend opening a fresh conversation (or running `/compact`) when a chat gets long or changes stages.
+4. **First-time walkthroughs:** Whenever a task involves a tool, workflow, or computer/terminal/git/Cloudflare step the user hasn't done before in this project, talk them through it clearly in plain English (beyond basic computer tasks).

@@ -6,6 +6,7 @@
 - **Two Vs modes:**
   1. **Random Pool Draft:** Players draft blindly from the club pool (hidden stats).
   2. **Own Collection Mode:** Build from owned cards (**minimum 20 cards** in collection required).
+     - *Future feature (Stage 6):* **Saved Decks** — save custom 5-card / 7-card decks from your collection to bring straight into Vs Mode (encourages growing your overall collection while keeping strong, ready-to-play Vs lineups).
 - **Match length:** Player choice of **5-card (Best of 5)** or **7-card (Best of 7)**.
 - **Pools:** Men's (Open), Women's (Female), or Mixed.
 
