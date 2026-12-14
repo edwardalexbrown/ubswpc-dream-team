@@ -3,7 +3,7 @@
 ## Eligibility Rules
 - **Minimum career threshold:** **>= 3 total appearances** across qualifying fixtures to earn any regular card (dev-approved special/legend cards may include `< 3` app one-off feats).
 - **Season card threshold:** Must have played **>= 50% of available fixtures** for that Bristol team in that season.
-- **Zero-scorer season exclusion:** Team-seasons with zero recorded scoring data (e.g. `2021/22` Women's 1s & 2s) do not generate Season or Captain cards, and non-scorer matches are never counted in GPG denominators.
+- **Scorer-data season threshold:** Team-seasons missing scoring data for over half of their sheeted matches (< 50% scorer coverage) do not generate Season or Captain cards, and non-scorer matches are never counted in GPG denominators.
 - **EUSA 2023 rule:** EUSA matches are **not** counted inside regular Season cards (EUSA lives in dedicated special/EUSA cards).
 - **Goalkeepers:** Manually tagged by the dev in `data/goalkeepers.json`, supporting both `goalkeepers` (dedicated GKs) and `hybridGKs` (dual GK/outfield eligible for Starting 7 chemistry). GKs retain untouched real BUCS stats (`0.0` GPG) rather than team-average GPG.
 

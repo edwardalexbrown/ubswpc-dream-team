@@ -5,6 +5,7 @@ Only approved entries become Prime Moments cards (never auto-generated).
 
 ## 0. Dev-Suggested Special Ideas
 - **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).
+- **Conor Egan** (Open, `25-26 1st`, `2025-10-29` HOME vs Exeter Open 1, `11-11` draw, Zac Downer absent) — stepped into goal for an 11–11 home draw vs Exeter.
 
 ## 1. Top Single-Game Goal Hauls — Open (Top 10)
 1. **Ben Naish** — 12 goals (22-23 1st, 2022-10-23 vs Imperial Men's 1, 28-12) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
@@ -46,13 +47,13 @@ Only approved entries become Prime Moments cards (never auto-generated).
 31. **Evie Walker** (Female, 25-26 w1st) — 83.3% win rate in 12 apps, GD/g +7.33 -> boost `winRate` / `goalDiffPerGame`
 32. **Ben Naish** (Open, 23-24 1st) — 81.8% win rate in 11 apps, GD/g +7.18 -> boost `winRate` / `goalDiffPerGame`
 33. **Andrei Delikatny** (Open, 21-22 1st) — 80.0% win rate in 10 apps, GD/g +10.5 -> boost `winRate` / `goalDiffPerGame`
-34. **Imogen Smith** (Female, 22-23 w1st) — 77.8% win rate in 9 apps, GD/g +7.67 -> boost `winRate` / `goalDiffPerGame`
-35. **Jude Tinkler-Davies** (Open, 22-23 1st) — 72.7% win rate in 11 apps, GD/g +7.73 -> boost `winRate` / `goalDiffPerGame`
-36. **Lucy Denton-Smith** (Female, 23-24 w1st) — 72.7% win rate in 11 apps, GD/g +8.64 -> boost `winRate` / `goalDiffPerGame`
-37. **Jaego Thursfield** (Open, 26-27 1st) — 71.4% win rate in 7 apps, GD/g +2.43 -> boost `winRate` / `goalDiffPerGame`
-38. **Edward Brown** (Open, 24-25 2nd) — 50.0% win rate in 6 apps, GD/g -3.17 -> boost `winRate` / `goalDiffPerGame`
-39. **Oscar Evans** (Open, 21-22 2nd) — 50.0% win rate in 6 apps, GD/g +6.5 -> boost `winRate` / `goalDiffPerGame`
-40. **Conor Egan** (Open, 22-23 2nd) — 44.4% win rate in 9 apps, GD/g +1.56 -> boost `winRate` / `goalDiffPerGame`
+34. **Jude Tinkler-Davies** (Open, 22-23 1st) — 72.7% win rate in 11 apps, GD/g +7.73 -> boost `winRate` / `goalDiffPerGame`
+35. **Lucy Denton-Smith** (Female, 23-24 w1st) — 72.7% win rate in 11 apps, GD/g +8.64 -> boost `winRate` / `goalDiffPerGame`
+36. **Jaego Thursfield** (Open, 26-27 1st) — 71.4% win rate in 7 apps, GD/g +2.43 -> boost `winRate` / `goalDiffPerGame`
+37. **Edward Brown** (Open, 24-25 2nd) — 50.0% win rate in 6 apps, GD/g -3.17 -> boost `winRate` / `goalDiffPerGame`
+38. **Conor Egan** (Open, 22-23 2nd) — 44.4% win rate in 9 apps, GD/g +1.56 -> boost `winRate` / `goalDiffPerGame`
+39. **Ben Naish** (Open, EUSA 2023 1st) — 37.5% win rate in 8 apps, GD/g -6.25 -> boost `winRate` / `goalDiffPerGame`
+40. **Zachary Downer** (Open, 25-26 1st) — 30.0% win rate in 10 apps, GD/g +2.7 -> boost `winRate` / `goalDiffPerGame`
 
 ## 5. EUSA 2023 Standouts
 41. **James Allan** (EUSA 2023 1st) — 8 apps, 1.12 GPG -> boost `gpg` / `cupApps`

@@ -1,5 +1,5 @@
 {
-  "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry.",
+  "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry; noDedicatedGKSeasons = seasons where outfielders rotated in goal.",
   "goalkeepers": [
     "Simon Halstead",
     "Edward Handley",
@@ -10,10 +10,19 @@
     "Anneke Dykgraaff",
     "Emily Horne",
     "Poppy Coulthard",
-    "Helena Clarke"
+    "Helena Clarke",
+    "Isabella Kateley",
+    "Madeline Wilkinson"
   ],
   "hybridGKs": [
-    "Felix Monaghan"
+    "Felix Monaghan",
+    "Daniel Ewart",
+    "Max Rowntree",
+    "Max Culleton"
+  ],
+  "noDedicatedGKSeasons": [
+    "25-26|w2nd",
+    "26-27|w2nd"
   ],
   "positions": {}
 }

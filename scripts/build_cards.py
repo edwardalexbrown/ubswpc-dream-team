@@ -492,6 +492,7 @@ def write_review_pm_md(
         "",
         "## 0. Dev-Suggested Special Ideas",
         "- **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).",
+        "- **Conor Egan** (Open, `25-26 1st`, `2025-10-29` HOME vs Exeter Open 1, `11-11` draw, Zac Downer absent) — stepped into goal for an 11–11 home draw vs Exeter.",
         "",
         "## 1. Top Single-Game Goal Hauls — Open (Top 10)",
     ]
@@ -537,8 +538,9 @@ def build_audit_report(
     eligible_players: list[str],
     player_genders: dict[str, Counter],
     audit_counts: Counter,
-    skipped_zero_scorer_seasons: list[tuple[str, str]],
+    skipped_low_scorer_seasons: list[tuple[str, str]],
     uncovered_gk_seasons: list[tuple[str, str, int, int, list[dict]]],
+    no_ded_gk_seasons: list[tuple[str, str]],
     display_names: dict[str, str],
 ) -> str:
     lines: list[str] = []
@@ -554,8 +556,8 @@ def build_audit_report(
     lines.append(f"  22-23 doubled-goals fixed : {audit_counts['doubled_statsraw_fixed']} fixtures auto-deduplicated")
     lines.append(f"  Missing Bristol sheets    : {audit_counts['missing_bristol_sheet']} played matches")
     lines.append(f"  Goal-sum mismatches       : {audit_counts['goal_mismatches']} sheeted matches (retained, raw BUCS discrepancy)")
-    skipped_str = ", ".join(f"{sk} {tk}" for sk, tk in skipped_zero_scorer_seasons) or "None"
-    lines.append(f"  0-scorer seasons skipped  : {skipped_str} (no Season/Captain cards; excluded from GPG)")
+    skipped_str = ", ".join(f"{sk} {tk}" for sk, tk in skipped_low_scorer_seasons) or "None"
+    lines.append(f"  Low-scorer seasons skipped: {skipped_str} (<50% scoring data; no Season/Captain cards; non-scorer apps excluded from GPG)")
     elig_open = sum(1 for k in eligible_players if player_genders[k]["Open"] >= player_genders[k]["Female"])
     elig_fem = len(eligible_players) - elig_open
     lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>={MIN_CAREER_APPS} apps: {elig_open} Open, {elig_fem} Female)")
@@ -622,6 +624,9 @@ def build_audit_report(
     lines.append(f"  GK Perfect Link (5+ shared): {chem_meta['pairs5Plus']} pairs")
 
     lines.append("\n7. UNCOVERED GK MATCHES (>2 IN A SEASON ONLY)")
+    rot_str = ", ".join(f"{sk} {tk}" for sk, tk in no_ded_gk_seasons)
+    if rot_str:
+        lines.append(f"  Rotated-GK seasons ignored: {rot_str}")
     if not uncovered_gk_seasons:
         lines.append("  None — every team-season has <=2 uncovered matches.")
     else:
@@ -639,9 +644,10 @@ def main() -> None:
     corr = load_json(CORR_PATH)
 
     gk_cfg = ensure_template(GK_PATH, {
-        "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry.",
+        "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry; noDedicatedGKSeasons = seasons where outfielders rotated in goal.",
         "goalkeepers": [],
         "hybridGKs": [],
+        "noDedicatedGKSeasons": [],
         "positions": {},
     })
     pm_cfg = ensure_template(PM_PATH, {
@@ -674,6 +680,11 @@ def main() -> None:
         to_player_id(norm_key(str(x))) for x in gk_cfg.get("hybridGKs", [])
     }
     all_gk_keys = gk_keys | hybrid_gk_keys
+    no_ded_gk_seasons = {
+        tuple(s.split("|", 1))
+        for s in gk_cfg.get("noDedicatedGKSeasons", [])
+        if "|" in s
+    }
     positions = {
         to_player_id(norm_key(k)): v
         for k, v in gk_cfg.get("positions", {}).items()
@@ -720,16 +731,16 @@ def main() -> None:
             best_season_gpg_override=best_sgpg,
         ))
 
-    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets, skipping 0-scorer regular seasons)
-    skipped_zero_scorer_seasons: list[tuple[str, str]] = []
+    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets, skipping <50% scorer regular seasons)
+    skipped_low_scorer_seasons: list[tuple[str, str]] = []
     for (sk, tk), ms in sorted(st_matches.items()):
         sheeted = [m for m in ms if m["players"]]
         avail = len(sheeted)
         if avail == 0:
             continue
         is_eusa = (sk == "EUSA 2023")
-        if not is_eusa and sum(1 for m in sheeted if m["has_scorers"]) == 0:
-            skipped_zero_scorer_seasons.append((sk, tk))
+        if not is_eusa and sum(1 for m in sheeted if m["has_scorers"]) * 2 < avail:
+            skipped_low_scorer_seasons.append((sk, tk))
             continue
         ctype = "eusa" if is_eusa else "season"
         gender = "Female" if tk.startswith("w") else "Open"
@@ -746,8 +757,8 @@ def main() -> None:
                     ctype, sk, tk, p_ms, gk_keys, hybrid_gk_keys, positions,
                 ))
 
-    # 3. Special Captain cards (skip 0-scorer seasons)
-    skipped_st_set = set(skipped_zero_scorer_seasons)
+    # 3. Special Captain cards (skip <50% scorer seasons)
+    skipped_st_set = set(skipped_low_scorer_seasons)
     for (sk, tk), cap_keys in sorted(captains_map.items()):
         if (sk, tk) in skipped_st_set:
             continue
@@ -794,9 +805,11 @@ def main() -> None:
                 card["stats"][stat_k] = stat_v
         cards.append(card)
 
-    # Uncovered GK matches (>2 in a season only)
+    # Uncovered GK matches (>2 in a season only, skipping rotated-GK seasons)
     uncovered_gk_seasons: list[tuple[str, str, int, int, list[dict]]] = []
     for (sk, tk), ms in sorted(st_matches.items()):
+        if (sk, tk) in no_ded_gk_seasons:
+            continue
         sheeted = [m for m in ms if m["players"]]
         unc = [
             m for m in sheeted
@@ -871,7 +884,7 @@ def main() -> None:
 
     report = build_audit_report(
         matches, cards, chem_meta, len(player_matches), eligible, player_genders, audit_counts,
-        skipped_zero_scorer_seasons, uncovered_gk_seasons, display_names,
+        skipped_low_scorer_seasons, uncovered_gk_seasons, sorted(no_ded_gk_seasons), display_names,
     )
     AUDIT_OUT.write_text(report + "\n", encoding="utf-8")
     print(report)
