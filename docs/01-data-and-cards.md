@@ -1,0 +1,39 @@
+# 01 — Data Pipeline, Card Eligibility & Stat Categories
+
+## Eligibility Rules
+- **Minimum career threshold:** **>= 4 total appearances** across qualifying fixtures to earn any card.
+- **Season card threshold:** Must have played **>= 50% of available fixtures** for that Bristol team in that season.
+- **EUSA 2023 rule:** EUSA matches are **not** counted inside regular Season cards (EUSA lives in dedicated special/EUSA cards).
+- **Goalkeepers:** Manually tagged by the dev from the generated player list (`data/goalkeepers.json`).
+
+## Card Types
+1. **Season Cards:** Stats from a single qualifying Bristol team-season (`2021/22`–`2026/27`).
+2. **Career Cards:** Overall Bristol career stats, normalised (per game / per season) so single-season and multi-year players compete fairly.
+3. **Special Captain Cards:** Separate edition from a player's normal card; **Captain cards give a stat boost to other players in a hand**.
+4. **Special / Prime Moments Cards:**
+   - Rarest tier with a strictly capped pool.
+   - **Not auto-generated:** built strictly from a dev-approved list (`data/prime_moments.json`).
+   - Base stats come from that season, with **one signature stat boosted** to reflect the moment (e.g. Ben Naish's 12-goal match -> `12.0` GPG; championship-winning captains get special editions).
+
+## Smart Question Selection (Anti-Dud Rules)
+Before choosing a round's stat category, the engine inspects both players' remaining decks:
+1. **No guaranteed 0–0 draws.**
+2. **Dual eligibility required:** Both players must have at least one card with valid/eligible data for that stat category (e.g. skip goal stats if one hand has zero cards from scorer-recorded seasons).
+3. **Non-zero ties are allowed** (triggers tiebreaker flow in `docs/02-vs-mode.md`).
+4. **1v1 anti-stall rule:** If **2 draws happen in a row** in a 1v1 match, the next question is **guaranteed to produce a definite winner**.
+
+## Battle Stat Categories (Balanced Across Positions)
+- **Core stats:** Goals per game (GPG), Win rate, Team goals conceded per game *(lower wins — key GK/defender stat)*, Appearances.
+- **Peak stats:** Best single game (goals), Best season (goals or GPG).
+- **Match feats:** Biggest win margin involved in, Longest consecutive scoring streak.
+- **Opponent groups (broad only):** Goals vs broader opponent groups rather than single obscure clubs (e.g. **Welsh Unis**, **Top-3 League Leaders in a season** using `data/league_top3.json` built from user's screenshots).
+- **Club reach:** Most different Bristol teammates played with.
+- **Added balanced stats:**
+  - **Cleanest / lowest-conceded game involved in** *(lower wins — strong GK & defender stat)*.
+  - **Away win rate** and/or **Cup / Knockout appearances**.
+- **Excluded:** **Exclusions / Majors** (explicitly excluded due to inconsistent coverage across seasons).
+- **`[TBD]` Pending Decision — Stat #3 (Goal Difference per game while on sheet):**
+  - *Plain-English meaning:* For every match a player is on the team sheet, take `(Bristol score - Opponent score)` and divide by their appearances (e.g. if Bristol wins by +4 on average when you play, your stat is `+4.0`). Strong all-rounder stat for defenders and midfielders who help win without scoring lots.
+
+## Stage 0b Data Audit Requirement
+When writing `scripts/build_cards.py`, print a clear **data completeness & balance report** across Open vs Female and pre-2023/24 vs post-2023/24 seasons (especially showing which categories remain fair despite missing early Women's / Men's 2s scorer sheets).

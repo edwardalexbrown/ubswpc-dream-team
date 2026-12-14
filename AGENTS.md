@@ -1,0 +1,33 @@
+# AGENTS.md — UBSWPC Dream Team
+
+**Project:** UBSWPC Dream Team (University of Bristol Water Polo card-collecting & Top Trumps battle game).
+**Boundary:** Standalone repo, website, and data copy. NEVER read/edit `UBSWPCquiz` (Mastermind) except pulling new raw JSON snapshots if asked.
+
+## Token-Saving Progressive Disclosure Rule
+Never read all of `docs/` at once. Load only what your conversation role needs:
+- **Main Hub conversation:** Read `PROJECT_STATUS.md` + `docs/00-overview-and-arch.md`. Open a section doc only when updating that section.
+- **Spoke (feature) conversation:** Read `PROJECT_STATUS.md` + the **1 relevant `docs/XX-*.md`** + the specific code files you are editing.
+
+## File Routing Table
+| File / Folder | Purpose |
+| :--- | :--- |
+| `PROJECT_STATUS.md` | Current stage checklist, open decisions, changelog |
+| `docs/00-overview-and-arch.md` | Core vision, dev testing mode, stack, folder boundaries |
+| `docs/01-data-and-cards.md` | Card eligibility, card types, stat categories, question rules |
+| `docs/02-vs-mode.md` | WhatsApp Vs mode, hand chemistry, ties, wagers, power-ups |
+| `docs/03-campaigns.md` | Monthly Calendar Campaign + Collection Campaign |
+| `docs/04-collection-starting7.md` | Collection UI, Starting 7 link map, historic comparison |
+| `docs/05-economy-packs-sbcs.md` | Coins, packs, rotating store, SBCs, spin, roulette, trading |
+| `docs/06-backend-hosting.md` | Cloudflare Pages/Workers/D1, OAuth, WhatsApp resync, admin log |
+| `docs/CONVERSATION_PROMPTS.md` | Starter prompts & recommended models for Hub and Spoke chats |
+| `data/README.md` | Where raw BUCS data lives & how to refresh it |
+| `scripts/` | Python data audit & card-generation pipeline |
+| `src/engine/` | Pure JS game logic (shared by local test UI & Cloudflare Worker) |
+| `src/ui/` | Frontend UI (plain test UI first; card visuals in Stage 6) |
+| `src/worker/` | Cloudflare Worker API, auth, economy & D1 queries |
+
+## Core Development Rules
+1. **Plain testing UI first:** Build minimal, token-light UI + Dev Sandbox before any styled card art (retro vs modern chosen last).
+2. **Engine separation:** Keep rules pure JS in `src/engine/` with zero DOM/network dependencies so browser & Worker share logic.
+3. **Server-side authority:** Coins, pack RNG, roulette (EV < 1.0), trades, SBCs, and match payouts run on the Worker in production.
+4. **End-of-task sync:** Update `PROJECT_STATUS.md` (and only the affected `docs/XX-*.md` if rules changed), commit cleanly, and keep replies concise.

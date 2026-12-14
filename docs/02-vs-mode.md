@@ -1,0 +1,45 @@
+# 02 — Vs Mode (Player vs Player)
+
+## Match Creation & Modes
+- **WhatsApp codes only:** No public matchmaking queue and **no** public async "beat submitted decks" gauntlet (prevents the app ever looking visibly dead).
+- **Play styles:** Supports both **live friend duels** and **turn-based (async)** games via shareable WhatsApp code.
+- **Two Vs modes:**
+  1. **Random Pool Draft:** Players draft blindly from the club pool (hidden stats).
+  2. **Own Collection Mode:** Build from owned cards (**minimum 20 cards** in collection required).
+- **Match length:** Player choice of **5-card (Best of 5)** or **7-card (Best of 7)**.
+- **Pools:** Men's (Open), Women's (Female), or Mixed.
+
+## Round Flow & Tactical Hand Play
+1. Draft/select deck **without seeing card stats** (rewards club knowledge).
+2. Choose Power-Ups after picking decks.
+3. Each round, the **stat question is revealed first**, then each player picks **any remaining card from their hand** to play (deep endgame strategy).
+
+## Dynamic Hand Chemistry & Captain Boosts
+- **Chemistry triggers:** Shared seasons (`1–5`), shared appearances, and shared goals in the same games — grouped into **3 preset tiers/levels** so numbers stay balanced.
+- **Auto-selection & re-selection:** For each stat bonus (goals, wins, etc.), the engine automatically picks the **strongest chemistry link available with another card currently left in your hand**.
+- **Hand depletion rule:** Once a card is played, it **no longer grants chemistry bonuses** to the cards left in your hand, and remaining cards automatically re-select their next-best active partner.
+- **Role bonuses:** Specific chemistry bonuses are tied to **Goalkeeper cards** (incentivising drafting a GK), and **Captain cards** boost other players in hand.
+- **UI indicator:** Shown either as chemistry points (`1/2/3`) or by hovering/tapping a chemistry icon on each card.
+
+## Tiebreakers
+- Applies to **all ties**:
+  1. Tied cards are **returned to each player's remaining deck** (stay in play).
+  2. A **new stat category** is drawn immediately for the next round.
+  3. **1v1 anti-stall rule:** If **2 draws happen in a row**, the next question is **guaranteed to have a definite winner**.
+
+## Rewards & Wagers
+- **Hard protection rule:** Players **never lose a card** from their collection unless they explicitly wager it or submit it into an SBC.
+- **Coins:** Earned for wins, win margin, and perfect slotting (exact numbers tuned during Stage 1/4).
+- **Match reward:** Current plan — winning awards a random player card from the winning deck (or a coin option to claim one; exact balance TBD).
+- **Wagers:** Optional player-to-player coin or card wagers between consenting friends.
+
+## Power-Ups (Designed & Named in Stage 6)
+- Chosen after drafting decks; usable at any point in a match; must add strategy without guaranteeing an instant win.
+- **Excluded:** *Next-Question Peek* (redundant because players already see the question before picking a card).
+- **Candidate shortlist (names & exact numbers TBD later):**
+  1. **Own-Team Stat Peek** — reveals your drafted cards' hidden stats for 1 round.
+  2. **Opponent Hand Peek** — reveals the opponent's remaining cards (strong endgame tool).
+  3. **Prime Form** — temporarily uses 1 card's best-ever game/season stat for 1 round.
+  4. **Winter Form** (*"Winter Soldier"* concept) — boosts stats using Nov–Feb fixture records.
+  5. **Chaos / Gamble** (*"VK"* concept) — high-risk stat modifier (e.g. double/halve or randomise).
+  6. **Distraction** (*"Vuvuzela"* concept) — cancels opponent's chemistry bonus for 1 round.
