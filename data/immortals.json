@@ -1,0 +1,4 @@
+{
+  "_about": "Dev-approved Immortal cards only (never auto-generated; max 1 Immortal per player; add incrementally anytime and re-run build_cards.py). Each entry: {id, player, season, team, title, momentNote, statOverrides: {statKey: value}}.",
+  "approved": []
+}

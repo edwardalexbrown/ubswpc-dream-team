@@ -18,4 +18,4 @@ Raw BUCS data is already copied into `data/raw/` so this repo is 100% self-conta
 ## Club Metadata Files (Created in Stage 0b)
 - `data/goalkeepers.json` — manual GK (and optional position) tags approved by dev
 - `data/league_top3.json` — top-3 teams per division/season from user's league-table screenshots
-- `data/prime_moments.json` — dev-approved Prime Moments cards & boosted stat overrides
+- `data/immortals.json` — dev-approved Immortal cards & boosted stat overrides (added incrementally; max 1 per player)
