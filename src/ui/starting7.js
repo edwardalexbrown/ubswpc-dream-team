@@ -3,16 +3,16 @@
  * Reuses evaluatePairLink & DEFAULT_CONFIG from ../engine/index.js.
  */
 
-import { DEFAULT_CONFIG, mergeConfig, evaluatePairLink } from "../engine/index.js";
+import { DEFAULT_CONFIG, mergeConfig, evaluatePairLink, evaluateStarting7 } from "../engine/index.js";
 
 const SLOTS = [
-  { id: "pit", label: "Pit / CF", short: "CF", x: 400, y: 74, requiresGK: false },
-  { id: "lw", label: "Left Wing", short: "LW", x: 125, y: 175, requiresGK: false },
-  { id: "rw", label: "Right Wing", short: "RW", x: 675, y: 175, requiresGK: false },
-  { id: "ld", label: "Left Driver", short: "LD", x: 260, y: 242, requiresGK: false },
-  { id: "rd", label: "Right Driver", short: "RD", x: 540, y: 242, requiresGK: false },
-  { id: "cb", label: "Point / CB", short: "CB", x: 400, y: 332, requiresGK: false },
-  { id: "gk", label: "Goalkeeper", short: "GK", x: 400, y: 446, requiresGK: true },
+  { id: "pit", label: "Pit / CF", short: "CF", x: 400, y: 70, requiresGK: false },
+  { id: "lw", label: "Left Wing", short: "LW", x: 95, y: 165, requiresGK: false },
+  { id: "rw", label: "Right Wing", short: "RW", x: 705, y: 165, requiresGK: false },
+  { id: "ld", label: "Left Point", short: "LP", x: 250, y: 260, requiresGK: false },
+  { id: "rd", label: "Right Point", short: "RP", x: 550, y: 260, requiresGK: false },
+  { id: "cb", label: "Centreback", short: "CB", x: 400, y: 345, requiresGK: false },
+  { id: "gk", label: "Goalkeeper", short: "GK", x: 400, y: 455, requiresGK: true },
 ];
 
 const SLOT_BY_ID = new Map(SLOTS.map((s) => [s.id, s]));
@@ -266,19 +266,21 @@ function renderLinkInspector(edgeEvaluations) {
     `;
   }
 
-  const seasonsTxt = ev.overlappingSeasons.length > 0 ? ev.overlappingSeasons.join(", ") : "None";
-  const teamsTxt = ev.sharedTeams.length > 0 ? ev.sharedTeams.join(", ") : "—";
+  const overlapList = ev.overlappingSeasons || [];
+  const teamsList = ev.sharedTeams || [];
+  const seasonsTxt = overlapList.length > 0 ? overlapList.join(", ") : "None";
+  const teamsTxt = teamsList.length > 0 ? teamsList.join(", ") : "—";
   return `
     <div>
       <div class="row" style="justify-content:space-between;gap:8px;">
         <strong>${esc(slotA.short)} (${esc(ev.cardA.name)}) ↔ ${esc(slotB.short)} (${esc(ev.cardB.name)})</strong>
         <span class="badge" style="border-color:${esc(color)};color:${esc(color)};font-weight:600;">
-          ${esc(linkTypeLabel(ev.linkType))} (T${ev.tier})
+          ${esc(linkTypeLabel(ev.linkType))} (${ev.tier} pt${ev.tier === 1 ? "" : "s"})
         </span>
       </div>
       <div style="margin-top:4px;"><strong>Reason:</strong> ${esc(ev.reason)}</div>
       <div class="muted" style="margin-top:2px;">
-        Shared matches: <strong>${ev.sharedMatches}</strong> ·
+        Shared matches: <strong>${ev.sharedMatches ?? 0}</strong> ·
         Overlapping seasons: <strong>${esc(seasonsTxt)}</strong> ·
         Shared teams: <strong>${esc(teamsTxt)}</strong>
       </div>
@@ -292,24 +294,62 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
   const cards = cardsData.cards || [];
   const config = getBuildConfig();
 
+  // Evaluate Starting 7 using pure-JS engine helper
+  const slotCards = {};
+  for (const slot of SLOTS) {
+    const cid = s7State.lineup[slot.id];
+    slotCards[slot.id] = cid ? cardsById.get(cid) || null : null;
+  }
+  const s7Eval = evaluateStarting7(slotCards, chemistryData);
+
   // Evaluate all active edges
   const edgeEvaluations = new Map();
   const counts = { none: 0, tier1: 0, tier23: 0, gkPerfect: 0, empty: 0 };
-  let totalChemScore = 0;
 
   for (const key of s7State.activeEdges) {
     const [a, b] = key.split("|");
-    const ev = evaluateEdge(a, b, cardsById, chemistryData, config);
-    ev.a = a;
-    ev.b = b;
-    ev.key = key;
+    const cardA = slotCards[a];
+    const cardB = slotCards[b];
+    const engineEdge = s7Eval.edges[key];
+
+    let ev;
+    if (engineEdge && cardA && cardB) {
+      const linkType =
+        engineEdge.tier === "perfect"
+          ? "gkPerfect"
+          : engineEdge.tier === "green"
+          ? "tier23"
+          : engineEdge.tier === "orange"
+          ? "tier1"
+          : "none";
+      ev = {
+        a,
+        b,
+        key,
+        empty: false,
+        linkType,
+        tier: engineEdge.pts,
+        isGkPerfect: engineEdge.tier === "perfect",
+        sharedMatches: engineEdge.sharedMatches ?? 0,
+        overlappingSeasons: engineEdge.overlappingSeasons || [],
+        sharedTeams: engineEdge.sharedTeams || [],
+        reason: engineEdge.reason,
+        cardA,
+        cardB,
+      };
+    } else {
+      ev = evaluateEdge(a, b, cardsById, chemistryData, config);
+      ev.a = a;
+      ev.b = b;
+      ev.key = key;
+    }
+
     edgeEvaluations.set(key, ev);
 
     if (ev.empty) {
       counts.empty++;
     } else {
       counts[ev.linkType]++;
-      totalChemScore += ev.isGkPerfect ? 4 : ev.tier;
     }
   }
 
@@ -350,16 +390,21 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     const isSelected = s7State.selectedSlotId === slot.id;
     const leftPct = (slot.x / 800) * 100;
     const topPct = (slot.y / 520) * 100;
+    const slotScore = s7Eval.slotScores[slot.id] || { chem: 0, maxChem: 3 };
 
     return `
       <div class="s7-slot ${isSelected ? "s7-slot-selected" : ""} ${slot.requiresGK ? "s7-slot-gk" : ""}"
            data-slot="${esc(slot.id)}"
+           draggable="${card ? "true" : "false"}"
            style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);
                   width:144px;min-height:66px;background:#fff;border:${isSelected ? "2px solid var(--accent)" : "1px solid var(--border)"};
-                  padding:6px 8px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.08);z-index:2;">
+                  padding:6px 8px;cursor:${card ? "grab" : "pointer"};box-shadow:0 1px 3px rgba(0,0,0,0.08);z-index:2;">
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:3px;">
           <strong>${esc(slot.label)}</strong>
-          ${card ? `<button type="button" class="s7-clear-slot" data-clear-slot="${esc(slot.id)}" title="Remove player" style="padding:0 5px;font-size:11px;line-height:1.2;">×</button>` : ""}
+          <span style="display:flex;align-items:center;gap:4px;">
+            <span class="badge" style="margin:0;padding:0 4px;font-size:10px;">${slotScore.chem}/${slotScore.maxChem}</span>
+            ${card ? `<button type="button" class="s7-clear-slot" data-clear-slot="${esc(slot.id)}" title="Remove player" style="padding:0 5px;font-size:11px;line-height:1.2;">×</button>` : ""}
+          </span>
         </div>
         ${
           card
@@ -485,11 +530,11 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
         <div class="row">
           <h3 style="margin:0;">Starting 7 Formation Builder</h3>
           <span class="badge">Slots: <strong>${filledCount} / 7</strong></span>
-          <span class="badge badge-ok">Total Chemistry: <strong>${totalChemScore}</strong></span>
-          <span class="badge" style="border-color:${esc(s7State.colors.gkPerfect)};color:${esc(s7State.colors.gkPerfect)};">GK Perfect: ${counts.gkPerfect}</span>
-          <span class="badge" style="border-color:${esc(s7State.colors.tier23)};color:${esc(s7State.colors.tier23)};">Tier 2/3: ${counts.tier23}</span>
-          <span class="badge" style="border-color:${esc(s7State.colors.tier1)};color:${esc(s7State.colors.tier1)};">Tier 1: ${counts.tier1}</span>
-          <span class="badge" style="border-color:${esc(s7State.colors.none)};color:${esc(s7State.colors.none)};">No Link: ${counts.none}</span>
+          <span class="badge badge-ok">Total Chemistry: <strong>${s7Eval.totalChemistry} / 24</strong></span>
+          <span class="badge" style="border-color:${esc(s7State.colors.gkPerfect)};color:${esc(s7State.colors.gkPerfect)};">Perfect (3): ${counts.gkPerfect}</span>
+          <span class="badge" style="border-color:${esc(s7State.colors.tier23)};color:${esc(s7State.colors.tier23)};">Green (2): ${counts.tier23}</span>
+          <span class="badge" style="border-color:${esc(s7State.colors.tier1)};color:${esc(s7State.colors.tier1)};">Orange (1): ${counts.tier1}</span>
+          <span class="badge" style="border-color:${esc(s7State.colors.none)};color:${esc(s7State.colors.none)};">Dead (0): ${counts.none}</span>
         </div>
         <div class="row" style="gap:6px;">
           <button type="button" id="s7BtnToggleSettings">${s7State.showSettings ? "Hide Settings" : "Link & Colour Settings"}</button>
@@ -573,7 +618,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
               </tr>
             </thead>
             <tbody>
-              ${collectionRowsHtml || '<tr><td colspan="5" class="muted">No matching cards.</td></tr>'}
+              ${collectionRowsHtml || '<tr><td colspan="5" class="muted">No matching cards. <button type="button" id="s7BtnResetFilters" style="margin-left:8px;">Reset Filters</button></td></tr>'}
             </tbody>
           </table>
         </div>
@@ -588,6 +633,50 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     el.addEventListener("click", (e) => {
       if (e.target.closest(".s7-clear-slot")) return;
       s7State.selectedSlotId = el.dataset.slot;
+      rerender();
+    });
+
+    el.addEventListener("dragstart", (e) => {
+      const slotId = el.dataset.slot;
+      if (!s7State.lineup[slotId]) {
+        e.preventDefault();
+        return;
+      }
+      e.dataTransfer.setData("text/plain", slotId);
+      e.dataTransfer.effectAllowed = "move";
+    });
+
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      el.style.outline = "2px dashed var(--accent)";
+    });
+
+    el.addEventListener("dragleave", () => {
+      el.style.outline = "";
+    });
+
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.style.outline = "";
+      const sourceSlotId = e.dataTransfer.getData("text/plain");
+      const targetSlotId = el.dataset.slot;
+      if (!sourceSlotId || !targetSlotId || sourceSlotId === targetSlotId) return;
+
+      const sourceCardId = s7State.lineup[sourceSlotId];
+      const targetCardId = s7State.lineup[targetSlotId];
+      const sourceCard = sourceCardId ? cardsById.get(sourceCardId) : null;
+      const targetCard = targetCardId ? cardsById.get(targetCardId) : null;
+      const sourceSlot = SLOT_BY_ID.get(sourceSlotId);
+      const targetSlot = SLOT_BY_ID.get(targetSlotId);
+      if (!sourceCard || !sourceSlot || !targetSlot) return;
+
+      if (targetSlot.requiresGK && !sourceCard.isGK) return;
+      if (sourceSlot.requiresGK && targetCard && !targetCard.isGK) return;
+
+      s7State.lineup[targetSlotId] = sourceCardId;
+      s7State.lineup[sourceSlotId] = targetCardId || null;
+      s7State.selectedSlotId = targetSlotId;
       rerender();
     });
   });
@@ -630,6 +719,16 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     for (const s of SLOTS) s7State.lineup[s.id] = null;
     s7State.selectedSlotId = "gk";
     s7State.selectedEdgeKey = null;
+    rerender();
+  });
+
+  document.getElementById("s7BtnResetFilters")?.addEventListener("click", () => {
+    s7State.picker.search = "";
+    s7State.picker.gender = "All";
+    s7State.picker.tier = "All";
+    s7State.picker.season = "All";
+    s7State.picker.team = "All";
+    s7State.picker.gkOnly = false;
     rerender();
   });
 

@@ -7,6 +7,7 @@ import {
   DEFAULT_CONFIG,
   SNAKE_SCHEDULES,
   evaluatePairLink,
+  evaluateStarting7,
   getBestCardChemistry,
   computeBattleScore,
   evaluateCategoryMatchup,
@@ -630,6 +631,59 @@ export function runEngineTests(cardsData, chemistryData) {
       const viewB = getPublicMatchView(m, "B", cardsData, chemistryData);
       assert(viewB.currentRound.picks.A === "LOCKED", "Opponent pick must stay hidden as LOCKED");
       return `Category=${opt}, A=LOCKED for B until B plays`;
+    })
+  );
+
+  // 13. Starting 7 chemistry scoring (0/1/2/3, Veteran bridge, GK Perfect Link, caps)
+  results.push(
+    runTestCase("Starting 7 chemistry scoring & Veteran bridge", () => {
+      const synthChem = {
+        pairs: {
+          "p_gk|p_cb": { bySeason: { "23-24": { m: 4, g: 0, aScored: 0, bScored: 1 } } }, // GK + CB outfielder scored -> Perfect (3)
+          "p_cb|p_ld": { bySeason: { "23-24": { m: 2, g: 1, aScored: 1, bScored: 1 } } }, // Both scored -> Perfect (3)
+          "p_ld|p_lw": { bySeason: { "23-24": { m: 3, g: 0, aScored: 1, bScored: 0 } } }, // Shared match, only 1 scored -> Green (2)
+        },
+      };
+      const slots = {
+        gk: { id: "c_gk", playerId: "p_gk", name: "GK", isGK: true, season: "23-24", seasons: ["23-24"] },
+        cb: { id: "c_cb", playerId: "p_cb", name: "CB", isGK: false, season: "23-24", seasons: ["23-24"] },
+        lw: { id: "c_lw", playerId: "p_lw", name: "LW", isGK: false, season: "Career", seasons: ["21-22", "23-24"] }, // Veteran bridge
+        rw: { id: "c_rw", playerId: "p_rw", name: "RW", isGK: false, season: "23-24", seasons: ["23-24"] }, // Orange (1) with GK
+        ld: { id: "c_ld", playerId: "p_ld", name: "LD", isGK: false, season: "23-24", seasons: ["23-24"] },
+        rd: { id: "c_rd", playerId: "p_rd", name: "RD", isGK: false, season: "20-21", seasons: ["20-21"] }, // Dead (0) with 23-24
+        pit: { id: "c_pit", playerId: "p_pit", name: "Pit", isGK: false, season: "23-24", seasons: ["23-24"] },
+      };
+      const res = evaluateStarting7(slots, synthChem);
+      assert(res.valid, "Valid Starting 7 should pass validation");
+      assert(res.edges["cb|gk"].pts === 3, `GK+CB should be Perfect (3), got ${res.edges["cb|gk"].pts}`);
+      assert(res.edges["cb|ld"].pts === 3, `CB+LD should be Perfect (3), got ${res.edges["cb|ld"].pts}`);
+      assert(res.edges["ld|lw"].pts === 2, `LD+LW (Veteran) should be Green (2), got ${res.edges["ld|lw"].pts}`);
+      assert(res.edges["gk|rw"].pts === 1, `GK+RW should be Orange (1), got ${res.edges["gk|rw"].pts}`);
+      assert(res.edges["ld|rd"].pts === 0, `LD+RD different era should be Dead (0), got ${res.edges["ld|rd"].pts}`);
+      assert(res.slotScores.gk.chem === 3, `GK chem capped at 3, got ${res.slotScores.gk.chem}`);
+      assert(res.slotScores.cb.chem === 3, `CB chem capped at 3 (raw 6), got ${res.slotScores.cb.chem}`);
+      return `Total=${res.totalChemistry}/24, GK=${res.slotScores.gk.chem}/3, CB=${res.slotScores.cb.chem}/3`;
+    })
+  );
+
+  // 14. Starting 7 GK out-of-position & duplicate playerId
+  results.push(
+    runTestCase("Starting 7 GK out-of-position & duplicate playerId", () => {
+      const slots = {
+        gk: { id: "c1", playerId: "p1", name: "Outfield", isGK: false, season: "23-24", seasons: ["23-24"] },
+        cb: { id: "c2", playerId: "p1", name: "Outfield Dup", isGK: false, season: "23-24", seasons: ["23-24"] },
+        lw: null,
+        rw: null,
+        ld: null,
+        rd: null,
+        pit: null,
+      };
+      const res = evaluateStarting7(slots, { pairs: {} });
+      assert(res.gkOutOfPosition === true, "Outfielder in GK must set gkOutOfPosition");
+      assert(res.slotScores.gk.chem === 0, "Outfielder in GK must have 0 chem");
+      assert(res.duplicatePlayerIds.includes("p1"), "Duplicate playerId must be flagged");
+      assert(res.valid === false, "Lineup with duplicate playerId / OOP GK must be invalid");
+      return "OOP GK=0 chem, duplicate playerId flagged";
     })
   );
 

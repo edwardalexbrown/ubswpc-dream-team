@@ -2,7 +2,7 @@
 
 ## Collection & Views
 - Players can browse all owned cards (filtered by pool/team/season/rarity) and place players into a **Starting 7** water polo lineup.
-- **View toggle:** Switch freely between **Chemistry View** (links & player chemistry) and **Position/Lineup View** (move players into their real pool roles).
+- **View toggle:** Switch freely between **Chemistry View** and **Position/Lineup View**, with **coloured chemistry links & per-player chemistry visible directly in the Formation View**.
 - **Note on chemistry scope:** Chemistry in Starting 7 is **aesthetic / lineup-rating only** (separate from the dynamic hand chemistry inside Vs Mode).
 - **Max 1 copy per player (`playerId`):** Only one version of any player may be placed in a Starting 7 lineup at a time.
 
@@ -18,15 +18,14 @@
 | **Pit (CF)** | Left Wing, Right Wing, Left Driver, Right Driver | 4 |
 
 ## Classic FIFA-Style Link Rules
-- **Era-aware scoping:** Links evaluate strictly across the two cards' overlapping `activeSeasons` (`Season` / `EUSA` / `Talisman` / single-season `Immortal` = single card season; `Veteran` / legacy fallback = all played seasons) using per-season `chemistry.json` data (`m`, `g`):
-- **No link:** Zero overlapping seasons in `activeSeasons`.
-- **Orange link:** At least **1 overlapping season** in `activeSeasons`.
-- **Green link:** **Played together** (`m >= 1`) in at least 1 overlapping season.
-- **Perfect link:** **Scored together** (`g >= 1`) in an overlapping season — or, for a **Goalkeeper**, **played together in 5+ matches** (`m >= 5`) across overlapping seasons.
-- **Chemistry score (max 10 per slot):**
-  - All Orange links (or equivalent) = **10 chemistry**.
-  - **1 Green link** cancels out **1 dead (no) link**.
-  - **1 Perfect link** cancels out **2 dead (no) links**.
+- **Era-aware scoping:** Links evaluate strictly across the two cards' overlapping `activeSeasons` (`Season` / `EUSA` / `Talisman` / single-season `Immortal` = single card season; `Veteran` / legacy fallback = **all played seasons** as an All-Eras Bridge) using per-season `chemistry.json` data (`m`, `bothScored`, `gkScorer` — to be verified/added in `build_cards.py` & `chemistry.js`):
+- **No link (Dead — `0` pts):** Zero overlapping seasons in `activeSeasons`.
+- **Orange link (`1` pt):** At least **1 overlapping season** in `activeSeasons`, regardless of team (e.g. `23-24` 1s linking to `23-24` 2s).
+- **Green link (`2` pts):** **Played together** (`m >= 1`) in a team-season within `activeSeasons` (covers itself + cancels `1` dead link).
+- **Perfect link (`3` pts):** **Both scored in the same shared game** (`bothScored >= 1`) in an overlapping season — or, for a **Goalkeeper**, an **outfielder scored in a shared game where that GK played** (covers itself + cancels `2` dead links).
+- **Chemistry score (Max = Slot's Link Count; Total Max = `24`):**
+  - Each slot's chemistry equals the sum of its link points (`Dead = 0`, `Orange = 1`, `Green = 2`, `Perfect = 3`), **capped at that slot's number of links** (`3` for GK, CB, Left Wing, Right Wing; `4` for Left Driver, Right Driver, Pit).
+  - **Total Starting 7 Chemistry** = sum of all 7 slots' chemistry scores (max `24`).
 - **Out-of-position GK penalty:** Outfield players placed in **GK** are capped at **0 chemistry** and **contribute 0 to team goals scored**.
 
 ## Squad Stats & Historic Comparison

@@ -955,13 +955,19 @@ def main() -> None:
                 b = elig_on_sheet[j]
                 pair = (a, b)
                 scored_together = 1 if (m["has_scorers"] and sheet_pid_goals[a] >= 1 and sheet_pid_goals[b] >= 1) else 0
+                a_scored = 1 if (m["has_scorers"] and sheet_pid_goals[a] >= 1) else 0
+                b_scored = 1 if (m["has_scorers"] and sheet_pid_goals[b] >= 1) else 0
                 pair_matches[pair] += 1
                 pair_scored[pair] += scored_together
                 pair_seasons[pair].add(sk)
                 pair_teams[pair].add(tk)
-                s_bucket = pair_by_season[pair].setdefault(sk, {"m": 0, "g": 0, "t": set()})
+                s_bucket = pair_by_season[pair].setdefault(
+                    sk, {"m": 0, "g": 0, "aScored": 0, "bScored": 0, "t": set()}
+                )
                 s_bucket["m"] += 1
                 s_bucket["g"] += scored_together
+                s_bucket["aScored"] += a_scored
+                s_bucket["bScored"] += b_scored
                 s_bucket["t"].add(tk)
 
     id_to_gender = {
@@ -990,6 +996,8 @@ def main() -> None:
                 sk: {
                     "m": sdata["m"],
                     "g": sdata["g"],
+                    "aScored": sdata["aScored"],
+                    "bScored": sdata["bScored"],
                     "t": sorted(sdata["t"]),
                 }
                 for sk, sdata in sorted(pair_by_season[pair].items())

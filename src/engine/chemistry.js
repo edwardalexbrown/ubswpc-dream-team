@@ -379,3 +379,184 @@ export function compareBattleScores(scoreA, scoreB, direction = "higher") {
   }
   return scoreA > scoreB ? "A" : "B";
 }
+
+export const STARTING7_LINKS = {
+  gk: ["cb", "lw", "rw"],
+  cb: ["gk", "ld", "rd"],
+  lw: ["gk", "ld", "pit"],
+  rw: ["gk", "rd", "pit"],
+  ld: ["cb", "lw", "rd", "pit"],
+  rd: ["cb", "rw", "ld", "pit"],
+  pit: ["lw", "rw", "ld", "rd"],
+};
+
+function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
+  if (!cardA || !cardB) {
+    return {
+      pts: 0,
+      tier: "dead",
+      sharedMatches: 0,
+      overlappingSeasons: [],
+      sharedTeams: [],
+      reason: "Empty slot",
+    };
+  }
+  if (cardA.playerId === cardB.playerId) {
+    return {
+      pts: 0,
+      tier: "dead",
+      sharedMatches: 0,
+      overlappingSeasons: [],
+      sharedTeams: [],
+      reason: "Duplicate playerId",
+    };
+  }
+
+  const seasonsA = getActiveSeasons(cardA);
+  const seasonsB = new Set(getActiveSeasons(cardB));
+  const overlapSeasons = seasonsA.filter((s) => seasonsB.has(s));
+
+  if (overlapSeasons.length === 0) {
+    return {
+      pts: 0,
+      tier: "dead",
+      sharedMatches: 0,
+      overlappingSeasons: [],
+      sharedTeams: [],
+      reason: "Different era (0 overlapping seasons)",
+    };
+  }
+
+  const pairData = getPairData(chemistryData, cardA.playerId, cardB.playerId);
+  const bySeason = pairData?.bySeason || {};
+  const aIsFirst = cardA.playerId < cardB.playerId;
+
+  let m = 0;
+  let bothScored = 0;
+  let gkOutfielderScored = 0;
+  const sharedTeamsSet = new Set();
+
+  for (const sk of overlapSeasons) {
+    const sData = bySeason[sk];
+    if (!sData) continue;
+    m += sData.m || 0;
+    bothScored += sData.g || 0;
+    for (const tk of sData.t || []) {
+      sharedTeamsSet.add(tk);
+    }
+
+    const aIsGK = slotA === "gk" && Boolean(cardA.isGK);
+    const bIsGK = slotB === "gk" && Boolean(cardB.isGK);
+    if (aIsGK && !bIsGK) {
+      gkOutfielderScored += aIsFirst ? sData.bScored || 0 : sData.aScored || 0;
+    } else if (bIsGK && !aIsGK) {
+      gkOutfielderScored += aIsFirst ? sData.aScored || 0 : sData.bScored || 0;
+    }
+  }
+
+  const sharedTeams = [...sharedTeamsSet].sort();
+
+  if (bothScored >= 1 || gkOutfielderScored >= 1) {
+    return {
+      pts: 3,
+      tier: "perfect",
+      sharedMatches: m,
+      overlappingSeasons: overlapSeasons,
+      sharedTeams,
+      reason:
+        gkOutfielderScored >= 1 && bothScored === 0
+          ? `Perfect Link: outfielder scored in shared GK match (${overlapSeasons.join(", ")})`
+          : `Perfect Link: both scored in shared match (${overlapSeasons.join(", ")})`,
+    };
+  }
+
+  if (m >= 1) {
+    return {
+      pts: 2,
+      tier: "green",
+      sharedMatches: m,
+      overlappingSeasons: overlapSeasons,
+      sharedTeams,
+      reason: `Green Link: ${m} shared match${m === 1 ? "" : "es"} (${overlapSeasons.join(", ")})`,
+    };
+  }
+
+  return {
+    pts: 1,
+    tier: "orange",
+    sharedMatches: m,
+    overlappingSeasons: overlapSeasons,
+    sharedTeams,
+    reason: `Orange Link: shared season${overlapSeasons.length === 1 ? "" : "s"} (${overlapSeasons.join(", ")})`,
+  };
+}
+
+/**
+ * Evaluate a Starting 7 lineup against the water polo link map and chemistry.json.
+ */
+export function evaluateStarting7(slots, chemistryData) {
+  const slotIds = Object.keys(STARTING7_LINKS);
+  const seenPlayers = new Set();
+  const duplicatePlayerIds = [];
+
+  for (const id of slotIds) {
+    const card = slots?.[id];
+    if (card?.playerId) {
+      if (seenPlayers.has(card.playerId)) {
+        if (!duplicatePlayerIds.includes(card.playerId)) {
+          duplicatePlayerIds.push(card.playerId);
+        }
+      } else {
+        seenPlayers.add(card.playerId);
+      }
+    }
+  }
+
+  const edges = {};
+  for (let i = 0; i < slotIds.length; i++) {
+    const a = slotIds[i];
+    for (const b of STARTING7_LINKS[a]) {
+      if (a < b) {
+        const key = `${a}|${b}`;
+        edges[key] = {
+          a,
+          b,
+          ...evaluateStarting7Edge(a, slots?.[a], b, slots?.[b], chemistryData),
+        };
+      }
+    }
+  }
+
+  const slotScores = {};
+  let totalChemistry = 0;
+  const gkCard = slots?.gk || null;
+  const gkOutOfPosition = Boolean(gkCard && !gkCard.isGK);
+
+  for (const id of slotIds) {
+    const neighbors = STARTING7_LINKS[id];
+    const maxChem = neighbors.length;
+    const card = slots?.[id] || null;
+    if (!card) {
+      slotScores[id] = { chem: 0, maxChem, rawPts: 0 };
+      continue;
+    }
+    let rawPts = 0;
+    for (const n of neighbors) {
+      const key = id < n ? `${id}|${n}` : `${n}|${id}`;
+      rawPts += edges[key]?.pts || 0;
+    }
+    const chem = id === "gk" && gkOutOfPosition ? 0 : Math.min(maxChem, rawPts);
+    slotScores[id] = { chem, maxChem, rawPts };
+    totalChemistry += chem;
+  }
+
+  return {
+    totalChemistry,
+    maxTotalChemistry: 24,
+    slotScores,
+    edges,
+    gkOutOfPosition,
+    duplicatePlayerIds,
+    valid: duplicatePlayerIds.length === 0 && !gkOutOfPosition,
+  };
+}
