@@ -9,8 +9,8 @@
 1. **Regular Single Pack** (1 player)
 2. **Regular Player Pick** (1 of 3 choice)
 3. **Regular Player Pick** (1 of 5 choice)
-4. **Goalkeeper Pack** (1 GK, no choice — **always gender-specific**)
-5. **Captains Pack** (1 Captain, no choice — **always gender-specific** `[VERIFY: earlier draft mentioned mixed; harmonised to user's latest edit]`)
+4. **Goalkeeper Pack** (1 GK, no choice — **always Mixed-only**)
+5. **Captains Pack** (1 Captain, no choice — **always Mixed-only**)
 6. **Special Pack** (1 special player, no choice)
 7. **Prime Moments Pack** (1 Prime Moments card, no choice — highest price)
 
@@ -24,7 +24,7 @@
     - *Early Era (`2021/22–2023/24`)* — requirements must lean on appearances/win rate because Women's 1s/2s & Men's 2s lack full early goal sheets.
     - *Modern Era (`2024/25–2026/27`)* — full stat requirements available.
   - **Daily Single-Shot SBCs:** Fixed daily challenges for targeted reward packs (e.g. 1s player, 20+ goals player, rare Prime Moments odds). Requirements scale with card desirability (total apps, min GPG) without requiring exact player combos.
-  - **GK & Captain SBCs:** Pricier than regular bins and **always gender-specific** (never gender-locked to mixed).
+  - **GK & Captain SBCs:** Pricier than regular bins and **always Mixed-only** (both submitted players and reward packs use the Mixed pool).
   - **Top-Tier SBCs (Prime Moments, EUSA):** Highest requirements (e.g. 1s appearances, high GPG).
 
 ## Other Economy Features

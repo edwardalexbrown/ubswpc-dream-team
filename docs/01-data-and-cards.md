@@ -32,8 +32,7 @@ Before choosing a round's stat category, the engine inspects both players' remai
   - **Cleanest / lowest-conceded game involved in** *(lower wins — strong GK & defender stat)*.
   - **Away win rate** and/or **Cup / Knockout appearances**.
 - **Excluded:** **Exclusions / Majors** (explicitly excluded due to inconsistent coverage across seasons).
-- **`[TBD]` Pending Decision — Stat #3 (Goal Difference per game while on sheet):**
-  - *Plain-English meaning:* For every match a player is on the team sheet, take `(Bristol score - Opponent score)` and divide by their appearances (e.g. if Bristol wins by +4 on average when you play, your stat is `+4.0`). Strong all-rounder stat for defenders and midfielders who help win without scoring lots.
+- **Goal Difference per game while on sheet:** Mean `(Bristol score - Opponent score)` across all matches a player is on the team sheet. Works on every fixture regardless of scorer-sheet coverage and rewards defenders and all-rounders.
 
 ## Stage 0b Data Audit Requirement
 When writing `scripts/build_cards.py`, print a clear **data completeness & balance report** across Open vs Female and pre-2023/24 vs post-2023/24 seasons (especially showing which categories remain fair despite missing early Women's / Men's 2s scorer sheets).

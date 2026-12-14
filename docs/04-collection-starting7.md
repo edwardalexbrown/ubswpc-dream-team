@@ -20,7 +20,7 @@
 - **No link:** Neither shared season nor shared match.
 - **Orange link:** At least **1 overlapping season** at Bristol.
 - **Green link:** **Played together** in at least 1 match.
-- **Perfect link:** **Scored together** in the same match. *(Note `[TBD]`: Since GKs almost never score, decide whether a GK earns a Perfect Link via playing together in a low-conceded / clean-sheet win or stays capped at Green.)*
+- **Perfect link:** **Scored together** in the same match — or, for a **Goalkeeper**, **played together in 5+ matches**.
 - **Chemistry score (max 10 per slot):**
   - All Orange links (or equivalent) = **10 chemistry**.
   - **1 Green link** cancels out **1 dead (no) link**.

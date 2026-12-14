@@ -20,6 +20,7 @@
 - **Hand depletion rule:** Once a card is played, it **no longer grants chemistry bonuses** to the cards left in your hand, and remaining cards automatically re-select their next-best active partner.
 - **Role bonuses:** Specific chemistry bonuses are tied to **Goalkeeper cards** (incentivising drafting a GK), and **Captain cards** boost other players in hand.
 - **UI indicator:** Shown either as chemistry points (`1/2/3`) or by hovering/tapping a chemistry icon on each card.
+- **Stat authenticity & boost formula:** Always display the card's real BUCS stat untouched, showing chemistry separately as a round modifier (`Real Stat (+X% Chem) -> Battle Score`). Uniform percentage boost by tier (initial baseline `+5% / +10% / +15%` for Tiers 1/2/3, tunable in Stage 1): higher-is-better stats use `base * (1 + pct)` (so `0` stays `0` — never invents fake goals); lower-is-better stats (`Conceded/game`, `Cleanest game`) use `base * (1 - pct)`; signed stats (`Goal Difference/game`) use `base + Math.abs(base) * pct`; `Win Rate` is capped at `100%`.
 
 ## Tiebreakers
 - Applies to **all ties**:
