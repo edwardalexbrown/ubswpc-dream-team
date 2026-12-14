@@ -12,7 +12,11 @@
 ## Round Flow & Tactical Hand Play
 1. Draft/select deck **without seeing card stats** (rewards club knowledge).
 2. Choose Power-Ups after picking decks.
-3. Each round, the **stat question is revealed first**, then each player picks **any remaining card from their hand** to play (deep endgame strategy).
+3. **1-of-2 Category Selection (Snake + Neutral Decider):** Instead of pure random categories every round, players take turns choosing 1 of 2 cross-bucket categories (1 Attack/Scoring vs 1 Defence/Team/Longevity, both passing anti-dud rules) in balanced snake order with an auto-drawn final decider:
+   - **Best of 5:** `A, B, B, A, Auto` (2 picks each; Round 5 auto-drawn).
+   - **Best of 7:** `A, B, B, A, B, A, Auto` (3 picks each; Round 7 auto-drawn).
+   - Keeping the 1-card-left final round auto-drawn eliminates unfair last-round ambushes.
+4. **Question-before-card & WhatsApp async flow:** Once the round's category is set, each player picks any remaining card from their hand. In async turn-based play, the category picker chooses the category **and** locks their card in one visit; the opponent then locks their card to resolve the round immediately and, if it is their turn to pick next, picks the next category + card in the same visit (zero extra round-trips).
 
 ## Dynamic Hand Chemistry & Captain Boosts
 - **Chemistry triggers:** Shared seasons (`1–5`), shared appearances, and shared goals in the same games — grouped into **3 preset tiers/levels** so numbers stay balanced.
@@ -25,7 +29,7 @@
 ## Tiebreakers
 - Applies to **all ties**:
   1. Tied cards are **returned to each player's remaining deck** (stay in play).
-  2. A **new stat category** is drawn immediately for the next round.
+  2. A **new stat category is auto-drawn** immediately for the next round (not re-picked, preventing pick-farming on ties).
   3. **1v1 anti-stall rule:** If **2 draws happen in a row**, the next question is **guaranteed to have a definite winner**.
 
 ## Rewards & Wagers

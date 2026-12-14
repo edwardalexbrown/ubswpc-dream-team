@@ -19,3 +19,4 @@
 ## Changelog
 - **2026-12-14:** Initialised standalone `ubswpc-dream-team` repo with Hub-and-Spoke `.md` docs and raw BUCS Play data snapshot.
 - **2026-12-14:** Settled Stage 0–4 `[TBD]` decisions: kept Goal Difference per game while on sheet; chose Campaign Option A (pure Best-of-7 + pre-match Scouting Forecast), Chemistry Drill / Bench Upgrade / Match Power-Up Training Shop extras, and 1 mid-match tactical sub; set GK & Captain packs/SBCs to Mixed-only; set GK Perfect Link to 5+ shared matches; adopted uniform `%` hand chemistry boost preserving untouched real BUCS stats.
+- **2026-12-14:** Added tactical 1-of-2 cross-bucket category selection with Snake + Neutral Decider order (`A, B, B, A, Auto` / `A, B, B, A, B, A, Auto`), combined WhatsApp async turn flow, and Campaign AI pick scaling.

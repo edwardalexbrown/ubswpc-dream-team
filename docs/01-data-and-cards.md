@@ -21,6 +21,7 @@ Before choosing a round's stat category, the engine inspects both players' remai
 2. **Dual eligibility required:** Both players must have at least one card with valid/eligible data for that stat category (e.g. skip goal stats if one hand has zero cards from scorer-recorded seasons).
 3. **Non-zero ties are allowed** (triggers tiebreaker flow in `docs/02-vs-mode.md`).
 4. **1v1 anti-stall rule:** If **2 draws happen in a row** in a 1v1 match, the next question is **guaranteed to produce a definite winner**.
+5. **Cross-bucket 1-of-2 offers:** Stat categories are grouped into two buckets — **Attack / Scoring** (GPG, Best single game, Best season, Longest scoring streak, Goals vs opponent groups) and **Defence / Team / Longevity** (Win rate, Away win rate, Team goals conceded/game, Cleanest game, Goal Difference/game, Appearances, Cup/Knockout appearances, Teammates played with). Each 1-of-2 category pick offers 1 eligible category from each bucket (falling back to any 2 distinct eligible categories only if one bucket has no dual-eligible stats left).
 
 ## Battle Stat Categories (Balanced Across Positions)
 - **Core stats:** Goals per game (GPG), Win rate, Team goals conceded per game *(lower wins — key GK/defender stat)*, Appearances.

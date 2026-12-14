@@ -4,6 +4,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
 
 ## Campaign A: Monthly Calendar Campaign (Draft / Roguelike)
 - **Match format:** **Best of 7** Vs-style games.
+  - Uses the same **Snake + Neutral Decider** 1-of-2 category selection (`A, B, B, A, B, A, Auto`), creating a natural AI difficulty curve: early ladder opponents pick randomly between their 2 categories, while late/boss squads pick the category that best favours their own remaining hand (no peeking at the player's cards).
 - **Starting squad:**
   - Draft **7 starters** via `1 of 3` random choices.
   - Receive a **3-player subs bench** randomly selected to save time.
