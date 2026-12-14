@@ -1,0 +1,584 @@
+/**
+ * Pure Head-to-Head match engine (5 or 7 cards, Snake 1-of-2 categories,
+ * question-before-card async turn flow, dynamic chemistry, tiebreakers, and Deck Spin).
+ */
+
+import { SNAKE_SCHEDULES, mergeConfig } from "./config.js";
+import { normalizeSeed, pickRandom } from "./rng.js";
+import {
+  getBestCardChemistry,
+  getCardChemistryOverview,
+  computeBattleScore,
+  compareBattleScores,
+} from "./chemistry.js";
+import { drawCrossBucketOptions, drawAutoCategory } from "./categories.js";
+import { sanitizeCard } from "./draft.js";
+
+const SECONDARY_TIEBREAK_STATS = [
+  "appearances",
+  "goalDiffPerGame",
+  "winRate",
+  "teammatesCount",
+  "concededPerGame",
+];
+
+/**
+ * Index card dataset (either raw cards.json object or card array) for O(1) lookups.
+ */
+export function indexCards(cardsData) {
+  const list = Array.isArray(cardsData) ? cardsData : cardsData?.cards || [];
+  const cardsById = new Map();
+  for (const c of list) {
+    cardsById.set(c.id, c);
+  }
+  const statMeta = Array.isArray(cardsData) ? {} : cardsData?.statMeta || {};
+  return { cardsById, statMeta, cards: list };
+}
+
+function getCardOrThrow(cardsById, cardId) {
+  const card = cardsById.get(cardId);
+  if (!card) {
+    throw new Error(`Unknown card ID: ${cardId}`);
+  }
+  return card;
+}
+
+function assertUniqueDeck(deckIds, sideLabel, cardsById, deckSize) {
+  if (!Array.isArray(deckIds) || deckIds.length !== deckSize) {
+    throw new Error(`Deck ${sideLabel} must contain exactly ${deckSize} cards`);
+  }
+  const seenCards = new Set();
+  const seenPlayers = new Set();
+  for (const id of deckIds) {
+    if (seenCards.has(id)) {
+      throw new Error(`Deck ${sideLabel} contains duplicate card ${id}`);
+    }
+    seenCards.add(id);
+    const card = getCardOrThrow(cardsById, id);
+    if (seenPlayers.has(card.playerId)) {
+      throw new Error(`Deck ${sideLabel} contains duplicate player ${card.playerId}`);
+    }
+    seenPlayers.add(card.playerId);
+  }
+}
+
+function prepareNextRound({
+  resolvedRoundNumber,
+  attemptNumber,
+  snakeSchedule,
+  handACards,
+  handBCards,
+  statMeta,
+  chemistry,
+  usedCategories,
+  lastCategory,
+  rngState,
+  config,
+}) {
+  const picker = snakeSchedule[resolvedRoundNumber - 1] || "auto";
+
+  if (picker === "auto") {
+    const autoDraw = drawAutoCategory(
+      handACards,
+      handBCards,
+      statMeta,
+      chemistry,
+      usedCategories,
+      lastCategory,
+      false,
+      rngState,
+      config
+    );
+    return {
+      phase: "select_cards",
+      rngState: autoDraw.rngState,
+      currentRound: {
+        roundNumber: resolvedRoundNumber,
+        attemptNumber,
+        picker: "auto",
+        categoryOptions: [],
+        crossBucketFallback: false,
+        category: autoDraw.category,
+        isAutoDraw: true,
+        isTiebreaker: false,
+        guaranteedWinnerMode: false,
+        strictGuaranteed: autoDraw.strictGuaranteed,
+        picks: { A: null, B: null },
+      },
+    };
+  }
+
+  const opts = drawCrossBucketOptions(
+    handACards,
+    handBCards,
+    statMeta,
+    chemistry,
+    usedCategories,
+    lastCategory,
+    rngState,
+    config
+  );
+  return {
+    phase: "choose_category",
+    rngState: opts.rngState,
+    currentRound: {
+      roundNumber: resolvedRoundNumber,
+      attemptNumber,
+      picker,
+      categoryOptions: opts.options,
+      crossBucketFallback: opts.crossBucketFallback,
+      category: null,
+      isAutoDraw: false,
+      isTiebreaker: false,
+      guaranteedWinnerMode: false,
+      strictGuaranteed: false,
+      picks: { A: null, B: null },
+    },
+  };
+}
+
+/**
+ * Create a new Head-to-Head match state from two drafted/selected decks.
+ */
+export function createMatch({
+  mode = "blind_draft",
+  deckSize = 5,
+  pool = "Mixed",
+  deckA,
+  deckB,
+  cardsData,
+  chemistry,
+  seed,
+  config: rawConfig,
+  powerUps,
+}) {
+  if (deckSize !== 5 && deckSize !== 7) {
+    throw new Error(`deckSize must be 5 or 7, got ${deckSize}`);
+  }
+  const config = mergeConfig(rawConfig);
+  const { cardsById, statMeta } = indexCards(cardsData);
+  assertUniqueDeck(deckA, "A", cardsById, deckSize);
+  assertUniqueDeck(deckB, "B", cardsById, deckSize);
+
+  const snakeSchedule = [...SNAKE_SCHEDULES[deckSize]];
+  const handACards = deckA.map((id) => getCardOrThrow(cardsById, id));
+  const handBCards = deckB.map((id) => getCardOrThrow(cardsById, id));
+  const initialRng = normalizeSeed(seed);
+
+  const roundSetup = prepareNextRound({
+    resolvedRoundNumber: 1,
+    attemptNumber: 1,
+    snakeSchedule,
+    handACards,
+    handBCards,
+    statMeta,
+    chemistry,
+    usedCategories: [],
+    lastCategory: null,
+    rngState: initialRng,
+    config,
+  });
+
+  return {
+    mode,
+    deckSize,
+    pool,
+    targetWins: Math.ceil(deckSize / 2),
+    snakeSchedule,
+    phase: roundSetup.phase,
+    winner: null,
+    score: { A: 0, B: 0 },
+    initialDeckA: [...deckA],
+    initialDeckB: [...deckB],
+    handA: [...deckA],
+    handB: [...deckB],
+    discardA: [],
+    discardB: [],
+    resolvedRoundNumber: 1,
+    attemptNumber: 1,
+    consecutiveDraws: 0,
+    totalTies: 0,
+    usedCategories: [],
+    lastCategory: null,
+    history: [],
+    powerUps: powerUps || { A: [], B: [] },
+    config,
+    rngState: roundSetup.rngState,
+    currentRound: roundSetup.currentRound,
+  };
+}
+
+/**
+ * Lock in one of the 2 offered categories during `"choose_category"`.
+ */
+export function chooseCategory(state, player, statKey) {
+  if (state.phase !== "choose_category" || !state.currentRound) {
+    throw new Error(`Cannot choose category in phase "${state.phase}"`);
+  }
+  if (player !== state.currentRound.picker) {
+    throw new Error(
+      `It is Player ${state.currentRound.picker}'s turn to pick category, not Player ${player}`
+    );
+  }
+  if (!state.currentRound.categoryOptions.includes(statKey)) {
+    throw new Error(`Category "${statKey}" was not offered in this round`);
+  }
+
+  return {
+    ...state,
+    phase: "select_cards",
+    currentRound: {
+      ...state.currentRound,
+      category: statKey,
+    },
+  };
+}
+
+function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
+  const { category } = state.currentRound;
+  const meta = statMeta[category];
+  if (!meta) {
+    throw new Error(`Unknown stat category "${category}"`);
+  }
+
+  const handACards = state.handA.map((id) => getCardOrThrow(cardsById, id));
+  const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
+  const cardA = getCardOrThrow(cardsById, picks.A);
+  const cardB = getCardOrThrow(cardsById, picks.B);
+
+  const chemA = getBestCardChemistry(cardA, handACards, category, statMeta, chemistry, state.config);
+  const chemB = getBestCardChemistry(cardB, handBCards, category, statMeta, chemistry, state.config);
+
+  const scoreObjA = computeBattleScore(cardA.stats?.[category], category, statMeta, chemA.pct, state.config);
+  const scoreObjB = computeBattleScore(cardB.stats?.[category], category, statMeta, chemB.pct, state.config);
+
+  let winner = compareBattleScores(scoreObjA.battleScore, scoreObjB.battleScore, meta.direction);
+  let antiStallTiebreakStat = null;
+
+  // Guarantees the 2-draw anti-stall rule terminates even if a pair ties on primary stat
+  if (winner === "tie" && state.currentRound.guaranteedWinnerMode) {
+    for (const secStat of SECONDARY_TIEBREAK_STATS) {
+      if (!statMeta[secStat]) continue;
+      const cA = getBestCardChemistry(cardA, handACards, secStat, statMeta, chemistry, state.config);
+      const cB = getBestCardChemistry(cardB, handBCards, secStat, statMeta, chemistry, state.config);
+      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, cA.pct, state.config);
+      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, cB.pct, state.config);
+      const res = compareBattleScores(bA.battleScore, bB.battleScore, statMeta[secStat].direction);
+      if (res !== "tie") {
+        winner = res;
+        antiStallTiebreakStat = secStat;
+        break;
+      }
+    }
+    if (winner === "tie") {
+      winner = cardA.id <= cardB.id ? "A" : "B";
+      antiStallTiebreakStat = "cardId";
+    }
+  }
+
+  const isTie = winner === "tie";
+  const nextScore = {
+    A: state.score.A + (winner === "A" ? 1 : 0),
+    B: state.score.B + (winner === "B" ? 1 : 0),
+  };
+
+  const roundRecord = {
+    roundNumber: state.currentRound.roundNumber,
+    attemptNumber: state.currentRound.attemptNumber,
+    picker: state.currentRound.picker,
+    categoryOptions: [...state.currentRound.categoryOptions],
+    category,
+    categoryLabel: meta.label,
+    bucket: meta.bucket,
+    direction: meta.direction,
+    isAutoDraw: state.currentRound.isAutoDraw,
+    isTiebreaker: state.currentRound.isTiebreaker,
+    guaranteedWinnerMode: state.currentRound.guaranteedWinnerMode,
+    antiStallTiebreakStat,
+    cardsReturned: isTie,
+    winner,
+    scoreAfter: nextScore,
+    A: {
+      cardId: cardA.id,
+      playerId: cardA.playerId,
+      name: cardA.name,
+      tier: cardA.tier,
+      season: cardA.season,
+      team: cardA.team,
+      isGK: Boolean(cardA.isGK),
+      isCaptainCard: Boolean(cardA.isCaptainCard),
+      rawStat: scoreObjA.raw,
+      chem: chemA,
+      battleScore: scoreObjA.battleScore,
+    },
+    B: {
+      cardId: cardB.id,
+      playerId: cardB.playerId,
+      name: cardB.name,
+      tier: cardB.tier,
+      season: cardB.season,
+      team: cardB.team,
+      isGK: Boolean(cardB.isGK),
+      isCaptainCard: Boolean(cardB.isCaptainCard),
+      rawStat: scoreObjB.raw,
+      chem: chemB,
+      battleScore: scoreObjB.battleScore,
+    },
+  };
+
+  const nextHistory = [...state.history, roundRecord];
+
+  if (isTie) {
+    const nextConsecutiveDraws = state.consecutiveDraws + 1;
+    const requireGuaranteedWinner = nextConsecutiveDraws >= 2;
+    const autoDraw = drawAutoCategory(
+      handACards,
+      handBCards,
+      statMeta,
+      chemistry,
+      state.usedCategories,
+      category,
+      requireGuaranteedWinner,
+      state.rngState,
+      state.config
+    );
+
+    return {
+      ...state,
+      phase: "select_cards",
+      score: nextScore,
+      consecutiveDraws: nextConsecutiveDraws,
+      totalTies: state.totalTies + 1,
+      attemptNumber: state.attemptNumber + 1,
+      lastCategory: category,
+      history: nextHistory,
+      rngState: autoDraw.rngState,
+      currentRound: {
+        roundNumber: state.resolvedRoundNumber,
+        attemptNumber: state.attemptNumber + 1,
+        picker: "auto",
+        categoryOptions: [],
+        crossBucketFallback: false,
+        category: autoDraw.category,
+        isAutoDraw: true,
+        isTiebreaker: true,
+        guaranteedWinnerMode: requireGuaranteedWinner,
+        strictGuaranteed: autoDraw.strictGuaranteed,
+        picks: { A: null, B: null },
+      },
+    };
+  }
+
+  // Decisive round: remove played cards from remaining hands
+  const nextHandAIds = state.handA.filter((id) => id !== picks.A);
+  const nextHandBIds = state.handB.filter((id) => id !== picks.B);
+  const nextDiscardA = [...state.discardA, picks.A];
+  const nextDiscardB = [...state.discardB, picks.B];
+  const nextUsedCategories = state.usedCategories.includes(category)
+    ? [...state.usedCategories]
+    : [...state.usedCategories, category];
+
+  const matchEnded =
+    nextScore.A >= state.targetWins ||
+    nextScore.B >= state.targetWins ||
+    nextHandAIds.length === 0 ||
+    nextHandBIds.length === 0;
+
+  if (matchEnded) {
+    const matchWinner =
+      nextScore.A > nextScore.B ? "A" : nextScore.B > nextScore.A ? "B" : "tie";
+    return {
+      ...state,
+      phase: "finished",
+      winner: matchWinner,
+      score: nextScore,
+      handA: nextHandAIds,
+      handB: nextHandBIds,
+      discardA: nextDiscardA,
+      discardB: nextDiscardB,
+      consecutiveDraws: 0,
+      usedCategories: nextUsedCategories,
+      lastCategory: category,
+      history: nextHistory,
+      currentRound: null,
+    };
+  }
+
+  const nextResolvedRound = state.resolvedRoundNumber + 1;
+  const nextAttempt = state.attemptNumber + 1;
+  const nextHandACards = nextHandAIds.map((id) => getCardOrThrow(cardsById, id));
+  const nextHandBCards = nextHandBIds.map((id) => getCardOrThrow(cardsById, id));
+
+  const nextSetup = prepareNextRound({
+    resolvedRoundNumber: nextResolvedRound,
+    attemptNumber: nextAttempt,
+    snakeSchedule: state.snakeSchedule,
+    handACards: nextHandACards,
+    handBCards: nextHandBCards,
+    statMeta,
+    chemistry,
+    usedCategories: nextUsedCategories,
+    lastCategory: category,
+    rngState: state.rngState,
+    config: state.config,
+  });
+
+  return {
+    ...state,
+    phase: nextSetup.phase,
+    score: nextScore,
+    handA: nextHandAIds,
+    handB: nextHandBIds,
+    discardA: nextDiscardA,
+    discardB: nextDiscardB,
+    resolvedRoundNumber: nextResolvedRound,
+    attemptNumber: nextAttempt,
+    consecutiveDraws: 0,
+    usedCategories: nextUsedCategories,
+    lastCategory: category,
+    history: nextHistory,
+    rngState: nextSetup.rngState,
+    currentRound: nextSetup.currentRound,
+  };
+}
+
+/**
+ * Lock a player's card for the current round. Resolves immediately once both A and B lock.
+ */
+export function playCard(state, player, cardId, cardsData, chemistry) {
+  if (state.phase !== "select_cards" || !state.currentRound) {
+    throw new Error(`Cannot play card in phase "${state.phase}"`);
+  }
+  if (player !== "A" && player !== "B") {
+    throw new Error(`Invalid player "${player}"`);
+  }
+  if (state.currentRound.picks[player] !== null) {
+    throw new Error(`Player ${player} has already locked a card for this round`);
+  }
+
+  const hand = player === "A" ? state.handA : state.handB;
+  if (!hand.includes(cardId)) {
+    throw new Error(`Card ${cardId} is not in Player ${player}'s remaining hand`);
+  }
+
+  const nextPicks = {
+    ...state.currentRound.picks,
+    [player]: cardId,
+  };
+
+  if (!nextPicks.A || !nextPicks.B) {
+    return {
+      ...state,
+      currentRound: {
+        ...state.currentRound,
+        picks: nextPicks,
+      },
+    };
+  }
+
+  const { cardsById, statMeta } = indexCards(cardsData);
+  return resolvePlayedRound(state, nextPicks, cardsById, statMeta, chemistry);
+}
+
+/**
+ * Atomic 1-visit WhatsApp async action: pick category and lock card in one call.
+ */
+export function chooseCategoryAndPlayCard(state, player, statKey, cardId, cardsData, chemistry) {
+  const afterCat = chooseCategory(state, player, statKey);
+  return playCard(afterCat, player, cardId, cardsData, chemistry);
+}
+
+/**
+ * Build a safe UI view for `viewer` ("A" or "B"), keeping stats/opponent hidden unless revealed.
+ */
+export function getPublicMatchView(
+  state,
+  viewer,
+  cardsData,
+  chemistry,
+  { revealOwnStats = false, revealOpponent = false } = {}
+) {
+  const { cardsById, statMeta } = indexCards(cardsData);
+  const viewerIsA = viewer === "A";
+  const ownIds = viewerIsA ? state.handA : state.handB;
+  const oppIds = viewerIsA ? state.handB : state.handA;
+
+  const ownCards = ownIds.map((id) => getCardOrThrow(cardsById, id));
+  const oppCards = oppIds.map((id) => getCardOrThrow(cardsById, id));
+  const activeCat = state.currentRound?.category || null;
+  const showAll = revealOpponent || state.phase === "finished";
+
+  const formatHand = (handCards, revealStatsFlag) =>
+    handCards.map((card) => {
+      const overview = getCardChemistryOverview(card, handCards, statMeta, chemistry, state.config);
+      const activeChem = activeCat
+        ? getBestCardChemistry(card, handCards, activeCat, statMeta, chemistry, state.config)
+        : null;
+      const activeBattle =
+        revealStatsFlag && activeCat && activeChem
+          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, activeChem.pct, state.config)
+          : null;
+
+      return {
+        ...sanitizeCard(card, { revealStats: revealStatsFlag }),
+        chemistryOverview: overview,
+        activeChemistry: activeChem,
+        activeBattle,
+      };
+    });
+
+  return {
+    mode: state.mode,
+    deckSize: state.deckSize,
+    pool: state.pool,
+    targetWins: state.targetWins,
+    snakeSchedule: state.snakeSchedule,
+    phase: state.phase,
+    winner: state.winner,
+    score: { ...state.score },
+    resolvedRoundNumber: state.resolvedRoundNumber,
+    attemptNumber: state.attemptNumber,
+    consecutiveDraws: state.consecutiveDraws,
+    totalTies: state.totalTies,
+    currentRound: state.currentRound
+      ? {
+          ...state.currentRound,
+          picks: {
+            A: state.currentRound.picks.A ? (viewerIsA || showAll ? state.currentRound.picks.A : "LOCKED") : null,
+            B: state.currentRound.picks.B ? (!viewerIsA || showAll ? state.currentRound.picks.B : "LOCKED") : null,
+          },
+        }
+      : null,
+    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished"),
+    opponentHandCount: oppCards.length,
+    opponentHand: showAll ? formatHand(oppCards, true) : null,
+    history: state.history,
+  };
+}
+
+/**
+ * Return eligible Deck Spin cards for a finished Blind Draft match.
+ */
+export function getDeckSpinCandidates(state, player, cardsData) {
+  if (state.mode !== "blind_draft" || state.phase !== "finished") {
+    return [];
+  }
+  const { cardsById } = indexCards(cardsData);
+  const deckIds = player === "A" ? state.initialDeckA : state.initialDeckB;
+  return deckIds.map((id) => getCardOrThrow(cardsById, id));
+}
+
+/**
+ * Spin and claim 1 random card from the player's finished Blind Draft deck.
+ */
+export function spinDeckReward(state, player, cardsData, rngState) {
+  const candidates = getDeckSpinCandidates(state, player, cardsData);
+  if (candidates.length === 0) {
+    throw new Error("Deck Spin is only available after a finished Blind Draft match");
+  }
+  const pick = pickRandom(candidates, rngState ?? state.rngState);
+  return {
+    rewardCard: pick.item,
+    rngState: pick.rngState,
+  };
+}

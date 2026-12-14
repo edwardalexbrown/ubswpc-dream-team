@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UBSWPC Dream Team — Stage 1 Dev Sandbox</title>
+  <style>
+    :root {
+      --border: #c8cdd3;
+      --bg: #fafafa;
+      --panel: #ffffff;
+      --muted: #555e68;
+      --accent: #0f4c81;
+      --ok: #136f2d;
+      --warn: #9a5b00;
+      --err: #a81c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      background: var(--bg);
+      color: #1b1f23;
+    }
+    h1, h2, h3, h4 { margin: 0 0 8px 0; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .tabs { display: flex; gap: 8px; }
+    button, select, input {
+      font: inherit;
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #1b1f23;
+    }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { background: #eef3f8; border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover:not(:disabled) { background: #0b3a63; }
+    button.tab-active { background: #1b1f23; color: #fff; border-color: #1b1f23; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .badge {
+      display: inline-block;
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      font-size: 11px;
+      background: #f3f5f7;
+      margin-right: 4px;
+    }
+    .badge-gk { border-color: #2b6cb0; background: #ebf4ff; color: #1a4971; }
+    .badge-cap { border-color: #b7791f; background: #fefcbf; color: #744210; }
+    .badge-ok { border-color: var(--ok); background: #eaf7ed; color: var(--ok); }
+    .badge-warn { border-color: var(--warn); background: #fff6e5; color: var(--warn); }
+    .badge-err { border-color: var(--err); background: #fdecec; color: var(--err); }
+    .alert {
+      border: 1px solid var(--warn);
+      background: #fff9ec;
+      padding: 10px;
+      margin-bottom: 12px;
+    }
+    .alert-err { border-color: var(--err); background: #fdecec; color: var(--err); }
+    .snake-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .snake-step {
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .snake-current { border-color: var(--accent); background: #e8f1fa; font-weight: 600; }
+    .snake-done { background: #eef1f4; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 5px 6px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f2f4f6; position: sticky; top: 0; }
+    th.sortable { cursor: pointer; }
+    th.sortable:hover { background: #e4e8ec; }
+    tr.clickable:hover { background: #f2f7fc; cursor: pointer; }
+    tr.selected-row { background: #e3effa; }
+    .scroll-table { max-height: 520px; overflow: auto; border: 1px solid var(--border); }
+    .hidden { display: none !important; }
+    details summary { cursor: pointer; font-weight: 600; }
+    label { display: inline-flex; align-items: center; gap: 5px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="fileProtocolBanner" class="alert alert-err hidden">
+      <strong>Local Server Required:</strong> Browser ES modules cannot fetch <code>data/*.json</code> over <code>file://</code>.
+      Run <code>python scripts/serve_sandbox.py</code> from the repo root and open <code>http://127.0.0.1:8000/src/ui/sandbox.html</code>.
+    </div>
+
+    <div class="topbar">
+      <div>
+        <h1>UBSWPC Dream Team — Dev Sandbox (Stage 1)</h1>
+        <div id="datasetStatus" class="muted">Loading card &amp; chemistry datasets...</div>
+      </div>
+      <div class="tabs">
+        <button id="tabBtnPlay" class="tab-active" data-tab="play">Play vs AI (Head-to-Head)</button>
+        <button id="tabBtnInspector" data-tab="inspector">Card Inspector</button>
+        <button id="tabBtnTests" data-tab="tests">Engine Self-Tests</button>
+      </div>
+    </div>
+
+    <div id="loadError" class="alert alert-err hidden"></div>
+
+    <section id="tabPlay"></section>
+    <section id="tabInspector" class="hidden"></section>
+    <section id="tabTests" class="hidden"></section>
+  </div>
+
+  <script type="module" src="./sandbox.js"></script>
+</body>
+</html>

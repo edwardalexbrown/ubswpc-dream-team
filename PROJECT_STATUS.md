@@ -1,6 +1,6 @@
 # UBSWPC Dream Team — Project Status
 
-**Current Stage:** Stage 0b Complete — Data Pipeline, GK Roster, Talisman & Immortal Rules Locked (Ready for Stage 1: Head-to-Head Engine & Dev Sandbox)
+**Current Stage:** Stage 1 In Progress — Pure JS Head-to-Head Engine & Plain Dev Sandbox built (ready for local browser playtest & balance tuning)
 
 ## Build Roadmap
 - [x] **Stage 0a:** Create standalone repo, thin `AGENTS.md`, section docs, and copy raw BUCS data snapshot
@@ -17,6 +17,7 @@
 2. **Custom Domain:** Decide later in Stage 5/6 whether to stay on free `*.pages.dev` or buy a club domain.
 
 ## Changelog
+- **2026-12-14:** Built pure JS Head-to-Head engine in `src/engine/` (`config.js`, `rng.js`, `chemistry.js`, `categories.js`, `draft.js`, `match.js`, `ai.js`, `tests.js`, `index.js`) with Blind Draft, Club Squad (`>= 20`), Snake 1-of-2 cross-bucket categories, dynamic 3-tier chemistry + GK/Captain boosts, tiebreaker deck-return + 2-draw anti-stall guarantee, and zero-art Dev Sandbox (`src/ui/sandbox.html`, `src/ui/sandbox.js`, `scripts/serve_sandbox.py`).
 - **2026-12-14:** Locked **Talisman** as the Special Captain tier name (`tier: "Talisman"` on `captain` cards, `tier: "Immortal"` on `immortal` cards) and marked Stage 0b complete.
 - **2026-12-14:** Locked **Immortal** tier name (`data/immortals.json`, max 1/player, 2/completed team-season + 1/1s Cup, incremental approval anytime), excluded `26-27` from Immortal & Captain cards (`15` Captain cards across completed seasons + EUSA), and generated creative multi-stat candidate catalogue (`data/review_immortals.md`).
 - **2026-12-14:** Initialised standalone `ubswpc-dream-team` repo with Hub-and-Spoke `.md` docs and raw BUCS Play data snapshot.

@@ -1,0 +1,1080 @@
+import {
+  DEFAULT_CONFIG,
+  mergeConfig,
+  normalizeSeed,
+  shuffleArray,
+  getCardChemistryOverview,
+  evaluatePairLink,
+  filterPool,
+  sanitizeCard,
+  createBlindDraftState,
+  pickDraftCandidate,
+  autoDraftDeck,
+  validateClubSquadDeck,
+  indexCards,
+  createMatch,
+  chooseCategory,
+  playCard,
+  getPublicMatchView,
+  getDeckSpinCandidates,
+  spinDeckReward,
+  stepAiTurn,
+} from "../engine/index.js";
+import { runEngineTests } from "../engine/tests.js";
+
+const appState = {
+  cardsData: null,
+  chemistryData: null,
+  cardsById: new Map(),
+  statMeta: {},
+  activeTab: "play",
+  setup: {
+    mode: "blind_draft",
+    deckSize: 5,
+    pool: "Mixed",
+    aiDifficulty: "club_knowledge",
+    seed: "2026",
+    revealOwnStats: false,
+    peekAiHand: false,
+    tier1Pct: 5,
+    tier2Pct: 10,
+    tier3Pct: 15,
+    gkPerfectMatches: 5,
+    captainAuraTiers: 1,
+    collectionSim: "full", // "full" | "25" | "15"
+  },
+  phase: "setup", // "setup" | "blind_draft" | "club_squad" | "match"
+  draftState: null,
+  aiDeckIds: [],
+  squadState: {
+    ownedIds: [],
+    selectedIds: [],
+    search: "",
+    tierFilter: "All",
+  },
+  matchState: null,
+  spinResult: null,
+  inspector: {
+    search: "",
+    gender: "All",
+    tier: "All",
+    role: "All",
+    season: "All",
+    team: "All",
+    sortKey: "name",
+    sortDir: "asc",
+    selectedCardId: null,
+  },
+  testReport: null,
+};
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getRuntimeConfig() {
+  return mergeConfig({
+    chemTierBoosts: {
+      0: 0,
+      1: Number(appState.setup.tier1Pct) / 100,
+      2: Number(appState.setup.tier2Pct) / 100,
+      3: Number(appState.setup.tier3Pct) / 100,
+    },
+    chemThresholds: {
+      ...DEFAULT_CONFIG.chemThresholds,
+      gkPerfectMatches: Number(appState.setup.gkPerfectMatches) || 5,
+    },
+    captainAuraBonusTiers: Number(appState.setup.captainAuraTiers),
+  });
+}
+
+function roleBadgesHtml(card) {
+  let html = `<span class="badge">${esc(card.tier)}</span>`;
+  html += `<span class="badge">${esc(card.season)} · ${esc(card.team)}</span>`;
+  html += `<span class="badge">${esc(card.gender)}</span>`;
+  if (card.isGK) {
+    html += `<span class="badge badge-gk">${card.isHybridGK ? "GK/Outfield" : "GK"}</span>`;
+  }
+  if (card.isCaptainCard) {
+    html += `<span class="badge badge-cap">Captain</span>`;
+  }
+  return html;
+}
+
+function formatStatVal(val) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return String(val);
+}
+
+function formatChemSummary(overview) {
+  if (!overview) return "No link";
+  const atk = overview.attack;
+  const def = overview.defence;
+  const atkTxt = atk.tier > 0 ? `ATK T${atk.tier} (+${Math.round(atk.pct * 100)}% via ${esc(atk.partnerName)})` : "ATK T0";
+  const defTxt = def.tier > 0 ? `DEF T${def.tier} (+${Math.round(def.pct * 100)}% via ${esc(def.partnerName)})` : "DEF T0";
+  return `${atkTxt} | ${defTxt}`;
+}
+
+function renderCardStatsBlock(card) {
+  if (!card.stats) {
+    return `<div class="muted">Stats hidden (toggle Dev "Reveal Own Hidden Stats" to inspect)</div>`;
+  }
+  const entries = Object.keys(appState.statMeta).map((k) => {
+    const label = appState.statMeta[k].label;
+    return `<span><code>${esc(k)}</code>: <strong>${esc(formatStatVal(card.stats[k]))}</strong> (${esc(label)})</span>`;
+  });
+  return `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:3px 10px;margin-top:6px;">${entries.join("")}</div>`;
+}
+
+// ---------- Play vs AI Actions ----------
+
+function startBlindDraftOrSquad() {
+  const cfg = getRuntimeConfig();
+  const seed = normalizeSeed(appState.setup.seed);
+  const cards = appState.cardsData.cards;
+  appState.spinResult = null;
+
+  if (appState.setup.mode === "blind_draft") {
+    const draft = createBlindDraftState({
+      cards,
+      pool: appState.setup.pool,
+      deckSize: Number(appState.setup.deckSize),
+      seed,
+      config: cfg,
+    });
+    const aiDraft = autoDraftDeck({
+      cards,
+      pool: appState.setup.pool,
+      deckSize: Number(appState.setup.deckSize),
+      seed: seed + 997,
+      config: cfg,
+    });
+    appState.draftState = draft;
+    appState.aiDeckIds = aiDraft.deckIds;
+    appState.phase = "blind_draft";
+  } else {
+    const allIds = cards.map((c) => c.id);
+    let ownedIds = allIds;
+    if (appState.setup.collectionSim === "25") {
+      ownedIds = shuffleArray(allIds, seed + 41).items.slice(0, 25);
+    } else if (appState.setup.collectionSim === "15") {
+      ownedIds = shuffleArray(allIds, seed + 42).items.slice(0, 15);
+    }
+    appState.squadState = {
+      ownedIds,
+      selectedIds: [],
+      search: "",
+      tierFilter: "All",
+    };
+    appState.phase = "club_squad";
+  }
+  render();
+}
+
+function handleDraftPick(cardId) {
+  const cfg = getRuntimeConfig();
+  const next = pickDraftCandidate(appState.draftState, cardId, appState.cardsData.cards, cfg);
+  appState.draftState = next;
+  if (next.complete) {
+    startMatchWithDecks(next.pickedIds, appState.aiDeckIds);
+  } else {
+    render();
+  }
+}
+
+function handleAutoDraftRemaining() {
+  const cfg = getRuntimeConfig();
+  let d = appState.draftState;
+  while (!d.complete) {
+    const choice = d.currentOffer[0];
+    d = pickDraftCandidate(d, choice, appState.cardsData.cards, cfg);
+  }
+  appState.draftState = d;
+  startMatchWithDecks(d.pickedIds, appState.aiDeckIds);
+}
+
+function handleAutoPickClubSquad() {
+  const cfg = getRuntimeConfig();
+  const poolCards = filterPool(
+    appState.squadState.ownedIds.map((id) => appState.cardsById.get(id)).filter(Boolean),
+    appState.setup.pool
+  );
+  const picked = [];
+  const seenPlayers = new Set();
+  const shuffled = shuffleArray(poolCards, normalizeSeed(appState.setup.seed) + 123).items;
+  for (const c of shuffled) {
+    if (seenPlayers.has(c.playerId)) continue;
+    picked.push(c.id);
+    seenPlayers.add(c.playerId);
+    if (picked.length === Number(appState.setup.deckSize)) break;
+  }
+  appState.squadState.selectedIds = picked;
+  render();
+}
+
+function handleStartClubSquadMatch() {
+  const cfg = getRuntimeConfig();
+  const check = validateClubSquadDeck({
+    deckCardIds: appState.squadState.selectedIds,
+    ownedCardIds: appState.squadState.ownedIds,
+    cardsById: appState.cardsById,
+    pool: appState.setup.pool,
+    deckSize: Number(appState.setup.deckSize),
+    config: cfg,
+  });
+  if (!check.ok) {
+    alert(check.errors.join("\n"));
+    return;
+  }
+  const aiDraft = autoDraftDeck({
+    cards: appState.cardsData.cards,
+    pool: appState.setup.pool,
+    deckSize: Number(appState.setup.deckSize),
+    seed: normalizeSeed(appState.setup.seed) + 997,
+    config: cfg,
+  });
+  startMatchWithDecks(appState.squadState.selectedIds, aiDraft.deckIds);
+}
+
+function advanceAiIfNeeded(state) {
+  let next = state;
+  let guard = 0;
+  while (next.phase !== "finished" && guard < 5) {
+    guard += 1;
+    if (next.phase === "choose_category" && next.currentRound.picker === "B") {
+      next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
+      continue;
+    }
+    if (next.phase === "select_cards" && next.currentRound.picks.B === null) {
+      next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
+      continue;
+    }
+    break;
+  }
+  return next;
+}
+
+function startMatchWithDecks(deckA, deckB) {
+  const cfg = getRuntimeConfig();
+  let match = createMatch({
+    mode: appState.setup.mode,
+    deckSize: Number(appState.setup.deckSize),
+    pool: appState.setup.pool,
+    deckA,
+    deckB,
+    cardsData: appState.cardsData,
+    chemistry: appState.chemistryData,
+    seed: normalizeSeed(appState.setup.seed) + 333,
+    config: cfg,
+  });
+  match = advanceAiIfNeeded(match);
+  appState.matchState = match;
+  appState.spinResult = null;
+  appState.phase = "match";
+  render();
+}
+
+function handleChooseCategory(statKey) {
+  let next = chooseCategory(appState.matchState, "A", statKey);
+  next = advanceAiIfNeeded(next);
+  appState.matchState = next;
+  render();
+}
+
+function handlePlayCard(cardId) {
+  let next = playCard(appState.matchState, "A", cardId, appState.cardsData, appState.chemistryData);
+  next = advanceAiIfNeeded(next);
+  appState.matchState = next;
+  render();
+}
+
+function handleDeckSpin() {
+  const res = spinDeckReward(
+    appState.matchState,
+    "A",
+    appState.cardsData,
+    (appState.matchState.rngState + Date.now()) >>> 0
+  );
+  appState.spinResult = res.rewardCard;
+  render();
+}
+
+// ---------- Rendering: Tab 1 (Play vs AI) ----------
+
+function renderSetupPanel() {
+  const s = appState.setup;
+  return `
+    <div class="panel">
+      <h3>New Head-to-Head Match Setup</h3>
+      <div class="row" style="margin-bottom:8px;">
+        <label>Mode:
+          <select id="cfgMode">
+            <option value="blind_draft" ${s.mode === "blind_draft" ? "selected" : ""}>Blind Draft (Hidden Stats)</option>
+            <option value="club_squad" ${s.mode === "club_squad" ? "selected" : ""}>Club Squad (Owned Collection >= 20)</option>
+          </select>
+        </label>
+        <label>Match Length:
+          <select id="cfgDeckSize">
+            <option value="5" ${Number(s.deckSize) === 5 ? "selected" : ""}>5 Cards (Best of 5)</option>
+            <option value="7" ${Number(s.deckSize) === 7 ? "selected" : ""}>7 Cards (Best of 7)</option>
+          </select>
+        </label>
+        <label>Pool:
+          <select id="cfgPool">
+            <option value="Mixed" ${s.pool === "Mixed" ? "selected" : ""}>Mixed</option>
+            <option value="Open" ${s.pool === "Open" ? "selected" : ""}>Men's (Open)</option>
+            <option value="Female" ${s.pool === "Female" ? "selected" : ""}>Women's (Female)</option>
+          </select>
+        </label>
+        <label>AI Difficulty:
+          <select id="cfgAi">
+            <option value="club_knowledge" ${s.aiDifficulty === "club_knowledge" ? "selected" : ""}>Club Knowledge</option>
+            <option value="random" ${s.aiDifficulty === "random" ? "selected" : ""}>Random</option>
+            <option value="optimal" ${s.aiDifficulty === "optimal" ? "selected" : ""}>Optimal</option>
+          </select>
+        </label>
+        <label>Seed:
+          <input id="cfgSeed" type="text" value="${esc(s.seed)}" style="width:90px;" />
+        </label>
+        ${s.mode === "club_squad" ? `
+          <label>Simulated Collection:
+            <select id="cfgColSim">
+              <option value="full" ${s.collectionSim === "full" ? "selected" : ""}>Full 400 Cards</option>
+              <option value="25" ${s.collectionSim === "25" ? "selected" : ""}>Random 25 Cards</option>
+              <option value="15" ${s.collectionSim === "15" ? "selected" : ""}>Locked 15 Cards (&lt;20 Test)</option>
+            </select>
+          </label>` : ""}
+      </div>
+
+      <div class="row" style="margin-bottom:8px;">
+        <label><input id="cfgRevealOwn" type="checkbox" ${s.revealOwnStats ? "checked" : ""} /> Dev: Reveal Own Hidden Stats</label>
+        <label><input id="cfgPeekAi" type="checkbox" ${s.peekAiHand ? "checked" : ""} /> Dev: Peek AI Hand &amp; Stats</label>
+        <button id="btnStartSetup" class="primary">${appState.phase === "setup" ? "Start" : "Restart"} ${s.mode === "blind_draft" ? "Blind Draft" : "Club Squad"}</button>
+      </div>
+
+      <details>
+        <summary>Chemistry Balance Tuning (Stage 1 Playtest Knobs)</summary>
+        <div class="row" style="margin-top:8px;">
+          <label>Tier 1 %: <input id="cfgT1" type="number" step="1" min="0" max="50" value="${esc(s.tier1Pct)}" style="width:65px;" /></label>
+          <label>Tier 2 %: <input id="cfgT2" type="number" step="1" min="0" max="50" value="${esc(s.tier2Pct)}" style="width:65px;" /></label>
+          <label>Tier 3 %: <input id="cfgT3" type="number" step="1" min="0" max="50" value="${esc(s.tier3Pct)}" style="width:65px;" /></label>
+          <label>GK Perfect Link Matches: <input id="cfgGkPerfect" type="number" min="1" max="20" value="${esc(s.gkPerfectMatches)}" style="width:65px;" /></label>
+          <label>Captain Aura (+Tiers): <input id="cfgCapAura" type="number" min="0" max="3" value="${esc(s.captainAuraTiers)}" style="width:65px;" /></label>
+        </div>
+      </details>
+    </div>
+  `;
+}
+
+function renderBlindDraftView() {
+  const d = appState.draftState;
+  const cfg = getRuntimeConfig();
+  const pickedCards = d.pickedIds.map((id) => appState.cardsById.get(id));
+  const offerCards = d.currentOffer.map((id) => appState.cardsById.get(id));
+
+  const offerHtml = offerCards
+    .map((rawCard) => {
+      const card = sanitizeCard(rawCard, { revealStats: appState.setup.revealOwnStats });
+      const previewHand = [...pickedCards, rawCard];
+      const overview = getCardChemistryOverview(rawCard, previewHand, appState.statMeta, appState.chemistryData, cfg);
+      return `
+        <div class="panel">
+          <div><strong>${esc(card.name)}</strong></div>
+          <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+          <div class="muted" style="margin:6px 0;">With drafted hand: ${formatChemSummary(overview)}</div>
+          ${renderCardStatsBlock(card)}
+          <div style="margin-top:8px;">
+            <button class="primary btn-draft-pick" data-card-id="${esc(card.id)}">Draft Card</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pickedHtml = pickedCards.length
+    ? pickedCards
+        .map((c) => {
+          const ov = getCardChemistryOverview(c, pickedCards, appState.statMeta, appState.chemistryData, cfg);
+          return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
+        })
+        .join("")
+    : `<li class="muted">No cards drafted yet.</li>`;
+
+  return `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h3>Blind Draft — Pick ${d.pickedIds.length + 1} of ${d.deckSize} (${esc(d.pool)} Pool)</h3>
+        <button id="btnAutoDraft">Auto-Draft Remaining</button>
+      </div>
+      <div class="muted">Stats are hidden during draft — use player names, tiers, seasons, GK/Captain tags, and chemistry previews.</div>
+      <div class="grid-3" style="margin-top:10px;">${offerHtml}</div>
+      <h4 style="margin-top:12px;">Your Drafted Deck (${pickedCards.length}/${d.deckSize})</h4>
+      <ol>${pickedHtml}</ol>
+    </div>
+  `;
+}
+
+function renderClubSquadView() {
+  const cfg = getRuntimeConfig();
+  const s = appState.squadState;
+  const deckSize = Number(appState.setup.deckSize);
+  const ownedCards = s.ownedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
+  const poolOwned = filterPool(ownedCards, appState.setup.pool);
+  const q = s.search.trim().toLowerCase();
+  const filtered = poolOwned.filter((c) => {
+    if (s.tierFilter !== "All" && c.tier !== s.tierFilter) return false;
+    if (q && !c.name.toLowerCase().includes(q) && !c.season.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const validation = validateClubSquadDeck({
+    deckCardIds: s.selectedIds,
+    ownedCardIds: s.ownedIds,
+    cardsById: appState.cardsById,
+    pool: appState.setup.pool,
+    deckSize,
+    config: cfg,
+  });
+
+  const selectedCards = s.selectedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
+  const selectedHtml = selectedCards
+    .map((c) => {
+      const ov = getCardChemistryOverview(c, selectedCards, appState.statMeta, appState.chemistryData, cfg);
+      return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span> <button class="btn-squad-toggle" data-card-id="${esc(c.id)}">Remove</button></li>`;
+    })
+    .join("");
+
+  const rowsHtml = filtered
+    .slice(0, 120)
+    .map((raw) => {
+      const card = sanitizeCard(raw, { revealStats: appState.setup.revealOwnStats });
+      const selected = s.selectedIds.includes(card.id);
+      return `
+        <tr class="${selected ? "selected-row" : ""}">
+          <td><strong>${esc(card.name)}</strong></td>
+          <td>${roleBadgesHtml(card)}</td>
+          <td>${card.stats ? `GPG ${formatStatVal(card.stats.gpg)} | WR ${formatStatVal(card.stats.winRate)}% | Conc ${formatStatVal(card.stats.concededPerGame)}` : '<span class="muted">Hidden</span>'}</td>
+          <td><button class="btn-squad-toggle" data-card-id="${esc(card.id)}">${selected ? "Remove" : "Add"}</button></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h3>Club Squad Selection (${s.selectedIds.length}/${deckSize}) — Owned: ${s.ownedIds.length} (Eligible in ${esc(appState.setup.pool)}: ${poolOwned.length})</h3>
+        <div class="row">
+          <button id="btnAutoSquad">Auto-Pick Valid Squad</button>
+          <button id="btnStartSquadMatch" class="primary" ${validation.ok ? "" : "disabled"}>Start Match</button>
+        </div>
+      </div>
+
+      ${validation.ok
+        ? `<div class="badge badge-ok" style="margin:6px 0;">Squad valid (${deckSize} unique players)</div>`
+        : `<div class="alert alert-err" style="margin:8px 0;">${validation.errors.map(esc).join("<br/>")}</div>`}
+
+      <h4>Selected Squad</h4>
+      <ol>${selectedHtml || '<li class="muted">None selected yet.</li>'}</ol>
+
+      <div class="row" style="margin:10px 0;">
+        <input id="squadSearch" type="text" placeholder="Search player or season..." value="${esc(s.search)}" />
+        <select id="squadTierFilter">
+          ${["All", "Career", "Season", "EUSA", "Talisman", "Immortal"]
+            .map((t) => `<option value="${t}" ${s.tierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
+            .join("")}
+        </select>
+        <span class="muted">Showing ${Math.min(filtered.length, 120)} of ${filtered.length} matching owned cards</span>
+      </div>
+
+      <div class="scroll-table" style="max-height:340px;">
+        <table>
+          <thead><tr><th>Player</th><th>Card Tags</th><th>Stats</th><th>Action</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderMatchView() {
+  const m = appState.matchState;
+  const view = getPublicMatchView(m, "A", appState.cardsData, appState.chemistryData, {
+    revealOwnStats: appState.setup.revealOwnStats,
+    revealOpponent: appState.setup.peekAiHand,
+  });
+
+  const snakeHtml = view.snakeSchedule
+    .map((p, idx) => {
+      const rNum = idx + 1;
+      const cls =
+        view.phase !== "finished" && rNum === view.resolvedRoundNumber
+          ? "snake-step snake-current"
+          : rNum < view.resolvedRoundNumber || view.phase === "finished"
+            ? "snake-step snake-done"
+            : "snake-step";
+      const label = p === "A" ? "You" : p === "B" ? "AI" : "Auto";
+      return `<span class="${cls}">R${rNum}: ${label}</span>`;
+    })
+    .join("");
+
+  let roundBannerHtml = "";
+  if (view.phase === "finished") {
+    const outcomeText =
+      view.winner === "A"
+        ? "YOU WIN!"
+        : view.winner === "B"
+          ? "AI WINS"
+          : "MATCH DRAWN";
+    const spinCands = getDeckSpinCandidates(m, "A", appState.cardsData);
+    roundBannerHtml = `
+      <div class="panel">
+        <h3>Match Finished — ${outcomeText} (Final Score: You ${view.score.A} – ${view.score.B} AI)</h3>
+        <div class="row" style="margin-top:8px;">
+          <button id="btnRematch" class="primary">Play Another Match</button>
+          ${view.mode === "blind_draft" && spinCands.length > 0
+            ? `<button id="btnDeckSpin">Test Free Post-Match Deck Spin (1 Key Sim)</button>`
+            : `<span class="muted">Deck Spin is available in Blind Draft mode only.</span>`}
+        </div>
+        ${appState.spinResult
+          ? `<div class="alert" style="margin-top:8px;"><strong>Deck Spin Reward:</strong> You claimed <strong>${esc(appState.spinResult.name)}</strong> ${roleBadgesHtml(appState.spinResult)}</div>`
+          : ""}
+      </div>
+    `;
+  } else if (view.phase === "choose_category") {
+    const optsHtml = view.currentRound.categoryOptions
+      .map((statKey) => {
+        const meta = appState.statMeta[statKey];
+        const dirText = meta.direction === "lower" ? "Lower wins" : "Higher wins";
+        return `<button class="primary btn-choose-cat" data-stat="${esc(statKey)}">${esc(meta.label)} (${esc(meta.bucket.toUpperCase())} · ${dirText})</button>`;
+      })
+      .join("");
+    roundBannerHtml = `
+      <div class="panel">
+        <h3>Round ${view.resolvedRoundNumber} (Attempt #${view.attemptNumber}) — Your Turn to Pick Category</h3>
+        <div class="muted" style="margin-bottom:8px;">Choose 1 of 2 cross-bucket categories before playing your card:</div>
+        <div class="row">${optsHtml}</div>
+      </div>
+    `;
+  } else {
+    const cat = view.currentRound.category;
+    const meta = appState.statMeta[cat];
+    const dirText = meta.direction === "lower" ? "Lower wins" : "Higher wins";
+    const originText = view.currentRound.isTiebreaker
+      ? `Tiebreaker Auto-Draw (${view.consecutiveDraws} consecutive draw${view.consecutiveDraws === 1 ? "" : "s"})`
+      : view.currentRound.isAutoDraw
+        ? "Neutral Final Round Auto-Draw"
+        : `Picked by ${view.currentRound.picker === "A" ? "You" : "AI"}`;
+
+    roundBannerHtml = `
+      <div class="panel">
+        <h3>Round ${view.resolvedRoundNumber} (Attempt #${view.attemptNumber}) — Active Category: ${esc(meta.label)}</h3>
+        <div>
+          <span class="badge">${esc(meta.bucket.toUpperCase())}</span>
+          <span class="badge">${dirText}</span>
+          <span class="badge">${esc(originText)}</span>
+          ${view.currentRound.picks.B === "LOCKED" ? `<span class="badge badge-ok">AI card locked</span>` : ""}
+        </div>
+        ${view.currentRound.guaranteedWinnerMode
+          ? `<div class="alert" style="margin-top:8px;"><strong>2-Draw Anti-Stall Active:</strong> This question is guaranteed to produce a definite winner!</div>`
+          : ""}
+        <div class="muted" style="margin-top:6px;">Select any remaining card from your hand below to resolve this round.</div>
+      </div>
+    `;
+  }
+
+  const activeCat = view.currentRound?.category;
+  const ownHandHtml = view.ownHand
+    .map((card) => {
+      const activeChem = card.activeChemistry;
+      const canPlay = view.phase === "select_cards" && view.currentRound?.picks.A === null;
+      const chemLine = activeCat && activeChem
+        ? `<strong>Active Round Chem:</strong> Tier ${activeChem.tier} (+${Math.round(activeChem.pct * 100)}%) ${activeChem.partnerName ? `via <em>${esc(activeChem.partnerName)}</em> (${esc(activeChem.reason)})` : "(No active link)"}`
+        : `<strong>Hand Chem:</strong> ${formatChemSummary(card.chemistryOverview)}`;
+
+      const activeScoreLine =
+        card.activeBattle && activeCat
+          ? ` | <strong>Real ${esc(appState.statMeta[activeCat].label)}:</strong> ${formatStatVal(card.activeBattle.raw)} -> <strong>Battle Score: ${formatStatVal(card.activeBattle.battleScore)}</strong>`
+          : "";
+
+      return `
+        <div class="panel" style="margin-bottom:8px;">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <strong>${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              <div class="muted" style="margin-top:4px;">${chemLine}${activeScoreLine}</div>
+              ${renderCardStatsBlock(card)}
+            </div>
+            <div>
+              ${canPlay
+                ? `<button class="primary btn-play-card" data-card-id="${esc(card.id)}">Play Card</button>`
+                : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const aiPeekHtml = view.opponentHand
+    ? `
+      <div class="panel">
+        <h4>Dev Peek — AI Remaining Hand (${view.opponentHand.length})</h4>
+        <table>
+          <thead><tr><th>Player</th><th>Tags</th><th>Hand Chem</th><th>${activeCat ? esc(appState.statMeta[activeCat].label) : "Sample Stats"}</th></tr></thead>
+          <tbody>
+            ${view.opponentHand
+              .map((c) => {
+                const statCol = activeCat
+                  ? `${formatStatVal(c.stats?.[activeCat])} -> Battle ${formatStatVal(c.activeBattle?.battleScore)}`
+                  : `GPG ${formatStatVal(c.stats?.gpg)} | WR ${formatStatVal(c.stats?.winRate)}% | Conc ${formatStatVal(c.stats?.concededPerGame)}`;
+                return `<tr><td><strong>${esc(c.name)}</strong></td><td>${roleBadgesHtml(c)}</td><td class="muted">${formatChemSummary(c.chemistryOverview)}</td><td>${esc(statCol)}</td></tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `
+    : "";
+
+  const lastRound = view.history[view.history.length - 1];
+  const lastRoundHtml = lastRound
+    ? `
+      <div class="panel">
+        <h4>Last Resolved Attempt (#${lastRound.attemptNumber} · Round ${lastRound.roundNumber}) — ${esc(lastRound.categoryLabel)}</h4>
+        <div>
+          <strong>You:</strong> ${esc(lastRound.A.name)} — Real <code>${formatStatVal(lastRound.A.rawStat)}</code> (+${Math.round(lastRound.A.chem.pct * 100)}% Chem${lastRound.A.chem.partnerName ? ` via ${esc(lastRound.A.chem.partnerName)}` : ""}) -> <strong>${formatStatVal(lastRound.A.battleScore)}</strong>
+        </div>
+        <div>
+          <strong>AI:</strong> ${esc(lastRound.B.name)} — Real <code>${formatStatVal(lastRound.B.rawStat)}</code> (+${Math.round(lastRound.B.chem.pct * 100)}% Chem${lastRound.B.chem.partnerName ? ` via ${esc(lastRound.B.chem.partnerName)}` : ""}) -> <strong>${formatStatVal(lastRound.B.battleScore)}</strong>
+        </div>
+        <div style="margin-top:4px;">
+          ${lastRound.winner === "tie"
+            ? `<span class="badge badge-warn">TIE — Both cards returned to remaining decks; new category auto-drawn</span>`
+            : `<span class="badge badge-ok">Winner: ${lastRound.winner === "A" ? "You" : "AI"} (Score: ${lastRound.scoreAfter.A}–${lastRound.scoreAfter.B})</span>`}
+          ${lastRound.antiStallTiebreakStat ? `<span class="badge">Anti-stall tiebreak stat: ${esc(lastRound.antiStallTiebreakStat)}</span>` : ""}
+        </div>
+      </div>
+    `
+    : "";
+
+  const historyRows = [...view.history]
+    .reverse()
+    .map(
+      (h) => `
+      <tr>
+        <td>#${h.attemptNumber} (R${h.roundNumber})</td>
+        <td>${esc(h.categoryLabel)}<br/><span class="muted">${h.isTiebreaker ? "Tiebreak Auto" : h.isAutoDraw ? "Auto" : `Pick: ${h.picker === "A" ? "You" : "AI"}`}</span></td>
+        <td><strong>${esc(h.A.name)}</strong><br/>${formatStatVal(h.A.rawStat)} (+${Math.round(h.A.chem.pct * 100)}%) -> <strong>${formatStatVal(h.A.battleScore)}</strong></td>
+        <td><strong>${esc(h.B.name)}</strong><br/>${formatStatVal(h.B.rawStat)} (+${Math.round(h.B.chem.pct * 100)}%) -> <strong>${formatStatVal(h.B.battleScore)}</strong></td>
+        <td>${h.winner === "tie" ? "TIE (Returned)" : h.winner === "A" ? "You" : "AI"} (${h.scoreAfter.A}–${h.scoreAfter.B})</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>Scoreboard:</strong> You <strong>${view.score.A}</strong> – <strong>${view.score.B}</strong> AI
+          <span class="muted">(First to ${view.targetWins} · Mode: ${esc(view.mode)} · Pool: ${esc(view.pool)})</span>
+        </div>
+        <div>
+          <span class="badge">AI Remaining: ${view.opponentHandCount}</span>
+          <span class="badge">Total Ties: ${view.totalTies}</span>
+          ${view.consecutiveDraws > 0 ? `<span class="badge badge-warn">Consecutive Draws: ${view.consecutiveDraws}</span>` : ""}
+        </div>
+      </div>
+      <div class="snake-bar">${snakeHtml}</div>
+    </div>
+
+    ${roundBannerHtml}
+    ${lastRoundHtml}
+
+    <div class="panel">
+      <h4>Your Remaining Hand (${view.ownHand.length} cards)</h4>
+      ${ownHandHtml || '<div class="muted">No cards remaining.</div>'}
+    </div>
+
+    ${aiPeekHtml}
+
+    <div class="panel">
+      <h4>Round History</h4>
+      <div class="scroll-table" style="max-height:260px;">
+        <table>
+          <thead><tr><th>Attempt</th><th>Category</th><th>Your Card</th><th>AI Card</th><th>Result</th></tr></thead>
+          <tbody>${historyRows || '<tr><td colspan="5" class="muted">No rounds played yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlayTab() {
+  const el = document.getElementById("tabPlay");
+  let body = renderSetupPanel();
+  if (appState.phase === "blind_draft") body += renderBlindDraftView();
+  else if (appState.phase === "club_squad") body += renderClubSquadView();
+  else if (appState.phase === "match") body += renderMatchView();
+  el.innerHTML = body;
+  bindPlayEvents();
+}
+
+function bindPlayEvents() {
+  const mapVal = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", (e) => fn(e.target));
+  };
+
+  mapVal("cfgMode", (t) => { appState.setup.mode = t.value; renderPlayTab(); });
+  mapVal("cfgDeckSize", (t) => { appState.setup.deckSize = Number(t.value); });
+  mapVal("cfgPool", (t) => { appState.setup.pool = t.value; });
+  mapVal("cfgAi", (t) => { appState.setup.aiDifficulty = t.value; });
+  mapVal("cfgSeed", (t) => { appState.setup.seed = t.value; });
+  mapVal("cfgColSim", (t) => { appState.setup.collectionSim = t.value; });
+  mapVal("cfgT1", (t) => { appState.setup.tier1Pct = Number(t.value); });
+  mapVal("cfgT2", (t) => { appState.setup.tier2Pct = Number(t.value); });
+  mapVal("cfgT3", (t) => { appState.setup.tier3Pct = Number(t.value); });
+  mapVal("cfgGkPerfect", (t) => { appState.setup.gkPerfectMatches = Number(t.value); });
+  mapVal("cfgCapAura", (t) => { appState.setup.captainAuraTiers = Number(t.value); });
+  mapVal("cfgRevealOwn", (t) => { appState.setup.revealOwnStats = t.checked; renderPlayTab(); });
+  mapVal("cfgPeekAi", (t) => { appState.setup.peekAiHand = t.checked; renderPlayTab(); });
+
+  document.getElementById("btnStartSetup")?.addEventListener("click", startBlindDraftOrSquad);
+  document.getElementById("btnAutoDraft")?.addEventListener("click", handleAutoDraftRemaining);
+  document.getElementById("btnAutoSquad")?.addEventListener("click", handleAutoPickClubSquad);
+  document.getElementById("btnStartSquadMatch")?.addEventListener("click", handleStartClubSquadMatch);
+  document.getElementById("btnRematch")?.addEventListener("click", startBlindDraftOrSquad);
+  document.getElementById("btnDeckSpin")?.addEventListener("click", handleDeckSpin);
+
+  document.querySelectorAll(".btn-draft-pick").forEach((btn) => {
+    btn.addEventListener("click", () => handleDraftPick(btn.dataset.cardId));
+  });
+
+  document.querySelectorAll(".btn-squad-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.cardId;
+      const idx = appState.squadState.selectedIds.indexOf(cid);
+      if (idx >= 0) appState.squadState.selectedIds.splice(idx, 1);
+      else appState.squadState.selectedIds.push(cid);
+      renderPlayTab();
+    });
+  });
+
+  document.getElementById("squadSearch")?.addEventListener("input", (e) => {
+    appState.squadState.search = e.target.value;
+    renderPlayTab();
+    const input = document.getElementById("squadSearch");
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  });
+
+  document.getElementById("squadTierFilter")?.addEventListener("change", (e) => {
+    appState.squadState.tierFilter = e.target.value;
+    renderPlayTab();
+  });
+
+  document.querySelectorAll(".btn-choose-cat").forEach((btn) => {
+    btn.addEventListener("click", () => handleChooseCategory(btn.dataset.stat));
+  });
+
+  document.querySelectorAll(".btn-play-card").forEach((btn) => {
+    btn.addEventListener("click", () => handlePlayCard(btn.dataset.cardId));
+  });
+}
+
+// ---------- Rendering: Tab 2 (Card Inspector) ----------
+
+function renderInspectorTab() {
+  const el = document.getElementById("tabInspector");
+  const ins = appState.inspector;
+  const cards = appState.cardsData.cards;
+  const statKeys = Object.keys(appState.statMeta);
+
+  const seasons = ["All", ...new Set(cards.map((c) => c.season))].sort();
+  const teams = ["All", ...new Set(cards.map((c) => c.team))].sort();
+  const q = ins.search.trim().toLowerCase();
+
+  const filtered = cards.filter((c) => {
+    if (ins.gender !== "All" && c.gender !== ins.gender) return false;
+    if (ins.tier !== "All" && c.tier !== ins.tier) return false;
+    if (ins.season !== "All" && c.season !== ins.season) return false;
+    if (ins.team !== "All" && c.team !== ins.team) return false;
+    if (ins.role === "GK" && !c.isGK) return false;
+    if (ins.role === "Hybrid" && !c.isHybridGK) return false;
+    if (ins.role === "Captain" && !c.isCaptainCard) return false;
+    if (q && !c.name.toLowerCase().includes(q) && !c.playerId.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const dir = ins.sortDir === "asc" ? 1 : -1;
+    let va;
+    let vb;
+    if (statKeys.includes(ins.sortKey)) {
+      va = a.stats?.[ins.sortKey];
+      vb = b.stats?.[ins.sortKey];
+      if (va === null || va === undefined) return 1;
+      if (vb === null || vb === undefined) return -1;
+      return (va - vb) * dir;
+    }
+    va = a[ins.sortKey] ?? "";
+    vb = b[ins.sortKey] ?? "";
+    if (typeof va === "number" && typeof vb === "number") return (va - vb) * dir;
+    return String(va).localeCompare(String(vb)) * dir;
+  });
+
+  const headers = [
+    ["name", "Name"],
+    ["gender", "Pool"],
+    ["tier", "Tier"],
+    ["season", "Season"],
+    ["team", "Team"],
+    ["apps", "Apps"],
+    ...statKeys.map((k) => [k, k]),
+  ];
+
+  const headerHtml = headers
+    .map(([key, label]) => {
+      const arrow = ins.sortKey === key ? (ins.sortDir === "asc" ? " ▲" : " ▼") : "";
+      return `<th class="sortable" data-sort="${esc(key)}">${esc(label)}${arrow}</th>`;
+    })
+    .join("");
+
+  const rowsHtml = filtered
+    .map((c) => {
+      const sel = c.id === ins.selectedCardId ? "selected-row" : "";
+      const roleFlags = [c.isGK ? (c.isHybridGK ? "HYB" : "GK") : "", c.isCaptainCard ? "CAP" : ""]
+        .filter(Boolean)
+        .join("/");
+      const statCells = statKeys.map((k) => `<td>${esc(formatStatVal(c.stats?.[k]))}</td>`).join("");
+      return `
+        <tr class="clickable ${sel}" data-card-id="${esc(c.id)}">
+          <td><strong>${esc(c.name)}</strong>${roleFlags ? ` <span class="badge">${roleFlags}</span>` : ""}</td>
+          <td>${esc(c.gender)}</td>
+          <td>${esc(c.tier)}</td>
+          <td>${esc(c.season)}</td>
+          <td>${esc(c.team)}</td>
+          <td>${esc(c.apps)}</td>
+          ${statCells}
+        </tr>`;
+    })
+    .join("");
+
+  let partnerPanelHtml = `<div class="panel muted">Click any card row above to inspect its Chemistry Partners from <code>data/chemistry.json</code>.</div>`;
+  if (ins.selectedCardId && appState.cardsById.has(ins.selectedCardId)) {
+    const selCard = appState.cardsById.get(ins.selectedCardId);
+    const cfg = getRuntimeConfig();
+    const seenPartners = new Set();
+    const partners = [];
+
+    for (const other of cards) {
+      if (other.playerId === selCard.playerId || seenPartners.has(other.playerId)) continue;
+      const key =
+        selCard.playerId < other.playerId
+          ? `${selCard.playerId}|${other.playerId}`
+          : `${other.playerId}|${selCard.playerId}`;
+      const pair = appState.chemistryData.pairs[key];
+      if (!pair) continue;
+      seenPartners.add(other.playerId);
+      const atk = evaluatePairLink(selCard, other, "attack", appState.chemistryData, cfg);
+      const def = evaluatePairLink(selCard, other, "defence", appState.chemistryData, cfg);
+      partners.push({
+        name: other.name,
+        isGK: other.isGK,
+        m: pair.m,
+        seasons: pair.s.join(", "),
+        teams: pair.t.join(", "),
+        atkTier: atk.tier,
+        defTier: def.tier,
+        defReason: def.reason,
+      });
+    }
+    partners.sort((a, b) => b.m - a.m || a.name.localeCompare(b.name));
+
+    partnerPanelHtml = `
+      <div class="panel">
+        <h4>Chemistry Partners for ${esc(selCard.name)} (${roleBadgesHtml(selCard)}) — ${partners.length} teammates</h4>
+        <div class="scroll-table" style="max-height:240px;margin-top:8px;">
+          <table>
+            <thead><tr><th>Partner</th><th>Shared Matches</th><th>Seasons</th><th>Teams</th><th>ATK Tier</th><th>DEF Tier</th><th>Notes</th></tr></thead>
+            <tbody>
+              ${partners
+                .map(
+                  (p) => `<tr>
+                    <td><strong>${esc(p.name)}</strong>${p.isGK ? ' <span class="badge badge-gk">GK</span>' : ""}</td>
+                    <td>${p.m}</td>
+                    <td>${esc(p.seasons)}</td>
+                    <td>${esc(p.teams)}</td>
+                    <td>T${p.atkTier}</td>
+                    <td>T${p.defTier}</td>
+                    <td class="muted">${esc(p.defReason)}</td>
+                  </tr>`
+                )
+                .join("") || '<tr><td colspan="7" class="muted">No shared BUCS matches logged.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  el.innerHTML = `
+    <div class="panel">
+      <h3>Card Inspector (${filtered.length} / ${cards.length} cards)</h3>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="insSearch" type="text" placeholder="Search player name..." value="${esc(ins.search)}" />
+        <select id="insGender">${["All", "Open", "Female"].map((v) => `<option value="${v}" ${ins.gender === v ? "selected" : ""}>Pool: ${v}</option>`).join("")}</select>
+        <select id="insTier">${["All", "Career", "Season", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
+        <select id="insRole">
+          <option value="All" ${ins.role === "All" ? "selected" : ""}>Role: All</option>
+          <option value="GK" ${ins.role === "GK" ? "selected" : ""}>GK (incl. Hybrid)</option>
+          <option value="Hybrid" ${ins.role === "Hybrid" ? "selected" : ""}>Hybrid GK</option>
+          <option value="Captain" ${ins.role === "Captain" ? "selected" : ""}>Captain (Talisman)</option>
+        </select>
+        <select id="insSeason">${seasons.map((v) => `<option value="${esc(v)}" ${ins.season === v ? "selected" : ""}>Season: ${esc(v)}</option>`).join("")}</select>
+        <select id="insTeam">${teams.map((v) => `<option value="${esc(v)}" ${ins.team === v ? "selected" : ""}>Team: ${esc(v)}</option>`).join("")}</select>
+      </div>
+      <div class="scroll-table">
+        <table>
+          <thead><tr>${headerHtml}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    ${partnerPanelHtml}
+  `;
+
+  document.getElementById("insSearch")?.addEventListener("input", (e) => {
+    appState.inspector.search = e.target.value;
+    renderInspectorTab();
+    const input = document.getElementById("insSearch");
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  });
+  for (const [id, prop] of [
+    ["insGender", "gender"],
+    ["insTier", "tier"],
+    ["insRole", "role"],
+    ["insSeason", "season"],
+    ["insTeam", "team"],
+  ]) {
+    document.getElementById(id)?.addEventListener("change", (e) => {
+      appState.inspector[prop] = e.target.value;
+      renderInspectorTab();
+    });
+  }
+  el.querySelectorAll("th.sortable").forEach((th) => {
+    th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      if (ins.sortKey === k) ins.sortDir = ins.sortDir === "asc" ? "desc" : "asc";
+      else { ins.sortKey = k; ins.sortDir = statKeys.includes(k) || k === "apps" ? "desc" : "asc"; }
+      renderInspectorTab();
+    });
+  });
+  el.querySelectorAll("tr.clickable").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      appState.inspector.selectedCardId = tr.dataset.cardId;
+      renderInspectorTab();
+    });
+  });
+}
+
+// ---------- Rendering: Tab 3 (Engine Self-Tests) ----------
+
+function renderTestsTab() {
+  const el = document.getElementById("tabTests");
+  const r = appState.testReport;
+
+  const summaryHtml = r
+    ? `<span class="badge ${r.failed === 0 ? "badge-ok" : "badge-err"}">${r.passed} / ${r.total} Passed (${r.failed} Failed)</span>`
+    : `<span class="muted">Click "Run Engine Self-Tests" to verify chemistry, Snake rounds, tiebreakers, Club Squad, and 50 AI-vs-AI simulations.</span>`;
+
+  const rowsHtml = r
+    ? r.results
+        .map(
+          (t) => `
+          <tr>
+            <td><span class="badge ${t.pass ? "badge-ok" : "badge-err"}">${t.pass ? "PASS" : "FAIL"}</span></td>
+            <td><strong>${esc(t.name)}</strong></td>
+            <td><code>${esc(t.details)}</code></td>
+          </tr>`
+        )
+        .join("")
+    : "";
+
+  el.innerHTML = `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+        <div class="row">
+          <h3 style="margin:0;">Pure JS Engine Self-Tests</h3>
+          ${summaryHtml}
+        </div>
+        <button id="btnRunTests" class="primary">Run Engine Self-Tests</button>
+      </div>
+      <table>
+        <thead><tr><th>Status</th><th>Test Case</th><th>Details</th></tr></thead>
+        <tbody>${rowsHtml || '<tr><td colspan="3" class="muted">Not run yet.</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("btnRunTests")?.addEventListener("click", () => {
+    appState.testReport = runEngineTests(appState.cardsData, appState.chemistryData);
+    renderTestsTab();
+  });
+}
+
+function render() {
+  document.getElementById("tabPlay").classList.toggle("hidden", appState.activeTab !== "play");
+  document.getElementById("tabInspector").classList.toggle("hidden", appState.activeTab !== "inspector");
+  document.getElementById("tabTests").classList.toggle("hidden", appState.activeTab !== "tests");
+
+  document.getElementById("tabBtnPlay").classList.toggle("tab-active", appState.activeTab === "play");
+  document.getElementById("tabBtnInspector").classList.toggle("tab-active", appState.activeTab === "inspector");
+  document.getElementById("tabBtnTests").classList.toggle("tab-active", appState.activeTab === "tests");
+
+  if (appState.activeTab === "play") renderPlayTab();
+  else if (appState.activeTab === "inspector") renderInspectorTab();
+  else if (appState.activeTab === "tests") renderTestsTab();
+}
+
+async function init() {
+  if (window.location.protocol === "file:") {
+    document.getElementById("fileProtocolBanner").classList.remove("hidden");
+  }
+
+  document.querySelectorAll(".tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      appState.activeTab = btn.dataset.tab;
+      render();
+    });
+  });
+
+  try {
+    const [cardsRes, chemRes] = await Promise.all([
+      fetch("../../data/cards.json"),
+      fetch("../../data/chemistry.json"),
+    ]);
+    if (!cardsRes.ok || !chemRes.ok) {
+      throw new Error(`HTTP error loading data (${cardsRes.status} / ${chemRes.status})`);
+    }
+    appState.cardsData = await cardsRes.json();
+    appState.chemistryData = await chemRes.json();
+    const indexed = indexCards(appState.cardsData);
+    appState.cardsById = indexed.cardsById;
+    appState.statMeta = indexed.statMeta;
+
+    document.getElementById("datasetStatus").textContent =
+      `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;
+    render();
+  } catch (err) {
+    const errEl = document.getElementById("loadError");
+    errEl.textContent = `Failed to load datasets: ${err.message}`;
+    errEl.classList.remove("hidden");
+  }
+}
+
+init();
