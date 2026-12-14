@@ -14,10 +14,10 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 | `PROJECT_STATUS.md` | Current stage checklist, open decisions, changelog |
 | `docs/00-overview-and-arch.md` | Core vision, dev testing mode, stack, folder boundaries |
 | `docs/01-data-and-cards.md` | Card eligibility, card types, stat categories, question rules |
-| `docs/02-vs-mode.md` | WhatsApp Vs mode, hand chemistry, ties, wagers, power-ups |
+| `docs/02-vs-mode.md` | Head-to-Head PvP (Blind Draft & Club Squad), chemistry, ties, wagers, power-ups |
 | `docs/03-campaigns.md` | Monthly Calendar Campaign + Collection Campaign |
 | `docs/04-collection-starting7.md` | Collection UI, Starting 7 link map, historic comparison |
-| `docs/05-economy-packs-sbcs.md` | Coins, packs, rotating store, SBCs, spin, roulette, trading |
+| `docs/05-economy-packs-sbcs.md` | Keys, packs, Deck Spin, rotating store, SBCs, spin, roulette, trading |
 | `docs/06-backend-hosting.md` | Cloudflare Pages/Workers/D1, OAuth, WhatsApp resync, admin log |
 | `docs/CONVERSATION_PROMPTS.md` | Starter prompts & recommended models for Hub and Spoke chats |
 | `data/README.md` | Where raw BUCS data lives & how to refresh it |
@@ -29,7 +29,7 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 ## Core Development Rules
 1. **Plain testing UI first:** Build minimal, token-light UI + Dev Sandbox before any styled card art (retro vs modern chosen last).
 2. **Engine separation:** Keep rules pure JS in `src/engine/` with zero DOM/network dependencies so browser & Worker share logic.
-3. **Server-side authority:** Coins, pack RNG, roulette (EV < 1.0), trades, SBCs, and match payouts run on the Worker in production.
+3. **Server-side authority:** Keys, pack RNG, Deck Spins, Key roulette (EV < 1.0), trades, SBCs, and match rewards run on the Worker in production.
 4. **End-of-task sync:** Update `PROJECT_STATUS.md` (and only the affected `docs/XX-*.md` if rules changed), commit cleanly, and keep replies concise.
 
 ## User Coaching & Efficiency Rules (Keep Lightweight)

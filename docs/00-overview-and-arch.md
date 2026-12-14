@@ -11,11 +11,11 @@
 - **Dev Sandbox (local / admin-only):**
   - Browse and inspect every generated card, eligibility decision, and stat value.
   - Open any pack for free to test drop weights, pool distribution, and feel.
-  - Manually add/remove cards in a test collection and tweak economy/coin values.
+  - Manually add/remove cards in a test collection and tweak economy/Key & pack values.
 
 ## Shared Profile & Gender Modes
 - **Auth & profile:** Google Sign-In + custom player username.
-- **Shared account:** One account, collection, and virtual coin balance across every mode.
+- **Shared account:** One account, collection, pack inventory, and virtual Key balance across every mode.
 - **Mode / Pool separation:** Separate pools and modes for **Men's (Open)**, **Women's (Female)**, and **Mixed**.
 - **Horizontal pool toggle (Shop & SBCs):** Quick draggable 3-way switch `Men | Mixed | Women`:
   - `Mixed` sits in the centre and is the default for new users.
@@ -23,7 +23,7 @@
 
 ## Hosting, Anti-Cheat & Mobile Resilience
 - **Hosting:** **Cloudflare Pages** (frontend) + **Cloudflare Workers** (API) + **Cloudflare D1** (SQLite database) — **£0/month**, no credit card required, never pauses on inactivity. Starts on `*.pages.dev`; custom domain optional later.
-- **Server-authoritative economy:** Coins, pack rolls, roulette, SBCs, trades, and match payouts are validated server-side (never trusted from browser memory/DevTools).
+- **Server-authoritative economy:** Keys, pack rolls, Deck Spins, Key roulette, SBCs, trades, and match rewards are validated server-side (never trusted from browser memory/DevTools).
 - **Mobile app-switching:** Players must be able to switch from the browser to WhatsApp to send/copy match codes and return without disconnecting or losing match state (handled via immediate D1 saves + tab-focus resync).
 
 ## Code Boundaries

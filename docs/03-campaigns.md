@@ -29,8 +29,12 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - Historic Bristol squads (7 random players from real historic lineups, stats extrapolated across career), ranked by aggregated difficulty so challenge escalates.
   - Fixed campaign ladder in the initial build; **procedurally generated campaigns** in Stage 6.
 - **Team-Stat Comparison:** Pure Best-of-7 individual card rounds; aggregated team stats are shown as the **pre-match Difficulty & Scouting Forecast** and **post-match squad comparison**.
-- **Account rewards:** Winning matches awards **coins**; winning the monthly campaign unlocks an **exclusive special player card**.
+- **Account rewards:** Winning matches awards **Packs** directly; winning the monthly campaign unlocks an **exclusive special player card**.
 
 ## Campaign B: Collection Campaign
 - Uses players' **own collection** (requires a minimum number of distinct players so tiny decks cannot be gamed).
 - Every **2 games**, the player drafts a fresh **5-card active team** via **5 random choices of 2 players** pulled from their collection (prevents spamming the exact same 5 OP cards).
+
+## Campaign C: Daily Challenge Match (1/Day)
+- A single daily curated solo match against a featured historic/themed AI squad.
+- First win each day awards **`+1 Key`** (primary daily Key faucet; enforced 1x/day in `daily_claims`).

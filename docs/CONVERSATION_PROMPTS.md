@@ -24,13 +24,13 @@ Use **1 Main Hub conversation** + **1 focused Spoke conversation per stage**. St
 
 ---
 
-## 3. Spoke 1 — Dev Sandbox & Core Vs Engine
-> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/02-vs-mode.md`. Build the pure JS Vs Mode engine in `src/engine/` (5 or 7 cards, random pool vs collection deck, hidden-stat draft, question-before-card rounds, dynamic 3-tier hand chemistry + GK/Captain boosts, tiebreaker deck-return + 2-draw guarantee) and a super plain, zero-art Dev Sandbox HTML page in `src/ui/` so I can inspect all cards and playtest vs AI locally.
+## 3. Spoke 1 — Dev Sandbox & Core Head-to-Head Engine
+> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/02-vs-mode.md`. Build the pure JS Head-to-Head engine in `src/engine/` (Blind Draft & Club Squad, 5 or 7 cards, hidden-stat draft, 1-of-2 cross-bucket snake categories, question-before-card rounds, dynamic 3-tier hand chemistry + GK/Captain boosts, tiebreaker deck-return + 2-draw guarantee) and a super plain, zero-art Dev Sandbox HTML page in `src/ui/` so I can inspect all cards and playtest vs AI locally.
 
 ---
 
 ## 4. Spoke 2 — Solo Campaigns
-> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/03-campaigns.md`. Build the Monthly Calendar Campaign (1-of-3 7-card draft + 3 random subs, Wed/Sat matches, gender-specific Training Shop days, run-only BUCS points, fixed historic ladder first) and the Collection Campaign (5 choices of 2 every 2 games) in `src/engine/` with a plain test UI in `src/ui/`.
+> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/03-campaigns.md`. Build the Monthly Calendar Campaign (1-of-3 7-card draft + 3 random subs, Wed/Sat matches, gender-specific Training Shop days, run-only BUCS points, fixed historic ladder first), the Collection Campaign (5 choices of 2 every 2 games), and the Daily Challenge Match (+1 Key/day) in `src/engine/` with a plain test UI in `src/ui/`.
 
 ---
 
@@ -40,14 +40,14 @@ Use **1 Main Hub conversation** + **1 focused Spoke conversation per stage**. St
 ---
 
 ## 6. Spoke 4 — Economy, Packs, SBCs & Casino
-> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/05-economy-packs-sbcs.md`. Build the Economy engine (`src/engine/`) and plain-UI test tools (`src/ui/`): Men/Mixed/Women draggable toggle, pack opening + Dev Free Pack Tester, Rotating Store, SBC validator (Standard Bin, 2 Eras, Daily, GK/Captain, Prime/EUSA), Daily Spin, and Roulette tuned to EV < 1.0.
+> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/05-economy-packs-sbcs.md`. Build the Keys + Direct Packs economy engine (no coins) (`src/engine/`) and plain-UI test tools (`src/ui/`): Men/Mixed/Women draggable toggle, pack opening + Deck Spin + Dev Free Pack Tester, Key-unlocked Rotating Store, SBC validator (Standard Bin, Dedicated Key SBCs, 2 Eras, Daily, Mixed-only GK/Captain, Prime/EUSA), Daily Spin, and Key Roulette tuned to EV < 1.0.
 
 ---
 
-## 7. Spoke 5 — Cloudflare Backend, Auth & WhatsApp Vs Mode
-> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/06-backend-hosting.md` (plus `docs/02-vs-mode.md` only for match/trade endpoints). Scaffold Cloudflare Pages + Workers + D1 (`src/worker/`), Google OAuth + usernames, server-authoritative coins/packs/SBCs/trades, mobile app-switch resilient WhatsApp live & turn-based Vs codes, wagers, and the Dev Trade History Log.
+## 7. Spoke 5 — Cloudflare Backend, Auth & WhatsApp Head-to-Head
+> Read only `AGENTS.md`, `PROJECT_STATUS.md`, and `docs/06-backend-hosting.md` (plus `docs/02-vs-mode.md` only for match/trade endpoints). Scaffold Cloudflare Pages + Workers + D1 (`src/worker/`), Google OAuth + usernames, server-authoritative Keys/packs/Deck Spins/SBCs/trades, mobile app-switch resilient WhatsApp live & turn-based Head-to-Head codes, Key/card wagers, and the Dev Trade History Log.
 
 ---
 
 ## 8. Spoke 6 — Power-Ups, Procedural Campaigns & Visual Polish
-> Read only `AGENTS.md`, `PROJECT_STATUS.md`, `docs/00-overview-and-arch.md`, and `docs/02-vs-mode.md`. Let's finalise the named Power-Ups, enable procedural Monthly Campaigns, hook up Mastermind Daily coin code redemption, and apply the chosen card & UI visual theme (Retro or Modern).
+> Read only `AGENTS.md`, `PROJECT_STATUS.md`, `docs/00-overview-and-arch.md`, and `docs/02-vs-mode.md`. Let's finalise the named Power-Ups, Saved Club Squad Decks, enable procedural Monthly Campaigns, hook up Mastermind Daily code redemption, and apply the chosen card & UI visual theme (Retro or Modern).

@@ -5,12 +5,12 @@
 ## Build Roadmap
 - [x] **Stage 0a:** Create standalone repo, thin `AGENTS.md`, section docs, and copy raw BUCS data snapshot
 - [ ] **Stage 0b:** Data audit & `scripts/build_cards.py` (eligibility, stat coverage report, GK tagging list, top-3 league table screenshots, approved Prime Moments list)
-- [ ] **Stage 1:** Plain-UI Dev Sandbox + Core Vs Mode engine (local browser, zero backend; test balance & packs for free)
-- [ ] **Stage 2:** Solo Campaigns (Monthly Calendar Draft + Collection Campaign)
+- [ ] **Stage 1:** Plain-UI Dev Sandbox + Core Head-to-Head engine (`Blind Draft` & `Club Squad`; local browser, zero backend; test balance & packs for free)
+- [ ] **Stage 2:** Solo Campaigns (Monthly Calendar Draft, Collection Campaign & Daily Challenge Match `+1 Key/day`)
 - [ ] **Stage 3:** Collection Browser & Starting 7 Builder (water polo link map + historic comparison)
-- [ ] **Stage 4:** Economy, Packs, Rotating Store, SBCs, Daily Spin, Roulette (EV < 1.0) & Dev Pack Tester
-- [ ] **Stage 5:** Cloudflare Pages + Workers + D1 Backend, Google Auth, Mobile-Resilient WhatsApp Vs Mode, Wagers & Dev Trade Log
-- [ ] **Stage 6:** Named Power-Ups, Saved Vs Decks, Procedural Campaigns, Mastermind Daily Coin Codes & Retro/Modern Visual Skin
+- [ ] **Stage 4:** Keys & Direct Packs Economy, Deck Spin, Key-Unlocked Rotating Store, SBCs (incl. Key SBCs), Daily Spin, Key Roulette (`EV < 1.0`) & Dev Pack Tester
+- [ ] **Stage 5:** Cloudflare Pages + Workers + D1 Backend, Google Auth, Mobile-Resilient WhatsApp Head-to-Head Mode, Key/Card Wagers & Dev Trade Log
+- [ ] **Stage 6:** Named Power-Ups, Saved Club Squad Decks, Procedural Campaigns, Mastermind Daily Codes & Retro/Modern Visual Skin
 
 ## Open Decisions Queue (`[TBD]`)
 1. **Card & UI Aesthetic:** Choose **Retro** vs **Modern** style in Stage 6 (after core gameplay is tested and locked).
@@ -21,3 +21,4 @@
 - **2026-12-14:** Settled Stage 0–4 `[TBD]` decisions: kept Goal Difference per game while on sheet; chose Campaign Option A (pure Best-of-7 + pre-match Scouting Forecast), Chemistry Drill / Bench Upgrade / Match Power-Up Training Shop extras, and 1 mid-match tactical sub; set GK & Captain packs/SBCs to Mixed-only; set GK Perfect Link to 5+ shared matches; adopted uniform `%` hand chemistry boost preserving untouched real BUCS stats.
 - **2026-12-14:** Added tactical 1-of-2 cross-bucket category selection with Snake + Neutral Decider order (`A, B, B, A, Auto` / `A, B, B, A, B, A, Auto`), combined WhatsApp async turn flow, and Campaign AI pick scaling.
 - **2026-12-14:** Logged Saved Vs Decks as a Stage 6 future feature and added project-wide coaching & efficiency rules to AGENTS.md.
+- **2026-12-14:** Removed coins in favour of small-integer **Keys + Direct Packs + Post-Match Deck Spin + Daily Challenge Match** (`+1 Key/day`) + Dedicated Key SBCs; renamed PvP umbrella to **Head-to-Head** (`Blind Draft` & `Club Squad`).

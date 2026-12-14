@@ -1,12 +1,12 @@
-# 02 — Vs Mode (Player vs Player)
+# 02 — Head-to-Head (PvP: Blind Draft & Club Squad)
 
 ## Match Creation & Modes
 - **WhatsApp codes only:** No public matchmaking queue and **no** public async "beat submitted decks" gauntlet (prevents the app ever looking visibly dead).
 - **Play styles:** Supports both **live friend duels** and **turn-based (async)** games via shareable WhatsApp code.
-- **Two Vs modes:**
-  1. **Random Pool Draft:** Players draft blindly from the club pool (hidden stats).
-  2. **Own Collection Mode:** Build from owned cards (**minimum 20 cards** in collection required).
-     - *Future feature (Stage 6):* **Saved Decks** — save custom 5-card / 7-card decks from your collection to bring straight into Vs Mode (encourages growing your overall collection while keeping strong, ready-to-play Vs lineups).
+- **Two Head-to-Head modes:**
+  1. **Blind Draft:** Draft blindly from the club pool (hidden stats). Eligible after the match for **Deck Spin** (spend Key(s) to claim a random card from the deck you just played with).
+  2. **Club Squad:** Build from your own owned cards (**minimum 20 cards** in collection required).
+     - *Future feature (Stage 6):* **Saved Decks** — save custom 5-card / 7-card decks from your collection to bring straight into Club Squad (encourages growing your overall collection while keeping strong, ready-to-play lineups).
 - **Match length:** Player choice of **5-card (Best of 5)** or **7-card (Best of 7)**.
 - **Pools:** Men's (Open), Women's (Female), or Mixed.
 
@@ -35,9 +35,9 @@
 
 ## Rewards & Wagers
 - **Hard protection rule:** Players **never lose a card** from their collection unless they explicitly wager it or submit it into an SBC.
-- **Coins:** Earned for wins, win margin, and perfect slotting (exact numbers tuned during Stage 1/4).
-- **Match reward:** Current plan — winning awards a random player card from the winning deck (or a coin option to claim one; exact balance TBD).
-- **Wagers:** Optional player-to-player coin or card wagers between consenting friends.
+- **Match rewards:** Winning Head-to-Head matches awards **Packs** directly (no coins).
+- **Post-Match Deck Spin (`Blind Draft` only):** After playing a **Blind Draft** match, players may spend **Key(s)** (baseline `1 Key`, or more for higher-tier decks) to spin the exact deck they just played with and permanently claim **1 random player card** from it into their collection.
+- **Wagers:** Optional player-to-player **Key** or **card** wagers between consenting friends.
 
 ## Power-Ups (Designed & Named in Stage 6)
 - Chosen after drafting decks; usable at any point in a match; must add strategy without guaranteeing an instant win.
