@@ -12,7 +12,7 @@
 2. **Career Cards:** Overall Bristol career stats, normalised (per game / per season) so single-season and multi-year players compete fairly.
 3. **Special Captain Cards:** Separate edition from a player's normal card; **Captain cards give a stat boost to other players in a hand**.
 4. **Special / Prime Moments Cards** *(tier name `[TBD]` — replacing "Prime Moments")*:
-   - Rarest tier with a strictly capped pool.
+   - Rarest tier with a strictly capped pool: **2 cards per qualifying team-season** (that has Season/EUSA cards) **+ 1 Cup card per 1s season**.
    - **Not auto-generated:** built strictly from a dev-approved list (`data/prime_moments.json`), including one-off emergency GK or legend feats (`< 3` apps allowed).
    - Base stats come from that season, with **one signature stat boosted** to reflect the moment (e.g. Ben Naish's 12-goal match -> `12.0` GPG; championship-winning captains get special editions).
 

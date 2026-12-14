@@ -457,77 +457,131 @@ def write_review_pm_md(
     cards: list[dict],
     display_names: dict[str, str],
     eligible_set: set[str],
+    gk_keys: set[str],
+    hybrid_gk_keys: set[str],
 ) -> None:
-    hauls = []
+    st_matches: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
     for m in matches:
-        if not m["has_scorers"]:
-            continue
-        for k, g in m["players"].items():
-            if k in eligible_set and g >= 7:
-                hauls.append((g, display_names[k], m["gender"], m["season"], m["team"], m["date"], m["opponent"], m["bs"], m["os"]))
-    hauls.sort(reverse=True)
+        st_matches[(m["season"], m["team"])].append(m)
 
-    open_hauls = [h for h in hauls if h[2] == "Open"][:10]
-    fem_hauls = [h for h in hauls if h[2] == "Female"][:10]
+    qual_sts = sorted({(c["season"], c["team"]) for c in cards if c["type"] in ("season", "eusa")})
+    completed_sts = [(sk, tk) for sk, tk in qual_sts if sk != "26-27"]
+    in_prog_sts = [(sk, tk) for sk, tk in qual_sts if sk == "26-27"]
+    all_gks = gk_keys | hybrid_gk_keys
 
-    low_con = sorted(
-        [(m["os"], -(m["bs"] - m["os"]), m["gender"], m["season"], m["team"], m["date"], m["opponent"], m["bs"], list(m["players"].keys()))
-         for m in matches if m["players"] and m["os"] <= 3]
-    )[:8]
-
-    cap_cards = [c for c in cards if c["type"] == "captain"]
-    cap_cards.sort(key=lambda c: (-c["stats"]["winRate"], -c["apps"], c["name"]))
-
-    eusa_cards = [c for c in cards if c["type"] == "eusa"]
-    eusa_cards.sort(key=lambda c: (-(c["stats"]["gpg"] or 0), -c["apps"], c["name"]))
-
-    season_peaks = [c for c in cards if c["type"] == "season" and (c["stats"]["gpg"] or 0) >= 2.5 and c["scorerApps"] >= 5]
-    season_peaks.sort(key=lambda c: (-c["stats"]["gpg"], -c["apps"], c["name"]))
+    def player_best_hauls(ms: list[dict]) -> list[tuple]:
+        best: dict[str, tuple] = {}
+        for m in ms:
+            if not m["has_scorers"]:
+                continue
+            for pk, g in m["players"].items():
+                if pk not in eligible_set or g < 1:
+                    continue
+                entry = (g, m["bs"] - m["os"], m["date"], m["opponent"], f"{m['bs']}-{m['os']}", m["is_cup"], pk)
+                if pk not in best or entry[:2] > best[pk][:2]:
+                    best[pk] = entry
+        return sorted(best.values(), reverse=True)
 
     lines = [
-        "# Prime Moments Candidate Shortlist (For Dev Approval)",
+        "# Special / Legend Cards — 2-Per-Team-Season + 1s-Cup Approval Slate",
         "",
-        "**How to approve:** Copy chosen entries into `data/prime_moments.json` under `\"approved\": [...]` with `{id, player, season, team, title, momentNote, statOverrides}`, then re-run `scripts/build_cards.py`.",
-        "Only approved entries become Prime Moments cards (never auto-generated).",
+        "**How to approve:** Reply with your chosen tier name + `'Approve all'` (or any swaps), or add approved entries to `data/prime_moments.json` under `\"approved\": [...]` and re-run `scripts/build_cards.py`.",
+        "Only approved entries become special cards (never auto-generated).",
         "",
-        "## 0. Dev-Suggested Special Ideas",
-        "- **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).",
-        "- **Conor Egan** (Open, `25-26 1st`, `2025-10-29` HOME vs Exeter Open 1, `11-11` draw, Zac Downer absent) — stepped into goal for an 11–11 home draw vs Exeter.",
-        "",
-        "## 1. Top Single-Game Goal Hauls — Open (Top 10)",
     ]
     idx = 1
-    for g, name, _, sk, tk, dt, opp, bs, os_ in open_hauls:
-        lines.append(f"{idx}. **{name}** — {g} goals ({sk} {tk}, {dt} vs {opp}, {bs}-{os_}) -> boost `gpg` to `{float(g):.1f}` / `bestGameGoals` `{g}`")
-        idx += 1
 
-    lines += ["", "## 2. Top Single-Game Goal Hauls — Female (Top 10)"]
-    for g, name, _, sk, tk, dt, opp, bs, os_ in fem_hauls:
-        lines.append(f"{idx}. **{name}** — {g} goals ({sk} {tk}, {dt} vs {opp}, {bs}-{os_}) -> boost `gpg` to `{float(g):.1f}` / `bestGameGoals` `{g}`")
-        idx += 1
+    def append_season_block(title: str, st_list: list[tuple[str, str]]) -> None:
+        nonlocal idx
+        lines.append(title)
+        for sk, tk in st_list:
+            ms = st_matches[(sk, tk)]
+            gender = ms[0]["gender"]
+            hauls = player_best_hauls(ms)
+            lines.append(f"\n### {sk} {tk} ({gender}, {len(ms)} matches)")
 
-    lines += ["", "## 3. Cleanest Defensive Shutouts / Low-Conceded Games (<=3 Conceded)"]
-    for os_, _, gender, sk, tk, dt, opp, bs, pkeys in low_con:
-        elig_names = ", ".join(display_names[k] for k in sorted(pkeys) if k in eligible_set)[:90]
-        lines.append(f"{idx}. **{gender} {sk} {tk}** ({dt} vs {opp}, {bs}-{os_}) — squad incl. {elig_names} -> boost `cleanestGame` / `concededPerGame`")
-        idx += 1
+            if (sk, tk) == ("23-24", "2nd"):
+                h1 = hauls[0]
+                lines.append(f"{idx}. **{display_names[h1[6]]}** — {h1[0]} goals ({h1[2]} vs {h1[3]}, {h1[4]}) -> boost `gpg` to `{float(h1[0]):.1f}` / `bestGameGoals` `{h1[0]}`")
+                idx += 1
+                lines.append(f"{idx}. **Matthew Oldcorn & Ciaran Collins** — half each in goal (`2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy; dev-suggested)")
+                idx += 1
+                alts = [f"{display_names[h[6]]} ({h[0]}g vs {h[3]})" for h in hauls[1:3]]
+                if alts:
+                    lines.append(f"   - *Alt:* {', '.join(alts)}")
+                continue
 
-    lines += ["", "## 4. Strong & Championship-Run Captains (Top Win-Rate Captaincies)"]
-    for c in cap_cards[:12]:
-        lines.append(f"{idx}. **{c['name']}** ({c['gender']}, {c['season']} {c['team']}) — {c['stats']['winRate']}% win rate in {c['apps']} apps, GD/g {c['stats']['goalDiffPerGame']:+} -> boost `winRate` / `goalDiffPerGame`")
-        idx += 1
+            if (sk, tk) == ("25-26", "1st"):
+                h1 = hauls[0]
+                lines.append(f"{idx}. **{display_names[h1[6]]}** — {h1[0]} goals ({h1[2]} vs {h1[3]}, {h1[4]}) -> boost `gpg` to `{float(h1[0]):.1f}` / `bestGameGoals` `{h1[0]}`")
+                idx += 1
+                lines.append(f"{idx}. **Conor Egan** — stepped into goal for `11-11` home draw (`2025-10-29` vs Exeter Open 1, Zac Downer absent; dev-suggested)")
+                idx += 1
+                alts = [f"{display_names[h[6]]} ({h[0]}g vs {h[3]})" for h in hauls[1:4] if h[6] != "conor egan"][:2]
+                if alts:
+                    lines.append(f"   - *Alt:* {', '.join(alts)}")
+                continue
 
-    lines += ["", "## 5. EUSA 2023 Standouts"]
-    for c in eusa_cards[:8]:
-        lines.append(f"{idx}. **{c['name']}** ({c['season']} {c['team']}) — {c['apps']} apps, {c['stats']['gpg']} GPG -> boost `gpg` / `cupApps`")
-        idx += 1
+            picks = hauls[:2]
+            for h in picks:
+                tag = " [CUP]" if h[5] else ""
+                lines.append(f"{idx}. **{display_names[h[6]]}** — {h[0]} goals ({h[2]} vs {h[3]}, {h[4]}{tag}) -> boost `gpg` to `{float(h[0]):.1f}` / `bestGameGoals` `{h[0]}`")
+                idx += 1
 
-    lines += ["", "## 6. Season GPG Peaks (>=2.5 GPG, >=5 Scorer Apps)"]
-    for c in season_peaks[:12]:
-        lines.append(f"{idx}. **{c['name']}** ({c['gender']}, {c['season']} {c['team']}) — {c['stats']['gpg']} GPG ({c['scorerApps']} scorer apps, best {c['stats']['bestGameGoals']}) -> boost `gpg` / `bestSeasonGpg`")
-        idx += 1
+            if len(picks) < 2:
+                used = {h[6] for h in picks}
+                wins = sorted([(m["os"], -(m["bs"] - m["os"]), m) for m in ms if m["bs"] > m["os"]])
+                if wins:
+                    _, _, wm = wins[0]
+                    gk_on = [display_names[pk] for pk in sorted(wm["players"]) if pk in all_gks or to_player_id(pk) in all_gks]
+                    who = ", ".join(gk_on) if gk_on else "Squad / GK"
+                    lines.append(f"{idx}. **{who}** — cleanest win ({wm['date']} vs {wm['opponent']}, {wm['bs']}-{wm['os']}) -> boost `cleanestGame` `{wm['os']}`")
+                else:
+                    rem = [c for c in cards if c["season"] == sk and c["team"] == tk and c["type"] in ("season", "eusa") and norm_key_from_id(c["playerId"], eligible_set) not in used]
+                    rem.sort(key=lambda c: (-c["apps"], -(c["stats"]["goalDiffPerGame"] or 0)))
+                    cname = rem[0]["name"] if rem else "Manual Pick"
+                    lines.append(f"{idx}. **{cname}** — season regular ({len(ms)}m) -> manual feat/boost")
+                idx += 1
+
+            alts = [f"{display_names[h[6]]} ({h[0]}g vs {h[3]})" for h in hauls[2:4]]
+            cap = [c for c in cards if c["type"] == "captain" and c["season"] == sk and c["team"] == tk]
+            if cap:
+                alts.append(f"Captain: {cap[0]['name']} ({cap[0]['stats']['winRate']}% W)")
+            if alts:
+                lines.append(f"   - *Alt:* {', '.join(alts)}")
+
+    append_season_block("## Section A — Completed Seasons (14 Team-Seasons = 28 Slots)", completed_sts)
+    lines.append("")
+    append_season_block("## Section B — In-Progress 2026/27 (4 Team-Seasons = Up to 8 Slots, Optional)", in_prog_sts)
+
+    lines += ["", "## Section C — 1s Cup Slots (1 per 1st/w1st Season)"]
+    ones_sts = [(sk, tk) for sk, tk in qual_sts if tk in ("1st", "w1st") and sk != "EUSA 2023"]
+    for sk, tk in ones_sts:
+        cup_ms = [m for m in st_matches[(sk, tk)] if m["is_cup"]]
+        if not cup_ms:
+            lines.append(f"- **{sk} {tk}:** No Cup games played yet.")
+            continue
+        lines.append(f"\n### {sk} {tk} Cup ({len(cup_ms)} match{'es' if len(cup_ms) > 1 else ''})")
+        cup_hauls = player_best_hauls(cup_ms)
+        if cup_hauls:
+            h = cup_hauls[0]
+            lines.append(f"{idx}. **{display_names[h[6]]}** — {h[0]} goals in {h[2]} vs {h[3]} ({h[4]}) -> boost `gpg` / `cupApps`")
+            idx += 1
+            if len(cup_hauls) > 1:
+                lines.append(f"   - *Alt:* {', '.join(f'{display_names[x[6]]} ({x[0]}g vs {x[3]})' for x in cup_hauls[1:3])}")
+        else:
+            cm = cup_ms[0]
+            lines.append(f"{idx}. **[Manual Pick Needed]** — {cm['date']} vs {cm['opponent']} ({cm['bs']}-{cm['os']}, {cm['comp']}; no scorers recorded on BUCS Play)")
+            idx += 1
 
     REVIEW_PM_OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def norm_key_from_id(pid: str, eligible_set: set[str]) -> str:
+    for pk in eligible_set:
+        if to_player_id(pk) == pid:
+            return pk
+    return pid
 
 
 def build_audit_report(
@@ -880,7 +934,7 @@ def main() -> None:
     write_json(CHEM_OUT, {"meta": chem_meta, "pairs": chem_pairs}, compact=True)
 
     write_review_gk_csv(eligible, display_names, player_matches, player_genders, gk_keys, hybrid_gk_keys, positions)
-    write_review_pm_md(matches, cards, display_names, eligible_set)
+    write_review_pm_md(matches, cards, display_names, eligible_set, gk_keys, hybrid_gk_keys)
 
     report = build_audit_report(
         matches, cards, chem_meta, len(player_matches), eligible, player_genders, audit_counts,

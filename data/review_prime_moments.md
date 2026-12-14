@@ -1,80 +1,133 @@
-# Prime Moments Candidate Shortlist (For Dev Approval)
+# Special / Legend Cards — 2-Per-Team-Season + 1s-Cup Approval Slate
 
-**How to approve:** Copy chosen entries into `data/prime_moments.json` under `"approved": [...]` with `{id, player, season, team, title, momentNote, statOverrides}`, then re-run `scripts/build_cards.py`.
-Only approved entries become Prime Moments cards (never auto-generated).
+**How to approve:** Reply with your chosen tier name + `'Approve all'` (or any swaps), or add approved entries to `data/prime_moments.json` under `"approved": [...]` and re-run `scripts/build_cards.py`.
+Only approved entries become special cards (never auto-generated).
 
-## 0. Dev-Suggested Special Ideas
-- **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).
-- **Conor Egan** (Open, `25-26 1st`, `2025-10-29` HOME vs Exeter Open 1, `11-11` draw, Zac Downer absent) — stepped into goal for an 11–11 home draw vs Exeter.
+## Section A — Completed Seasons (14 Team-Seasons = 28 Slots)
 
-## 1. Top Single-Game Goal Hauls — Open (Top 10)
-1. **Ben Naish** — 12 goals (22-23 1st, 2022-10-23 vs Imperial Men's 1, 28-12) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
-2. **Max Rowley Sanchez** — 10 goals (23-24 1st, 2023-11-15 vs Imperial Men's 1, 24-17) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-3. **Ben Naish** — 10 goals (22-23 1st, 2022-10-15 vs Oxford Men's 1, 24-15) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-4. **Max Rowley Sanchez** — 9 goals (23-24 1st, 2023-12-02 vs UWE Men's 1, 31-6) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
-5. **Liam Dawson** — 9 goals (24-25 1st, 2024-10-09 vs Bath Open 1, 22-8) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
-6. **Liam Dawson** — 8 goals (24-25 1st, 2024-11-13 vs Bath Open 1, 18-13) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
-7. **Joseph Mathews** — 8 goals (26-27 1st, 2026-11-28 vs Oxford Open 1, 11-16) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
-8. **Ben Naish** — 8 goals (23-24 1st, 2023-10-04 vs Imperial Men's 1, 22-3) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
-9. **Andrei Delikatny** — 8 goals (21-22 1st, 2021-11-06 vs Bath Men's 1, 27-3) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
-10. **Sidney Gruber** — 7 goals (26-27 1st, 2026-10-21 vs Oxford Open 1, 14-8) -> boost `gpg` to `7.0` / `bestGameGoals` `7`
+### 21-22 1st (Open, 10 matches)
+1. **Andrei Delikatny** — 8 goals (2021-11-06 vs Bath Men's 1, 27-3) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
+2. **Jude Tinkler-Davies** — 6 goals (2021-11-27 vs Imperial Men's 1, 29-11) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+   - *Alt:* Ben Naish (6g vs Bath Men's 1), Ali Jasem (5g vs Imperial Men's 1), Captain: Andrei Delikatny (80.0% W)
 
-## 2. Top Single-Game Goal Hauls — Female (Top 10)
-11. **Cate Du Toit** — 12 goals (24-25 w1st, 2024-11-06 vs Birmingham Female 1, 26-13) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
-12. **Cate Du Toit** — 12 goals (23-24 w1st, 2023-11-11 vs Cambridge Women's 1, 39-5) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
-13. **Imogen Smith** — 11 goals (23-24 w1st, 2023-11-11 vs Cambridge Women's 1, 39-5) -> boost `gpg` to `11.0` / `bestGameGoals` `11`
-14. **Cate Du Toit** — 11 goals (24-25 w1st, 2024-10-05 vs Birmingham Female 1, 37-5) -> boost `gpg` to `11.0` / `bestGameGoals` `11`
-15. **Katy Cutler** — 10 goals (25-26 w1st, 2025-12-03 vs Cardiff Female 1, 22-18) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-16. **Katy Cutler** — 10 goals (25-26 w1st, 2025-11-01 vs Oxford Female 1, 19-4) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-17. **Katy Cutler** — 10 goals (24-25 w1st, 2024-10-05 vs Birmingham Female 1, 37-5) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-18. **Imogen Smith** — 10 goals (23-24 w1st, 2024-01-27 vs Cambridge Women's 1, 31-7) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
-19. **Katy Cutler** — 9 goals (24-25 w1st, 2024-10-23 vs Cardiff Female 1, 25-8) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
-20. **Katy Cutler** — 9 goals (24-25 w1st, 2024-10-16 vs Oxford Female 1, 32-7) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
+### 22-23 1st (Open, 11 matches)
+3. **Ben Naish** — 12 goals (2022-10-23 vs Imperial Men's 1, 28-12) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
+4. **Jude Tinkler-Davies** — 7 goals (2022-10-26 vs King's College Men's 1, 22-8) -> boost `gpg` to `7.0` / `bestGameGoals` `7`
+   - *Alt:* James Allan (6g vs Cardiff Men's 1), Botond Marosi (6g vs Oxford Men's 1), Captain: Jude Tinkler-Davies (72.7% W)
 
-## 3. Cleanest Defensive Shutouts / Low-Conceded Games (<=3 Conceded)
-21. **Female 21-22 w1st** (2021-11-21 vs Cambridge Women's 1, 23-1) — squad incl. Hannah Belton, Imogen Smith, Izzy Brewster, Kate Carroll, Katy Cutler, Lucy Denton-Smith,  -> boost `cleanestGame` / `concededPerGame`
-22. **Open 22-23 2nd** (2023-03-04 vs Aberystwyth Men's 1, 34-2) — squad incl. Aaron Stevens, Alex Argyrou, Connell Sareen, Conor Egan, Edward Handley, Jack Vaughan, Jac -> boost `cleanestGame` / `concededPerGame`
-23. **Female 24-25 w1st** (2024-10-12 vs Southampton Female 1, 31-2) — squad incl. Alice Tubby, Ashleigh Fenton, Cate Du Toit, Cerys Larsen, Eleanor Tarring, Gemma Lankester -> boost `cleanestGame` / `concededPerGame`
-24. **Female 24-25 w1st** (2024-11-13 vs Southampton Female 1, 29-2) — squad incl. Ashleigh Fenton, Cate Du Toit, Cerys Larsen, Elizabeth Arnold, Evie Walker, Gemma Lankeste -> boost `cleanestGame` / `concededPerGame`
-25. **Open 24-25 2nd** (2025-02-05 vs Bath Open 2, 12-2) — squad incl. Cosmo Freeland, Edward Brown, George English, Joe Kinsey, Llewellyn Rogers, Lucas Straugha -> boost `cleanestGame` / `concededPerGame`
-26. **Open 25-26 1st** (2025-11-29 vs Cardiff Met Open 1, 28-3) — squad incl. Callum McKenzie, Charlie Shay, Conor Egan, Felix Monaghan, Freddy Moorman, Jacob Halperin, -> boost `cleanestGame` / `concededPerGame`
-27. **Open 21-22 1st** (2021-11-06 vs Bath Men's 1, 27-3) — squad incl. Ali Jasem, Andrei Delikatny, Ben Naish, Callum Fawkes, Cam Sydenham, Hannibal Nabli, James -> boost `cleanestGame` / `concededPerGame`
-28. **Open 23-24 1st** (2023-10-04 vs Imperial Men's 1, 22-3) — squad incl. Ben Barnish, Ben Naish, Charlie Shay, Connell Sareen, Edward Handley, Edward Pauling, Harr -> boost `cleanestGame` / `concededPerGame`
+### 22-23 2nd (Open, 9 matches)
+5. **Conor Egan** — 7 goals (2023-03-04 vs Aberystwyth Men's 1, 34-2) -> boost `gpg` to `7.0` / `bestGameGoals` `7`
+6. **Max Rowley Sanchez** — 5 goals (2023-03-04 vs Aberystwyth Men's 1, 34-2) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+   - *Alt:* Matthew Cilliers (5g vs Gloucestershire Men's 1), James Williams (4g vs Aberystwyth Men's 1), Captain: Conor Egan (44.4% W)
 
-## 4. Strong & Championship-Run Captains (Top Win-Rate Captaincies)
-29. **Cate Du Toit** (Female, 24-25 w1st) — 91.7% win rate in 12 apps, GD/g +17.08 -> boost `winRate` / `goalDiffPerGame`
-30. **Ben Barnish** (Open, 24-25 1st) — 90.0% win rate in 10 apps, GD/g +6.0 -> boost `winRate` / `goalDiffPerGame`
-31. **Evie Walker** (Female, 25-26 w1st) — 83.3% win rate in 12 apps, GD/g +7.33 -> boost `winRate` / `goalDiffPerGame`
-32. **Ben Naish** (Open, 23-24 1st) — 81.8% win rate in 11 apps, GD/g +7.18 -> boost `winRate` / `goalDiffPerGame`
-33. **Andrei Delikatny** (Open, 21-22 1st) — 80.0% win rate in 10 apps, GD/g +10.5 -> boost `winRate` / `goalDiffPerGame`
-34. **Jude Tinkler-Davies** (Open, 22-23 1st) — 72.7% win rate in 11 apps, GD/g +7.73 -> boost `winRate` / `goalDiffPerGame`
-35. **Lucy Denton-Smith** (Female, 23-24 w1st) — 72.7% win rate in 11 apps, GD/g +8.64 -> boost `winRate` / `goalDiffPerGame`
-36. **Jaego Thursfield** (Open, 26-27 1st) — 71.4% win rate in 7 apps, GD/g +2.43 -> boost `winRate` / `goalDiffPerGame`
-37. **Edward Brown** (Open, 24-25 2nd) — 50.0% win rate in 6 apps, GD/g -3.17 -> boost `winRate` / `goalDiffPerGame`
-38. **Conor Egan** (Open, 22-23 2nd) — 44.4% win rate in 9 apps, GD/g +1.56 -> boost `winRate` / `goalDiffPerGame`
-39. **Ben Naish** (Open, EUSA 2023 1st) — 37.5% win rate in 8 apps, GD/g -6.25 -> boost `winRate` / `goalDiffPerGame`
-40. **Zachary Downer** (Open, 25-26 1st) — 30.0% win rate in 10 apps, GD/g +2.7 -> boost `winRate` / `goalDiffPerGame`
+### 23-24 1st (Open, 11 matches)
+7. **Max Rowley Sanchez** — 10 goals (2023-11-15 vs Imperial Men's 1, 24-17) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
+8. **Ben Naish** — 8 goals (2023-10-04 vs Imperial Men's 1, 22-3) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
+   - *Alt:* James Allan (5g vs UWE Men's 1), Charlie Shay (4g vs UWE Men's 1), Captain: Ben Naish (81.8% W)
 
-## 5. EUSA 2023 Standouts
-41. **James Allan** (EUSA 2023 1st) — 8 apps, 1.12 GPG -> boost `gpg` / `cupApps`
-42. **Andrei Delikatny** (EUSA 2023 1st) — 8 apps, 1.0 GPG -> boost `gpg` / `cupApps`
-43. **Ben Naish** (EUSA 2023 1st) — 8 apps, 0.88 GPG -> boost `gpg` / `cupApps`
-44. **Botond Marosi** (EUSA 2023 1st) — 8 apps, 0.88 GPG -> boost `gpg` / `cupApps`
-45. **Matthew Cilliers** (EUSA 2023 1st) — 8 apps, 0.88 GPG -> boost `gpg` / `cupApps`
-46. **Callum Fawkes** (EUSA 2023 1st) — 8 apps, 0.38 GPG -> boost `gpg` / `cupApps`
-47. **Max Rowley Sanchez** (EUSA 2023 1st) — 8 apps, 0.38 GPG -> boost `gpg` / `cupApps`
-48. **Charlie Shay** (EUSA 2023 1st) — 8 apps, 0.25 GPG -> boost `gpg` / `cupApps`
+### 23-24 2nd (Open, 8 matches)
+9. **James Williams** — 5 goals (2023-10-18 vs Aberystwyth Men's 1, 17-12) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+10. **Matthew Oldcorn & Ciaran Collins** — half each in goal (`2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy; dev-suggested)
+   - *Alt:* Harry McDevitt (5g vs Aberystwyth Men's 1), Sasha Lamb (3g vs Cardiff Men's 1)
 
-## 6. Season GPG Peaks (>=2.5 GPG, >=5 Scorer Apps)
-49. **Katy Cutler** (Female, 25-26 w1st) — 7.22 GPG (9 scorer apps, best 10) -> boost `gpg` / `bestSeasonGpg`
-50. **Cate Du Toit** (Female, 24-25 w1st) — 6.73 GPG (11 scorer apps, best 12) -> boost `gpg` / `bestSeasonGpg`
-51. **Cate Du Toit** (Female, 23-24 w1st) — 6.38 GPG (8 scorer apps, best 12) -> boost `gpg` / `bestSeasonGpg`
-52. **Katy Cutler** (Female, 24-25 w1st) — 6.25 GPG (8 scorer apps, best 10) -> boost `gpg` / `bestSeasonGpg`
-53. **Imogen Smith** (Female, 23-24 w1st) — 5.56 GPG (9 scorer apps, best 11) -> boost `gpg` / `bestSeasonGpg`
-54. **Ben Naish** (Open, 22-23 1st) — 5.0 GPG (9 scorer apps, best 12) -> boost `gpg` / `bestSeasonGpg`
-55. **Sidney Gruber** (Open, 26-27 1st) — 4.83 GPG (6 scorer apps, best 7) -> boost `gpg` / `bestSeasonGpg`
-56. **Imogen Smith** (Female, 24-25 w1st) — 4.4 GPG (10 scorer apps, best 7) -> boost `gpg` / `bestSeasonGpg`
-57. **Liam Dawson** (Open, 24-25 1st) — 4.4 GPG (5 scorer apps, best 9) -> boost `gpg` / `bestSeasonGpg`
-58. **Max Rowley Sanchez** (Open, 23-24 1st) — 3.9 GPG (10 scorer apps, best 10) -> boost `gpg` / `bestSeasonGpg`
-59. **Andrei Delikatny** (Open, 21-22 1st) — 3.8 GPG (10 scorer apps, best 8) -> boost `gpg` / `bestSeasonGpg`
-60. **Max Rowley Sanchez** (Open, 22-23 2nd) — 3.8 GPG (5 scorer apps, best 5) -> boost `gpg` / `bestSeasonGpg`
+### 23-24 w1st (Female, 12 matches)
+11. **Cate Du Toit** — 12 goals (2023-11-11 vs Cambridge Women's 1, 39-5) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
+12. **Imogen Smith** — 11 goals (2023-11-11 vs Cambridge Women's 1, 39-5) -> boost `gpg` to `11.0` / `bestGameGoals` `11`
+   - *Alt:* Elizabeth Arnold (9g vs Cambridge Women's 1), Lucy Denton-Smith (6g vs Cambridge Women's 1), Captain: Lucy Denton-Smith (72.7% W)
+
+### 24-25 1st (Open, 11 matches)
+13. **Liam Dawson** — 9 goals (2024-10-09 vs Bath Open 1, 22-8) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
+14. **Max Rowley Sanchez** — 6 goals (2024-10-09 vs Bath Open 1, 22-8) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+   - *Alt:* James Allan (4g vs King's College Open 1), Callum McKenzie (4g vs King's College Open 1), Captain: Ben Barnish (90.0% W)
+
+### 24-25 2nd (Open, 7 matches)
+15. **Max Culleton** — 6 goals (2025-03-08 vs Cardiff Open 1, 12-17) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+16. **George English** — 5 goals (2025-02-05 vs Bath Open 2, 12-2) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+   - *Alt:* Edward Brown (4g vs Swansea Open 1), Jake Menich (3g vs Aberystwyth Open 1), Captain: Edward Brown (50.0% W)
+
+### 24-25 w1st (Female, 12 matches)
+17. **Cate Du Toit** — 12 goals (2024-11-06 vs Birmingham Female 1, 26-13) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
+18. **Katy Cutler** — 10 goals (2024-10-05 vs Birmingham Female 1, 37-5) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
+   - *Alt:* Imogen Smith (7g vs Birmingham Female 1), Lucy Denton-Smith (5g vs Cardiff Female 1), Captain: Cate Du Toit (91.7% W)
+
+### 25-26 1st (Open, 11 matches)
+19. **Callum McKenzie** — 6 goals (2025-11-29 vs Cardiff Met Open 1, 28-3) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+20. **Conor Egan** — stepped into goal for `11-11` home draw (`2025-10-29` vs Exeter Open 1, Zac Downer absent; dev-suggested)
+   - *Alt:* Felix Monaghan (5g vs Cardiff Met Open 1), Charlie Shay (4g vs Cardiff Met Open 1)
+
+### 25-26 2nd (Open, 11 matches)
+21. **Mikey Sydenham** — 5 goals (2025-11-16 vs Plymouth Open 1, 6-25) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+22. **Edward Brown** — 4 goals (2025-10-18 vs Aberystwyth Open 1, 18-8) -> boost `gpg` to `4.0` / `bestGameGoals` `4`
+   - *Alt:* Daniel Ewart (4g vs Aberystwyth Open 1), Jake Menich (4g vs Plymouth Open 1), Captain: Mikey Sydenham (0.0% W)
+
+### 25-26 w1st (Female, 12 matches)
+23. **Katy Cutler** — 10 goals (2025-11-01 vs Oxford Female 1, 19-4) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
+24. **Emma Wilderman** — 9 goals (2025-10-19 vs King's College Female 1, 27-7) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
+   - *Alt:* Imogen Smith (8g vs Loughborough Female 1), Rachel Nelson (5g vs Birmingham Female 1), Captain: Evie Walker (83.3% W)
+
+### 25-26 w2nd (Female, 8 matches)
+25. **Lottie Cleal** — 7 goals (2025-11-22 vs UWE Female 1, 14-21) -> boost `gpg` to `7.0` / `bestGameGoals` `7`
+26. **Rachel Nelson** — 6 goals (2025-10-22 vs Aberystwyth Female 1, 23-6) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+   - *Alt:* Harriet Strand (4g vs Aberystwyth Female 1), Sophie Minton (4g vs UWE Female 1), Captain: Lottie Cleal (12.5% W)
+
+### EUSA 2023 1st (Open, 8 matches)
+27. **Matthew Cilliers** — 4 goals (2023-07-18 vs University of Oxford, 11-4 [CUP]) -> boost `gpg` to `4.0` / `bestGameGoals` `4`
+28. **Andrei Delikatny** — 4 goals (2023-07-14 vs University of Debrecen, 5-25 [CUP]) -> boost `gpg` to `4.0` / `bestGameGoals` `4`
+   - *Alt:* Max Rowley Sanchez (3g vs University of Oxford), Ben Naish (3g vs University of Oxford), Captain: Ben Naish (37.5% W)
+
+## Section B — In-Progress 2026/27 (4 Team-Seasons = Up to 8 Slots, Optional)
+
+### 26-27 1st (Open, 7 matches)
+29. **Joseph Mathews** — 8 goals (2026-11-28 vs Oxford Open 1, 11-16) -> boost `gpg` to `8.0` / `bestGameGoals` `8`
+30. **Sidney Gruber** — 7 goals (2026-10-21 vs Oxford Open 1, 14-8) -> boost `gpg` to `7.0` / `bestGameGoals` `7`
+   - *Alt:* Felix Monaghan (4g vs Cardiff Open 1), Jaego Thursfield (3g vs Cardiff Open 1), Captain: Jaego Thursfield (71.4% W)
+
+### 26-27 2nd (Open, 2 matches)
+31. **Evan Coulson** — 4 goals (2026-10-21 vs Plymouth Open 1, 9-16) -> boost `gpg` to `4.0` / `bestGameGoals` `4`
+32. **Toby Liu** — 3 goals (2026-10-24 vs Bath Open 2, 8-16 [CUP]) -> boost `gpg` to `3.0` / `bestGameGoals` `3`
+   - *Alt:* Sidney Gruber (2g vs Bath Open 2), Joe Kinsey (2g vs Bath Open 2), Captain: Matthew Mccormick (0.0% W)
+
+### 26-27 w1st (Female, 6 matches)
+33. **Abbie Tinkler Davies** — 6 goals (2026-11-28 vs Oxford Female 1, 13-17) -> boost `gpg` to `6.0` / `bestGameGoals` `6`
+34. **Alice Tubby** — 5 goals (2026-11-28 vs Oxford Female 1, 13-17) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+   - *Alt:* Rachel Nelson (3g vs Bath Female 1), Evie Walker (2g vs Cardiff Female 1), Captain: Alice Tubby (0.0% W)
+
+### 26-27 w2nd (Female, 3 matches)
+35. **Sophie Minton** — 5 goals (2026-11-18 vs Cardiff Met Female 1, 9-60) -> boost `gpg` to `5.0` / `bestGameGoals` `5`
+36. **Mirja Hjalm** — 2 goals (2026-11-21 vs Cambridge Female 1, 5-17 [CUP]) -> boost `gpg` to `2.0` / `bestGameGoals` `2`
+   - *Alt:* Harriet Strand (2g vs Southampton Female 1), Bethan Payne (2g vs Cardiff Met Female 1), Captain: Sophie Minton (0.0% W)
+
+## Section C — 1s Cup Slots (1 per 1st/w1st Season)
+
+### 21-22 1st Cup (1 match)
+37. **Andrei Delikatny** — 2 goals in 2022-03-02 vs Manchester Met Men's 1 (6-15) -> boost `gpg` / `cupApps`
+   - *Alt:* Jude Tinkler-Davies (1g vs Manchester Met Men's 1), Joseph Hanrahan (1g vs Manchester Met Men's 1)
+
+### 22-23 1st Cup (1 match)
+38. **Botond Marosi** — 3 goals in 2023-02-22 vs Sheffield Hallam Men's 1 (12-15) -> boost `gpg` / `cupApps`
+   - *Alt:* James Allan (2g vs Sheffield Hallam Men's 1), Ben Naish (2g vs Sheffield Hallam Men's 1)
+
+### 23-24 1st Cup (1 match)
+39. **Ben Naish** — 3 goals in 2024-02-21 vs Edinburgh Men's 1 (7-12) -> boost `gpg` / `cupApps`
+   - *Alt:* Lloyd Stein (2g vs Edinburgh Men's 1), Max Rowley Sanchez (1g vs Edinburgh Men's 1)
+
+### 23-24 w1st Cup (2 matches)
+40. **Elizabeth Arnold** — 4 goals in 2024-02-21 vs Edinburgh Women's 1 (13-10) -> boost `gpg` / `cupApps`
+   - *Alt:* Cate Du Toit (4g vs Edinburgh Women's 1), Imogen Smith (3g vs Edinburgh Women's 1)
+
+### 24-25 1st Cup (1 match)
+41. **[Manual Pick Needed]** — 2025-02-19 vs Manchester Met Open 1 (8-12, Open National Championship; no scorers recorded on BUCS Play)
+
+### 24-25 w1st Cup (2 matches)
+42. **Cate Du Toit** — 7 goals in 2025-02-19 vs Newcastle Female 1 (24-4) -> boost `gpg` / `cupApps`
+   - *Alt:* Imogen Smith (5g vs Newcastle Female 1), Lucy Wright (3g vs Newcastle Female 1)
+
+### 25-26 1st Cup (1 match)
+43. **Conor Egan** — 6 goals in 2026-02-18 vs Sheffield Hallam Open 1 (13-18) -> boost `gpg` / `cupApps`
+   - *Alt:* Callum McKenzie (4g vs Sheffield Hallam Open 1), Jaego Thursfield (1g vs Sheffield Hallam Open 1)
+
+### 25-26 w1st Cup (2 matches)
+44. **Imogen Smith** — 8 goals in 2026-02-25 vs Loughborough Female 1 (15-8) -> boost `gpg` / `cupApps`
+   - *Alt:* Katy Cutler (5g vs Nottingham Female 1), Abbie Tinkler Davies (2g vs Nottingham Female 1)
+- **26-27 1st:** No Cup games played yet.
+- **26-27 w1st:** No Cup games played yet.
