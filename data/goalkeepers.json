@@ -1,5 +1,19 @@
 {
-  "_about": "Manual GK and optional position tags approved by dev. Add player names or player_ids to goalkeepers.",
-  "goalkeepers": [],
+  "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry.",
+  "goalkeepers": [
+    "Simon Halstead",
+    "Edward Handley",
+    "Zachary Downer",
+    "Alex Stretch",
+    "Sacha Sebbagh",
+    "Ashleigh Fenton",
+    "Anneke Dykgraaff",
+    "Emily Horne",
+    "Poppy Coulthard",
+    "Helena Clarke"
+  ],
+  "hybridGKs": [
+    "Felix Monaghan"
+  ],
   "positions": {}
 }

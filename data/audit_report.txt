@@ -10,13 +10,14 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
   22-23 doubled-goals fixed : 3 fixtures auto-deduplicated
   Missing Bristol sheets    : 4 played matches
   Goal-sum mismatches       : 16 sheeted matches (retained, raw BUCS discrepancy)
-  Players                   : 224 unique -> 151 eligible (>=4 apps: 80 Open, 71 Female)
+  0-scorer seasons skipped  : 21-22 w1st, 21-22 w2nd (no Season/Captain cards; excluded from GPG)
+  Players                   : 224 unique -> 171 eligible (>=3 apps: 88 Open, 83 Female)
 
 2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY
   Group      Matches  Sheets  Scorers  Scorer%  Players  Career  Season  Captain  EUSA  Prime
-  Open           114     111       99    86.8%       80      80     147       16    12      0
-  Female         100      99       54    54.0%       71      71     133       12     0      0
-  TOTAL          214     210      153    71.5%      151     151     280       28    12      0
+  Open           114     111       99    86.8%       88      88     149       16    12      0
+  Female         100      99       54    54.0%       83      83     115       10     0      0
+  TOTAL          214     210      153    71.5%      171     171     264       26    12      0
 
 3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE
   Era & Gender           Matches  Sheets  Scorers   Sheet%  Scorer%
@@ -55,18 +56,18 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
 
 5. STAT CATEGORY ELIGIBILITY (% NON-NULL CARDS — ANTI-DUD READINESS)
   Stat Key           Bucket   Career Open Career Fem Season Open Season Fem
-  gpg                attack         98.8%      85.9%       98.6%      82.7%
-  bestGameGoals      attack         98.8%      85.9%       98.6%      82.7%
-  bestSeasonGpg      attack         98.8%      85.9%       98.6%      82.7%
-  scoringStreak      attack         98.8%      85.9%       98.6%      82.7%
-  gpgVsWelsh         attack         97.5%      76.1%       81.0%      69.2%
+  gpg                attack         96.6%      78.3%       98.7%      96.5%
+  bestGameGoals      attack         96.6%      78.3%       98.7%      96.5%
+  bestSeasonGpg      attack         96.6%      78.3%       98.7%      96.5%
+  scoringStreak      attack         96.6%      78.3%       98.7%      96.5%
+  gpgVsWelsh         attack         93.2%      67.5%       80.5%      80.9%
   gpgVsTop3          attack          0.0%       0.0%        0.0%       0.0%
   winRate            defence       100.0%     100.0%      100.0%     100.0%
-  awayWinRate        defence       100.0%      98.6%       95.9%     100.0%
+  awayWinRate        defence        98.9%      96.4%       96.0%     100.0%
   concededPerGame    defence       100.0%     100.0%      100.0%     100.0%
   cleanestGame       defence       100.0%     100.0%      100.0%     100.0%
   goalDiffPerGame    defence       100.0%     100.0%      100.0%     100.0%
-  biggestWinMargin   defence       100.0%      85.9%       93.2%      72.9%
+  biggestWinMargin   defence        96.6%      80.7%       92.6%      71.3%
   appearances        defence       100.0%     100.0%      100.0%     100.0%
   appsPerSeason      defence       100.0%     100.0%      100.0%     100.0%
   cupApps            defence       100.0%     100.0%      100.0%     100.0%
@@ -75,6 +76,45 @@ UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
   Note: gpgVsTop3 is 0% until data/league_top3.json is populated from league-table screenshots.
 
 6. CHEMISTRY PAIRS SUMMARY
-  Eligible pairs (>0 shared): 2053 (Open: 1187, Female: 866, Cross: 0)
+  Eligible pairs (>0 shared): 2381 (Open: 1332, Female: 1049, Cross: 0)
   GK Perfect Link (5+ shared): 970 pairs
+
+7. UNCOVERED GK MATCHES (>2 IN A SEASON ONLY)
+  22-23 w2nd: 6/7 sheeted matches without a tagged GK:
+    - 2022-10-19 vs Cardiff Met Women's 1 (12-36, scorers=True) | 0-goal: Becky Sharpe, Ciara Macdonald, Emma Stevenson, Isabella Kateley, Katherine Nelms, Sammy Bennett, Tara Evans
+    - 2022-11-02 vs UWE Women's 1 (1-37, scorers=False) | 0-goal: Amy Wright, Becky Sharpe, Bella Fearn, Ciara Macdonald, Clara Childes, Ella Sharman, Isabella Kateley, Jenny Chandler, Katherine Nelms, Lydia Gammon, Sammy Bennett, Sarah Kerc, Tara Evans
+    - 2022-12-07 vs Swansea Women's 1 (4-50, scorers=False) | 0-goal: Amy Wright, Becky Sharpe, Bella Fearn, Ciara Macdonald, Ella Sharman, Francesca Fernandes, Grace Bennett, Isabella Kateley, Jenny Chandler, Lydia Gammon, Sammy Bennett, Tara Evans
+    - 2023-02-08 vs Exeter Women's 1 (2-33, scorers=True) | 0-goal: Amy Wright, Anya Stevenson, Bella Fearn, Ella Sharman, Emma Stevenson, Francesca Fernandes, Grace Bennett, Isabella Kateley, Kate Daw, Lydia Gammon, Sammy Bennett, Tara Evans
+    - 2023-02-25 vs Marjon Women's 1 (10-11, scorers=False) | 0-goal: Bella Fearn, Ciara Macdonald, Ella Sharman, Emma Stevenson, Grace Bennett, Isabella Kateley, Jenny Chandler, Kate Daw, Katherine Nelms, Lydia Gammon, Talisa Marsh, Tara Evans
+    - 2023-03-01 vs Plymouth Women's 1 (4-24, scorers=False) | 0-goal: Amy Wright, Bella Fearn, Ciara Macdonald, Elizabeth Arnold, Grace Bennett, Isabella Kateley, Jenny Chandler, Kate Daw, Katherine Nelms, Lydia Gammon, Sammy Bennett, Talisa Marsh, Tara Evans
+  23-24 2nd: 7/8 sheeted matches without a tagged GK:
+    - 2023-10-11 vs Cardiff Met Men's 1 (3-23, scorers=True) | 0-goal: Connell Sareen, Daniel Ewart, Edward Brown, Jacob Halperin, Llewellyn Rogers, Lucas Straughan, Matthew Oldcorn, Max Rowntree, Sam Fulton, Sam Pollard
+    - 2023-10-18 vs Aberystwyth Men's 1 (17-12, scorers=True) | 0-goal: Conor Egan, Daniel Ewart, Lucas Straughan, Matthew Swann, Max Rowntree, Sam Pollard
+    - 2023-10-25 vs Plymouth Men's 1 (6-19, scorers=False) | 0-goal: Alex Cooper Marcos, Connell Sareen, Harry McDevitt, Jacob Halperin, James Williams, Llewellyn Rogers, Lloyd Stein, Lucas Straughan, Max Rowntree, Murdoch McCrum
+    - 2023-11-01 vs Bath Men's 2 (11-26, scorers=False) | 0-goal: Alex Cooper Marcos, Connell Sareen, Conor Egan, Daniel Ewart, Jacob Halperin, Llewellyn Rogers, Max Rowntree, Murdoch McCrum, Sam Pollard
+    - 2023-11-29 vs Swansea Men's 1 (12-19, scorers=False) | 0-goal: Alex Cooper Marcos, Cosmo Freeland, Daniel Ewart, Edward Brown, Jacob Halperin, James Williams, Llewellyn Rogers, Lucas Straughan, Matthew Oldcorn, Max Rowntree, Murdoch McCrum, Sam Pollard
+    - 2023-12-06 vs Cardiff Met Men's 1 (3-50, scorers=True) | 0-goal: Ciaran Collins, Cosmo Freeland, Jacob Halperin, Kai Weeks, Llewellyn Rogers, Lucas Straughan, Matthew Oldcorn, Murdoch McCrum
+    - 2024-03-09 vs Exeter Men's 1 (12-22, scorers=False) | 0-goal: Alex Cooper Marcos, Daniel Ewart, Edward Brown, Jacob Halperin, James Williams, Llewellyn Rogers, Lucas Straughan, Max Rowntree, Murdoch McCrum, Sam Pollard
+  24-25 2nd: 3/6 sheeted matches without a tagged GK:
+    - 2024-11-09 vs Exeter Open 1 (4-28, scorers=True) | 0-goal: Cosmo Freeland, Daniel Ewart, Edward Brown, George English, Hannibal Nabli, Matthew Oldcorn, Max Rowntree, Mikey Sydenham, Murdoch McCrum, Rowan Butterworth
+    - 2025-02-01 vs Plymouth Open 1 (8-7, scorers=True) | 0-goal: Charlie Boyle, Cosmo Freeland, Fred Stein, Kristian Price, Luke Buckland, Max Culleton, Murdoch McCrum
+    - 2025-02-05 vs Bath Open 2 (12-2, scorers=True) | 0-goal: Cosmo Freeland, Llewellyn Rogers, Lucas Straughan, Matthew Oldcorn, Max Culleton, Owen Lewis, Will Hillier
+  24-25 w2nd: 3/7 sheeted matches without a tagged GK:
+    - 2024-10-09 vs Exeter Female 1 (1-30, scorers=True) | 0-goal: Amy Wright, Anya Stevenson, Bethan Payne, Evie Walker, Grace Pettifor, Hayley Evans, Katherine Nelms, Lottie Cleal, Megan Dingle, Rachel Cox
+    - 2024-10-19 vs Bath Female 1 (5-32, scorers=False) | 0-goal: Amy Wright, Anna Kousi, April Chudleigh, Bethan Payne, Eleanor Tarring, Hayley Evans, Jasmine Leslie, Katherine Nelms, Lottie Cleal, Madeline Wilkinson, Rachel Cox, Sophia Staddon, Talisa Marsh
+    - 2024-11-13 vs Cardiff Met Female 1 (3-50, scorers=False) | 0-goal: Amy Wright, Anya Stevenson, Bethan Payne, Chloé Busigny, Daisy Gillon, Ella Stabler, Hayley Evans, Jasmine Leslie, Katherine Nelms, Madeline Wilkinson, Rachel Cox, Sophie Minton
+  25-26 2nd: 3/10 sheeted matches without a tagged GK:
+    - 2025-10-18 vs Aberystwyth Open 1 (18-8, scorers=True) | 0-goal: Evan Coulson, Finlay Goodsall, Oliver Coupland
+    - 2026-02-06 vs Bath Open 2 (9-13, scorers=True) | 0-goal: Daniel Ewart, Edward Brown, Evan Coulson, Matthew Mccormick, Mikey Sydenham, Will Hillier
+    - 2026-03-04 vs Cardiff Open 1 (2-33, scorers=True) | 0-goal: Amas Law, Charlie Boyle, Daniel Ewart, Evan Coulson, Jay Mahan, Matthew Mccormick, Matthew Oldcorn, Mikey Sydenham, Oliver Coupland, Samuel Cole, Will Hillier
+  25-26 w2nd: 5/8 sheeted matches without a tagged GK:
+    - 2025-11-22 vs UWE Female 1 (14-21, scorers=True) | 0-goal: Kina Marsh, Lauren Dent, Libby Nawarycz
+    - 2025-12-03 vs Plymouth Female 1 (7-18, scorers=True) | 0-goal: Lauren Dent, Libby Nawarycz
+    - 2026-01-28 vs Southampton Female 1 (11-24, scorers=True) | 0-goal: Angie Vasileva, Libby Nawarycz, Lucy Mcgrath, Madeline Wilkinson, Rhianna Selby Nash, Sophie Minton
+    - 2026-02-07 vs Swansea Female 1 (13-14, scorers=False) | 0-goal: Amy Morris, Angie Vasileva, Bethan Payne, Harriet Strand, Lauren Dent, Libby Nawarycz, Lottie Cleal, Lucy Mcgrath, Madeline Wilkinson, Mirja Hjalm, Rhianna Selby Nash, Sophie Minton
+    - 2026-03-04 vs Cardiff Met Female 1 (14-43, scorers=False) | 0-goal: Amy Morris, Angie Vasileva, Bethan Payne, Harriet Strand, Lauren Dent, Libby Nawarycz, Lottie Cleal, Lucy Mcgrath, Madeline Wilkinson, Mirja Hjalm, Rhianna Selby Nash, Sophie Minton
+  26-27 w2nd: 3/3 sheeted matches without a tagged GK:
+    - 2026-10-14 vs Southampton Female 1 (5-30, scorers=True) | 0-goal: Abigail Weeramanthri, Ava Kelly, Bethan Payne, Connie McCarthy Kerrigan, Freya Cullen, Gabriella Nash, Lauren Dent, Libby Nawarycz, Mara Stolarow, May Fogarty Stevens
+    - 2026-11-18 vs Cardiff Met Female 1 (9-60, scorers=True) | 0-goal: Abigail Weeramanthri, Connie McCarthy Kerrigan, Gabriella Nash, Harriet Strand, Lauren Dent, Quan Yi Wong, Raneea Razzdee, Rhianna Selby Nash
+    - 2026-11-21 vs Cambridge Female 1 (5-17, scorers=True) | 0-goal: Amy Morris, Evie Walker, Gracie Roberts, Harriet Strand, Libby Nawarycz, Olivia Pilch, Quan Yi Wong, Raneea Razzdee, Rhianna Selby Nash, Tisa Maunder Bushell
 ========================================================================

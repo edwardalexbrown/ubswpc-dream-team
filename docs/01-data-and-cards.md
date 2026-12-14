@@ -1,18 +1,19 @@
 # 01 — Data Pipeline, Card Eligibility & Stat Categories
 
 ## Eligibility Rules
-- **Minimum career threshold:** **>= 4 total appearances** across qualifying fixtures to earn any card.
+- **Minimum career threshold:** **>= 3 total appearances** across qualifying fixtures to earn any regular card (dev-approved special/legend cards may include `< 3` app one-off feats).
 - **Season card threshold:** Must have played **>= 50% of available fixtures** for that Bristol team in that season.
+- **Zero-scorer season exclusion:** Team-seasons with zero recorded scoring data (e.g. `2021/22` Women's 1s & 2s) do not generate Season or Captain cards, and non-scorer matches are never counted in GPG denominators.
 - **EUSA 2023 rule:** EUSA matches are **not** counted inside regular Season cards (EUSA lives in dedicated special/EUSA cards).
-- **Goalkeepers:** Manually tagged by the dev from the generated player list (`data/goalkeepers.json`).
+- **Goalkeepers:** Manually tagged by the dev in `data/goalkeepers.json`, supporting both `goalkeepers` (dedicated GKs) and `hybridGKs` (dual GK/outfield eligible for Starting 7 chemistry). GKs retain untouched real BUCS stats (`0.0` GPG) rather than team-average GPG.
 
 ## Card Types
 1. **Season Cards:** Stats from a single qualifying Bristol team-season (`2021/22`–`2026/27`).
 2. **Career Cards:** Overall Bristol career stats, normalised (per game / per season) so single-season and multi-year players compete fairly.
 3. **Special Captain Cards:** Separate edition from a player's normal card; **Captain cards give a stat boost to other players in a hand**.
-4. **Special / Prime Moments Cards:**
+4. **Special / Prime Moments Cards** *(tier name `[TBD]` — replacing "Prime Moments")*:
    - Rarest tier with a strictly capped pool.
-   - **Not auto-generated:** built strictly from a dev-approved list (`data/prime_moments.json`).
+   - **Not auto-generated:** built strictly from a dev-approved list (`data/prime_moments.json`), including one-off emergency GK or legend feats (`< 3` apps allowed).
    - Base stats come from that season, with **one signature stat boosted** to reflect the moment (e.g. Ben Naish's 12-goal match -> `12.0` GPG; championship-winning captains get special editions).
 
 ## Smart Question Selection (Anti-Dud Rules)

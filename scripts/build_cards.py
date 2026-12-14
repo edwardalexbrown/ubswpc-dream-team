@@ -29,6 +29,7 @@ WELSH_CLUBS = {"Aberystwyth", "Cardiff", "Cardiff Met", "Swansea"}
 CUP_KEYWORDS = ("championship", "trophy", "eusa")
 PRE_ERAS = {"21-22", "22-23"}
 POST_ERAS = {"23-24", "24-25", "25-26", "26-27"}
+MIN_CAREER_APPS = 3
 GOALS_TOKEN_RE = re.compile(r"^(\d+)\s*x\s*Goals$", re.IGNORECASE)
 OPP_SUFFIX_RE = re.compile(r"\s+(?:Men's|Women's|Open|Female)\s+\d+$")
 
@@ -358,6 +359,7 @@ def build_card(
     team: str,
     scope_matches: list[dict],
     gk_keys: set[str],
+    hybrid_gk_keys: set[str],
     positions: dict[str, str],
     is_captain: bool = False,
     best_season_gpg_override: float | None = None,
@@ -366,6 +368,13 @@ def build_card(
     pid = to_player_id(player_key)
     stats, s_apps = compute_stats(player_key, scope_matches, best_season_gpg_override)
     apps = len(scope_matches)
+    is_hybrid = player_key in hybrid_gk_keys or pid in hybrid_gk_keys
+    is_gk = (player_key in gk_keys or pid in gk_keys) or is_hybrid
+    pos = (
+        positions.get(pid)
+        or positions.get(player_key)
+        or ("GK/Outfield" if is_hybrid else ("GK" if is_gk else ""))
+    )
     card = {
         "id": card_id,
         "playerId": pid,
@@ -374,8 +383,9 @@ def build_card(
         "type": card_type,
         "season": season,
         "team": team,
-        "isGK": player_key in gk_keys or pid in gk_keys,
-        "position": positions.get(pid) or positions.get(player_key) or ("GK" if (player_key in gk_keys or pid in gk_keys) else ""),
+        "isGK": is_gk,
+        "isHybridGK": is_hybrid,
+        "position": pos,
         "isCaptainCard": is_captain,
         "apps": apps,
         "scorerApps": s_apps,
@@ -393,6 +403,7 @@ def write_review_gk_csv(
     player_matches: dict[str, list[dict]],
     player_genders: dict[str, Counter],
     gk_keys: set[str],
+    hybrid_gk_keys: set[str],
     positions: dict[str, str],
 ) -> None:
     rows = []
@@ -408,8 +419,13 @@ def write_review_gk_csv(
         teams = "/".join(sorted({m["team"] for m in ms}))
         seasons = "/".join(sorted({m["season"] for m in ms}))
         likely = (s_apps >= 3 and goals == 0) or (s_apps >= 5 and isinstance(gpg, float) and gpg <= 0.15)
-        is_gk = "Y" if (k in gk_keys or pid in gk_keys) else ""
-        pos = positions.get(pid) or positions.get(k) or ""
+        if k in hybrid_gk_keys or pid in hybrid_gk_keys:
+            is_gk = "HYBRID"
+        elif k in gk_keys or pid in gk_keys:
+            is_gk = "Y"
+        else:
+            is_gk = ""
+        pos = positions.get(pid) or positions.get(k) or ("GK/Outfield" if is_gk == "HYBRID" else ("GK" if is_gk == "Y" else ""))
         rows.append({
             "player_id": pid,
             "name": display_names[k],
@@ -474,6 +490,9 @@ def write_review_pm_md(
         "**How to approve:** Copy chosen entries into `data/prime_moments.json` under `\"approved\": [...]` with `{id, player, season, team, title, momentNote, statOverrides}`, then re-run `scripts/build_cards.py`.",
         "Only approved entries become Prime Moments cards (never auto-generated).",
         "",
+        "## 0. Dev-Suggested Special Ideas",
+        "- **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).",
+        "",
         "## 1. Top Single-Game Goal Hauls — Open (Top 10)",
     ]
     idx = 1
@@ -518,6 +537,9 @@ def build_audit_report(
     eligible_players: list[str],
     player_genders: dict[str, Counter],
     audit_counts: Counter,
+    skipped_zero_scorer_seasons: list[tuple[str, str]],
+    uncovered_gk_seasons: list[tuple[str, str, int, int, list[dict]]],
+    display_names: dict[str, str],
 ) -> str:
     lines: list[str] = []
     lines.append("=" * 72)
@@ -532,9 +554,11 @@ def build_audit_report(
     lines.append(f"  22-23 doubled-goals fixed : {audit_counts['doubled_statsraw_fixed']} fixtures auto-deduplicated")
     lines.append(f"  Missing Bristol sheets    : {audit_counts['missing_bristol_sheet']} played matches")
     lines.append(f"  Goal-sum mismatches       : {audit_counts['goal_mismatches']} sheeted matches (retained, raw BUCS discrepancy)")
+    skipped_str = ", ".join(f"{sk} {tk}" for sk, tk in skipped_zero_scorer_seasons) or "None"
+    lines.append(f"  0-scorer seasons skipped  : {skipped_str} (no Season/Captain cards; excluded from GPG)")
     elig_open = sum(1 for k in eligible_players if player_genders[k]["Open"] >= player_genders[k]["Female"])
     elig_fem = len(eligible_players) - elig_open
-    lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>=4 apps: {elig_open} Open, {elig_fem} Female)")
+    lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>={MIN_CAREER_APPS} apps: {elig_open} Open, {elig_fem} Female)")
 
     lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
     lines.append(f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} {'Career':>7} {'Season':>7} {'Captain':>8} {'EUSA':>5} {'Prime':>6}")
@@ -596,6 +620,16 @@ def build_audit_report(
     lines.append("\n6. CHEMISTRY PAIRS SUMMARY")
     lines.append(f"  Eligible pairs (>0 shared): {chem_meta['totalPairs']} (Open: {chem_meta['openPairs']}, Female: {chem_meta['femalePairs']}, Cross: {chem_meta['crossPairs']})")
     lines.append(f"  GK Perfect Link (5+ shared): {chem_meta['pairs5Plus']} pairs")
+
+    lines.append("\n7. UNCOVERED GK MATCHES (>2 IN A SEASON ONLY)")
+    if not uncovered_gk_seasons:
+        lines.append("  None — every team-season has <=2 uncovered matches.")
+    else:
+        for sk, tk, unc_cnt, tot_cnt, unc_ms in uncovered_gk_seasons:
+            lines.append(f"  {sk} {tk}: {unc_cnt}/{tot_cnt} sheeted matches without a tagged GK:")
+            for m in unc_ms:
+                zero_g = ", ".join(display_names[k] for k in sorted(m["players"]) if m["players"][k] == 0)
+                lines.append(f"    - {m['date']} vs {m['opponent']} ({m['bs']}-{m['os']}, scorers={m['has_scorers']}) | 0-goal: {zero_g}")
     lines.append("=" * 72)
     return "\n".join(lines)
 
@@ -605,8 +639,9 @@ def main() -> None:
     corr = load_json(CORR_PATH)
 
     gk_cfg = ensure_template(GK_PATH, {
-        "_about": "Manual GK and optional position tags approved by dev. Add player names or player_ids to goalkeepers.",
+        "_about": "Manual GK and hybrid GK tags approved by dev. goalkeepers = dedicated GKs; hybridGKs = dual GK/outfield eligible for Starting 7 chemistry.",
         "goalkeepers": [],
+        "hybridGKs": [],
         "positions": {},
     })
     pm_cfg = ensure_template(PM_PATH, {
@@ -635,6 +670,10 @@ def main() -> None:
     gk_keys = {norm_key(str(x)) for x in gk_cfg.get("goalkeepers", [])} | {
         to_player_id(norm_key(str(x))) for x in gk_cfg.get("goalkeepers", [])
     }
+    hybrid_gk_keys = {norm_key(str(x)) for x in gk_cfg.get("hybridGKs", [])} | {
+        to_player_id(norm_key(str(x))) for x in gk_cfg.get("hybridGKs", [])
+    }
+    all_gk_keys = gk_keys | hybrid_gk_keys
     positions = {
         to_player_id(norm_key(k)): v
         for k, v in gk_cfg.get("positions", {}).items()
@@ -650,7 +689,7 @@ def main() -> None:
             player_matches[pk].append(m)
             player_genders[pk][m["gender"]] += 1
 
-    eligible = sorted(pk for pk, ms in player_matches.items() if len(ms) >= 4)
+    eligible = sorted(pk for pk, ms in player_matches.items() if len(ms) >= MIN_CAREER_APPS)
     eligible_set = set(eligible)
     display_names = {
         pk: resolve_display_name(pk, disp_map, name_variants[pk])
@@ -677,17 +716,21 @@ def main() -> None:
         best_sgpg = max(player_season_gpgs[pk]) if player_season_gpgs[pk] else None
         cards.append(build_card(
             f"career|{to_player_id(pk)}", pk, display_names[pk], gender,
-            "career", "Career", "All", ms, gk_keys, positions,
+            "career", "Career", "All", ms, gk_keys, hybrid_gk_keys, positions,
             best_season_gpg_override=best_sgpg,
         ))
 
-    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets)
+    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets, skipping 0-scorer regular seasons)
+    skipped_zero_scorer_seasons: list[tuple[str, str]] = []
     for (sk, tk), ms in sorted(st_matches.items()):
         sheeted = [m for m in ms if m["players"]]
         avail = len(sheeted)
         if avail == 0:
             continue
         is_eusa = (sk == "EUSA 2023")
+        if not is_eusa and sum(1 for m in sheeted if m["has_scorers"]) == 0:
+            skipped_zero_scorer_seasons.append((sk, tk))
+            continue
         ctype = "eusa" if is_eusa else "season"
         gender = "Female" if tk.startswith("w") else "Open"
         st_p_apps: defaultdict[str, list[dict]] = defaultdict(list)
@@ -700,11 +743,14 @@ def main() -> None:
                 cid = f"{ctype}|{sk}|{tk}|{to_player_id(pk)}"
                 cards.append(build_card(
                     cid, pk, display_names[pk], gender,
-                    ctype, sk, tk, p_ms, gk_keys, positions,
+                    ctype, sk, tk, p_ms, gk_keys, hybrid_gk_keys, positions,
                 ))
 
-    # 3. Special Captain cards
+    # 3. Special Captain cards (skip 0-scorer seasons)
+    skipped_st_set = set(skipped_zero_scorer_seasons)
     for (sk, tk), cap_keys in sorted(captains_map.items()):
+        if (sk, tk) in skipped_st_set:
+            continue
         ms = st_matches.get((sk, tk), [])
         gender = "Female" if tk.startswith("w") else "Open"
         for pk in cap_keys:
@@ -716,14 +762,14 @@ def main() -> None:
             cid = f"captain|{sk}|{tk}|{to_player_id(pk)}"
             cards.append(build_card(
                 cid, pk, display_names[pk], gender,
-                "captain", sk, tk, p_ms, gk_keys, positions,
+                "captain", sk, tk, p_ms, gk_keys, hybrid_gk_keys, positions,
                 is_captain=True,
             ))
 
-    # 4. Dev-approved Prime Moments cards (strictly from data/prime_moments.json)
+    # 4. Dev-approved Prime Moments / Legends cards (allows <3 app one-offs)
     for entry in pm_cfg.get("approved", []):
         pk = norm_key(entry["player"])
-        if pk not in eligible_set:
+        if pk not in player_matches:
             continue
         sk = entry.get("season", "Career")
         tk = entry.get("team", "All")
@@ -737,7 +783,7 @@ def main() -> None:
         cid = entry.get("id") or f"pm|{sk}|{tk}|{to_player_id(pk)}"
         card = build_card(
             cid, pk, display_names[pk], gender,
-            "prime_moment", sk, tk, p_ms, gk_keys, positions,
+            "prime_moment", sk, tk, p_ms, gk_keys, hybrid_gk_keys, positions,
             extra={
                 "title": entry.get("title", "Prime Moment"),
                 "momentNote": entry.get("momentNote", ""),
@@ -747,6 +793,17 @@ def main() -> None:
             if stat_k in card["stats"]:
                 card["stats"][stat_k] = stat_v
         cards.append(card)
+
+    # Uncovered GK matches (>2 in a season only)
+    uncovered_gk_seasons: list[tuple[str, str, int, int, list[dict]]] = []
+    for (sk, tk), ms in sorted(st_matches.items()):
+        sheeted = [m for m in ms if m["players"]]
+        unc = [
+            m for m in sheeted
+            if not any(pk in all_gk_keys or to_player_id(pk) in all_gk_keys for pk in m["players"])
+        ]
+        if len(unc) > 2:
+            uncovered_gk_seasons.append((sk, tk, len(unc), len(sheeted), unc))
 
     # Chemistry pairs
     pair_matches: defaultdict[tuple[str, str], int] = defaultdict(int)
@@ -809,11 +866,12 @@ def main() -> None:
     }, compact=True)
     write_json(CHEM_OUT, {"meta": chem_meta, "pairs": chem_pairs}, compact=True)
 
-    write_review_gk_csv(eligible, display_names, player_matches, player_genders, gk_keys, positions)
+    write_review_gk_csv(eligible, display_names, player_matches, player_genders, gk_keys, hybrid_gk_keys, positions)
     write_review_pm_md(matches, cards, display_names, eligible_set)
 
     report = build_audit_report(
-        matches, cards, chem_meta, len(player_matches), eligible, player_genders, audit_counts
+        matches, cards, chem_meta, len(player_matches), eligible, player_genders, audit_counts,
+        skipped_zero_scorer_seasons, uncovered_gk_seasons, display_names,
     )
     AUDIT_OUT.write_text(report + "\n", encoding="utf-8")
     print(report)

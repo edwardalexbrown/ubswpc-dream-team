@@ -3,6 +3,9 @@
 **How to approve:** Copy chosen entries into `data/prime_moments.json` under `"approved": [...]` with `{id, player, season, team, title, momentNote, statOverrides}`, then re-run `scripts/build_cards.py`.
 Only approved entries become Prime Moments cards (never auto-generated).
 
+## 0. Dev-Suggested Special Ideas
+- **Matthew Oldcorn & Ciaran Collins** (Open, `23-24 2nd`, `2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy) — played a half each in goal in a 3–50 cup clash (note: `Ciaran Collins` has 1 career app so requires explicit approval in `data/prime_moments.json`).
+
 ## 1. Top Single-Game Goal Hauls — Open (Top 10)
 1. **Ben Naish** — 12 goals (22-23 1st, 2022-10-23 vs Imperial Men's 1, 28-12) -> boost `gpg` to `12.0` / `bestGameGoals` `12`
 2. **Max Rowley Sanchez** — 10 goals (23-24 1st, 2023-11-15 vs Imperial Men's 1, 24-17) -> boost `gpg` to `10.0` / `bestGameGoals` `10`
@@ -28,7 +31,7 @@ Only approved entries become Prime Moments cards (never auto-generated).
 20. **Katy Cutler** — 9 goals (24-25 w1st, 2024-10-16 vs Oxford Female 1, 32-7) -> boost `gpg` to `9.0` / `bestGameGoals` `9`
 
 ## 3. Cleanest Defensive Shutouts / Low-Conceded Games (<=3 Conceded)
-21. **Female 21-22 w1st** (2021-11-21 vs Cambridge Women's 1, 23-1) — squad incl. Imogen Smith, Izzy Brewster, Kate Carroll, Katy Cutler, Lucy Denton-Smith, Lucy Wright, Po -> boost `cleanestGame` / `concededPerGame`
+21. **Female 21-22 w1st** (2021-11-21 vs Cambridge Women's 1, 23-1) — squad incl. Hannah Belton, Imogen Smith, Izzy Brewster, Kate Carroll, Katy Cutler, Lucy Denton-Smith,  -> boost `cleanestGame` / `concededPerGame`
 22. **Open 22-23 2nd** (2023-03-04 vs Aberystwyth Men's 1, 34-2) — squad incl. Aaron Stevens, Alex Argyrou, Connell Sareen, Conor Egan, Edward Handley, Jack Vaughan, Jac -> boost `cleanestGame` / `concededPerGame`
 23. **Female 24-25 w1st** (2024-10-12 vs Southampton Female 1, 31-2) — squad incl. Alice Tubby, Ashleigh Fenton, Cate Du Toit, Cerys Larsen, Eleanor Tarring, Gemma Lankester -> boost `cleanestGame` / `concededPerGame`
 24. **Female 24-25 w1st** (2024-11-13 vs Southampton Female 1, 29-2) — squad incl. Ashleigh Fenton, Cate Du Toit, Cerys Larsen, Elizabeth Arnold, Evie Walker, Gemma Lankeste -> boost `cleanestGame` / `concededPerGame`
@@ -40,16 +43,16 @@ Only approved entries become Prime Moments cards (never auto-generated).
 ## 4. Strong & Championship-Run Captains (Top Win-Rate Captaincies)
 29. **Cate Du Toit** (Female, 24-25 w1st) — 91.7% win rate in 12 apps, GD/g +17.08 -> boost `winRate` / `goalDiffPerGame`
 30. **Ben Barnish** (Open, 24-25 1st) — 90.0% win rate in 10 apps, GD/g +6.0 -> boost `winRate` / `goalDiffPerGame`
-31. **Zoe James** (Female, 21-22 w1st) — 87.5% win rate in 8 apps, GD/g +12.62 -> boost `winRate` / `goalDiffPerGame`
-32. **Evie Walker** (Female, 25-26 w1st) — 83.3% win rate in 12 apps, GD/g +7.33 -> boost `winRate` / `goalDiffPerGame`
-33. **Ben Naish** (Open, 23-24 1st) — 81.8% win rate in 11 apps, GD/g +7.18 -> boost `winRate` / `goalDiffPerGame`
-34. **Andrei Delikatny** (Open, 21-22 1st) — 80.0% win rate in 10 apps, GD/g +10.5 -> boost `winRate` / `goalDiffPerGame`
-35. **Imogen Smith** (Female, 22-23 w1st) — 77.8% win rate in 9 apps, GD/g +7.67 -> boost `winRate` / `goalDiffPerGame`
-36. **Jude Tinkler-Davies** (Open, 22-23 1st) — 72.7% win rate in 11 apps, GD/g +7.73 -> boost `winRate` / `goalDiffPerGame`
-37. **Lucy Denton-Smith** (Female, 23-24 w1st) — 72.7% win rate in 11 apps, GD/g +8.64 -> boost `winRate` / `goalDiffPerGame`
-38. **Jaego Thursfield** (Open, 26-27 1st) — 71.4% win rate in 7 apps, GD/g +2.43 -> boost `winRate` / `goalDiffPerGame`
-39. **Edward Brown** (Open, 24-25 2nd) — 50.0% win rate in 6 apps, GD/g -3.17 -> boost `winRate` / `goalDiffPerGame`
-40. **Oscar Evans** (Open, 21-22 2nd) — 50.0% win rate in 6 apps, GD/g +6.5 -> boost `winRate` / `goalDiffPerGame`
+31. **Evie Walker** (Female, 25-26 w1st) — 83.3% win rate in 12 apps, GD/g +7.33 -> boost `winRate` / `goalDiffPerGame`
+32. **Ben Naish** (Open, 23-24 1st) — 81.8% win rate in 11 apps, GD/g +7.18 -> boost `winRate` / `goalDiffPerGame`
+33. **Andrei Delikatny** (Open, 21-22 1st) — 80.0% win rate in 10 apps, GD/g +10.5 -> boost `winRate` / `goalDiffPerGame`
+34. **Imogen Smith** (Female, 22-23 w1st) — 77.8% win rate in 9 apps, GD/g +7.67 -> boost `winRate` / `goalDiffPerGame`
+35. **Jude Tinkler-Davies** (Open, 22-23 1st) — 72.7% win rate in 11 apps, GD/g +7.73 -> boost `winRate` / `goalDiffPerGame`
+36. **Lucy Denton-Smith** (Female, 23-24 w1st) — 72.7% win rate in 11 apps, GD/g +8.64 -> boost `winRate` / `goalDiffPerGame`
+37. **Jaego Thursfield** (Open, 26-27 1st) — 71.4% win rate in 7 apps, GD/g +2.43 -> boost `winRate` / `goalDiffPerGame`
+38. **Edward Brown** (Open, 24-25 2nd) — 50.0% win rate in 6 apps, GD/g -3.17 -> boost `winRate` / `goalDiffPerGame`
+39. **Oscar Evans** (Open, 21-22 2nd) — 50.0% win rate in 6 apps, GD/g +6.5 -> boost `winRate` / `goalDiffPerGame`
+40. **Conor Egan** (Open, 22-23 2nd) — 44.4% win rate in 9 apps, GD/g +1.56 -> boost `winRate` / `goalDiffPerGame`
 
 ## 5. EUSA 2023 Standouts
 41. **James Allan** (EUSA 2023 1st) — 8 apps, 1.12 GPG -> boost `gpg` / `cupApps`
