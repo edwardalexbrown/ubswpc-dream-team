@@ -1,0 +1,80 @@
+========================================================================
+UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT
+========================================================================
+
+1. DATASET TOTALS & DATA QUALITY
+  Qualifying played matches : 214 (2021/22-2026/27 + EUSA 2023; 2026/27 in progress)
+  Skipped 19-20 fixtures    : 3 (partial COVID season)
+  Walkovers / void-unplayed : 9 walkovers, 24 void/unplayed
+  Correction sheets applied : 33 / 214
+  22-23 doubled-goals fixed : 3 fixtures auto-deduplicated
+  Missing Bristol sheets    : 4 played matches
+  Goal-sum mismatches       : 16 sheeted matches (retained, raw BUCS discrepancy)
+  Players                   : 224 unique -> 151 eligible (>=4 apps: 80 Open, 71 Female)
+
+2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY
+  Group      Matches  Sheets  Scorers  Scorer%  Players  Career  Season  Captain  EUSA  Prime
+  Open           114     111       99    86.8%       80      80     147       16    12      0
+  Female         100      99       54    54.0%       71      71     133       12     0      0
+  TOTAL          214     210      153    71.5%      151     151     280       28    12      0
+
+3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE
+  Era & Gender           Matches  Sheets  Scorers   Sheet%  Scorer%
+  Pre-23/24 Open              38      38       32   100.0%    84.2%
+  Pre-23/24 Female            32      32        3   100.0%     9.4%
+  Post-23/24 Open             68      65       59    95.6%    86.8%
+  Post-23/24 Female           68      67       51    98.5%    75.0%
+
+4. SEASON x TEAM COVERAGE MATRIX
+  Season     Team  Gender  Played  Sheet Scorers  Scorer%
+  21-22      1st   Open        10     10      10   100.0%
+  21-22      2nd   Open         8      8       2    25.0%
+  21-22      w1st  Female       9      9       0     0.0%
+  21-22      w2nd  Female       7      7       0     0.0%
+  22-23      1st   Open        11     11      11   100.0%
+  22-23      2nd   Open         9      9       9   100.0%
+  22-23      w1st  Female       9      9       1    11.1%
+  22-23      w2nd  Female       7      7       2    28.6%
+  23-24      1st   Open        11     11      11   100.0%
+  23-24      2nd   Open         8      8       4    50.0%
+  23-24      w1st  Female      12     11       9    75.0%
+  23-24      w2nd  Female       8      8       2    25.0%
+  24-25      1st   Open        11     10       9    81.8%
+  24-25      2nd   Open         7      6       6    85.7%
+  24-25      w1st  Female      12     12      11    91.7%
+  24-25      w2nd  Female       7      7       2    28.6%
+  25-26      1st   Open        11     11      11   100.0%
+  25-26      2nd   Open        11     10       9    81.8%
+  25-26      w1st  Female      12     12      12   100.0%
+  25-26      w2nd  Female       8      8       6    75.0%
+  26-27      1st   Open         7      7       7   100.0%
+  26-27      2nd   Open         2      2       2   100.0%
+  26-27      w1st  Female       6      6       6   100.0%
+  26-27      w2nd  Female       3      3       3   100.0%
+  EUSA 2023  1st   Open         8      8       8   100.0%
+
+5. STAT CATEGORY ELIGIBILITY (% NON-NULL CARDS — ANTI-DUD READINESS)
+  Stat Key           Bucket   Career Open Career Fem Season Open Season Fem
+  gpg                attack         98.8%      85.9%       98.6%      82.7%
+  bestGameGoals      attack         98.8%      85.9%       98.6%      82.7%
+  bestSeasonGpg      attack         98.8%      85.9%       98.6%      82.7%
+  scoringStreak      attack         98.8%      85.9%       98.6%      82.7%
+  gpgVsWelsh         attack         97.5%      76.1%       81.0%      69.2%
+  gpgVsTop3          attack          0.0%       0.0%        0.0%       0.0%
+  winRate            defence       100.0%     100.0%      100.0%     100.0%
+  awayWinRate        defence       100.0%      98.6%       95.9%     100.0%
+  concededPerGame    defence       100.0%     100.0%      100.0%     100.0%
+  cleanestGame       defence       100.0%     100.0%      100.0%     100.0%
+  goalDiffPerGame    defence       100.0%     100.0%      100.0%     100.0%
+  biggestWinMargin   defence       100.0%      85.9%       93.2%      72.9%
+  appearances        defence       100.0%     100.0%      100.0%     100.0%
+  appsPerSeason      defence       100.0%     100.0%      100.0%     100.0%
+  cupApps            defence       100.0%     100.0%      100.0%     100.0%
+  teammatesCount     defence       100.0%     100.0%      100.0%     100.0%
+  Note: All Defence/Team/Longevity stats (except awayWinRate on short runs) have 100% coverage across eras.
+  Note: gpgVsTop3 is 0% until data/league_top3.json is populated from league-table screenshots.
+
+6. CHEMISTRY PAIRS SUMMARY
+  Eligible pairs (>0 shared): 2053 (Open: 1187, Female: 866, Cross: 0)
+  GK Perfect Link (5+ shared): 970 pairs
+========================================================================

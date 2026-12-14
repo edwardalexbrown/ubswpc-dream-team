@@ -1,0 +1,29 @@
+{
+  "_about": "Top-3 league teams per season/division from league-table screenshots. Map 'season|competition' to club names (e.g. ['Bristol', 'Oxford', 'Bath']).",
+  "divisions": {
+    "21-22|Men's Premier (North/South)": [],
+    "21-22|Men's Western Tier 1": [],
+    "21-22|Women's Premier (North/South)": [],
+    "21-22|Women's Western Tier 1": [],
+    "22-23|Men's Premier (North/South)": [],
+    "22-23|Men's Western Tier 1": [],
+    "22-23|Women's Premier (North/South)": [],
+    "22-23|Women's Western Tier 1": [],
+    "23-24|Men's Premier (North/South)": [],
+    "23-24|Men's Western Tier 1": [],
+    "23-24|Women's Premier (North/South)": [],
+    "23-24|Women's Western Tier 1": [],
+    "24-25|Female Premier (North/South)": [],
+    "24-25|Female Western Tier 1": [],
+    "24-25|Open Premier (North/South)": [],
+    "24-25|Open Western Tier 1": [],
+    "25-26|Female Premier (North/South)": [],
+    "25-26|Female Western Tier 1": [],
+    "25-26|Open Premier (North/South)": [],
+    "25-26|Open Western Tier 1": [],
+    "26-27|Female Premier (North/South)": [],
+    "26-27|Female Western Tier 1": [],
+    "26-27|Open Premier (North/South)": [],
+    "26-27|Open Western Tier 1": []
+  }
+}

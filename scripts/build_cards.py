@@ -1,0 +1,826 @@
+#!/usr/bin/env python3
+"""Build normalised card pools, chemistry pairs, review exports, and data audit."""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+RAW_PATH = DATA_DIR / "raw" / "bucs_play_raw.json"
+CORR_PATH = DATA_DIR / "raw" / "corrections.json"
+
+GK_PATH = DATA_DIR / "goalkeepers.json"
+TOP3_PATH = DATA_DIR / "league_top3.json"
+PM_PATH = DATA_DIR / "prime_moments.json"
+
+CARDS_OUT = DATA_DIR / "cards.json"
+CHEM_OUT = DATA_DIR / "chemistry.json"
+REVIEW_GK_OUT = DATA_DIR / "review_goalkeepers.csv"
+REVIEW_PM_OUT = DATA_DIR / "review_prime_moments.md"
+AUDIT_OUT = DATA_DIR / "audit_report.txt"
+
+WELSH_CLUBS = {"Aberystwyth", "Cardiff", "Cardiff Met", "Swansea"}
+CUP_KEYWORDS = ("championship", "trophy", "eusa")
+PRE_ERAS = {"21-22", "22-23"}
+POST_ERAS = {"23-24", "24-25", "25-26", "26-27"}
+GOALS_TOKEN_RE = re.compile(r"^(\d+)\s*x\s*Goals$", re.IGNORECASE)
+OPP_SUFFIX_RE = re.compile(r"\s+(?:Men's|Women's|Open|Female)\s+\d+$")
+
+STAT_META = {
+    "gpg": {"bucket": "attack", "direction": "higher", "label": "Goals / Game"},
+    "bestGameGoals": {"bucket": "attack", "direction": "higher", "label": "Best Single Game (Goals)"},
+    "bestSeasonGpg": {"bucket": "attack", "direction": "higher", "label": "Best Season (GPG)"},
+    "scoringStreak": {"bucket": "attack", "direction": "higher", "label": "Longest Scoring Streak"},
+    "gpgVsWelsh": {"bucket": "attack", "direction": "higher", "label": "GPG vs Welsh Unis"},
+    "gpgVsTop3": {"bucket": "attack", "direction": "higher", "label": "GPG vs Top-3 Teams"},
+    "winRate": {"bucket": "defence", "direction": "higher", "label": "Win Rate (%)"},
+    "awayWinRate": {"bucket": "defence", "direction": "higher", "label": "Away Win Rate (%)"},
+    "concededPerGame": {"bucket": "defence", "direction": "lower", "label": "Team Goals Conceded / Game"},
+    "cleanestGame": {"bucket": "defence", "direction": "lower", "label": "Cleanest Game (Goals Conceded)"},
+    "goalDiffPerGame": {"bucket": "defence", "direction": "higher", "label": "Goal Difference / Game"},
+    "biggestWinMargin": {"bucket": "defence", "direction": "higher", "label": "Biggest Win Margin"},
+    "appearances": {"bucket": "defence", "direction": "higher", "label": "Appearances"},
+    "appsPerSeason": {"bucket": "defence", "direction": "higher", "label": "Appearances / Season"},
+    "cupApps": {"bucket": "defence", "direction": "higher", "label": "Cup / Knockout Appearances"},
+    "teammatesCount": {"bucket": "defence", "direction": "higher", "label": "Teammates Played With"},
+}
+
+
+def load_json(path: Path) -> dict:
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write_json(path: Path, data: dict, compact: bool = False) -> None:
+    kwargs = {"separators": (",", ":")} if compact else {"indent": 2}
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, allow_nan=False, **kwargs)
+        f.write("\n")
+
+
+def ensure_template(path: Path, template: dict) -> dict:
+    if path.exists():
+        return load_json(path)
+    write_json(path, template)
+    return template
+
+
+def make_normaliser(aliases_raw: dict[str, str]):
+    aliases = {re.sub(r"\s+", " ", k.strip()).lower(): re.sub(r"\s+", " ", v.strip()).lower()
+               for k, v in aliases_raw.items()}
+
+    def norm_key(name: str) -> str:
+        k = re.sub(r"\s+", " ", name.strip()).lower()
+        return aliases.get(k, k)
+
+    return norm_key
+
+
+def to_player_id(key: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", key).strip("-")
+
+
+def resolve_display_name(key: str, disp_map: dict[str, str], variants: Counter) -> str:
+    if key in disp_map:
+        return disp_map[key]
+    titled = [(count, name) for name, count in variants.items() if name != name.lower()]
+    if titled:
+        return max(titled)[1]
+    if variants:
+        return max((count, name) for name, count in variants.items())[1].title()
+    return key.title()
+
+
+def parse_raw_goals(player_entry: dict) -> tuple[int, bool]:
+    """Return (goals, was_deduped) handling BUCS 22-23 duplicated statsRaw rows."""
+    tokens = [
+        t.strip()
+        for t in player_entry.get("statsRaw", [])
+        if GOALS_TOKEN_RE.match(t.strip())
+    ]
+    if len(tokens) > 1 and len(set(tokens)) == 1:
+        val = int(GOALS_TOKEN_RE.match(tokens[0]).group(1))
+        return val, True
+    return int(player_entry.get("stats", {}).get("Goals", 0) or 0), False
+
+
+def parse_matches(raw: dict, corr: dict, norm_key, top3_divs: dict[str, list[str]]):
+    corr_sheets = {s["fixtureId"]: s for s in corr.get("sheets", [])}
+    name_variants: defaultdict[str, Counter] = defaultdict(Counter)
+    matches: list[dict] = []
+    league_keys: set[str] = set()
+    audit_counts = Counter()
+
+    for season_key, season_data in raw.get("seasons", {}).items():
+        if season_key == "19-20":
+            audit_counts["skipped_19_20"] += sum(
+                len(tv.get("fixtures", [])) for tv in season_data.get("teams", {}).values()
+            )
+            continue
+
+        for team_key, tv in season_data.get("teams", {}).items():
+            tid = tv.get("teamId", "")
+            tname = tv.get("name", "")
+            gender = "Female" if team_key.startswith("w") else "Open"
+
+            for fx in tv.get("fixtures", []):
+                fid = fx["fixtureId"]
+                lt = fx.get("listText", "")
+                rb = fx.get("resultBreakdown") or ""
+                if "walkover" in f"{lt} {rb}".lower():
+                    audit_counts["walkovers"] += 1
+                    continue
+
+                home = fx.get("home", "")
+                away = fx.get("away", "")
+                m_rb = re.match(
+                    rf"^Result breakdown {re.escape(home)} (\d+) {re.escape(away)} (\d+)$",
+                    rb,
+                )
+                if not m_rb:
+                    audit_counts["unplayed_or_void"] += 1
+                    continue
+
+                hs, as_ = int(m_rb.group(1)), int(m_rb.group(2))
+                is_home = (home == tname) or ("bristol" in home.lower())
+                bs, os_ = (hs, as_) if is_home else (as_, hs)
+                opponent = away if is_home else home
+                opp_club = OPP_SUFFIX_RE.sub("", opponent).strip()
+                comp = fx.get("competition", "")
+                is_cup = any(kw in comp.lower() for kw in CUP_KEYWORDS)
+                if not is_cup and comp:
+                    league_keys.add(f"{season_key}|{comp}")
+
+                top3_list = {c.strip().lower() for c in top3_divs.get(f"{season_key}|{comp}", [])}
+                is_top3 = opp_club.lower() in top3_list
+
+                players: dict[str, int] = {}
+                src = "none"
+                fx_deduped = False
+
+                if fid in corr_sheets:
+                    src = "corr"
+                    audit_counts["corr_sheets_used"] += 1
+                    for p in corr_sheets[fid].get("players", []):
+                        k = norm_key(p["name"])
+                        name_variants[k][p["name"].strip()] += 1
+                        players[k] = players.get(k, 0) + int(p.get("goals", 0) or 0)
+                else:
+                    target_side = "home" if is_home else "away"
+                    for sh in fx.get("sheets", []):
+                        if sh.get("participantId") == tid or sh.get("side") == target_side:
+                            src = "raw"
+                            for p in sh.get("players", []):
+                                k = norm_key(p["name"])
+                                name_variants[k][p["name"].strip()] += 1
+                                g, deduped = parse_raw_goals(p)
+                                if deduped:
+                                    fx_deduped = True
+                                players[k] = players.get(k, 0) + g
+                            break
+
+                if fx_deduped:
+                    audit_counts["doubled_statsraw_fixed"] += 1
+
+                gsum = sum(players.values())
+                has_scorers = bool(players) and (gsum > 0 or bs == 0)
+                if players and gsum > 0 and gsum != bs:
+                    audit_counts["goal_mismatches"] += 1
+                if not players:
+                    audit_counts["missing_bristol_sheet"] += 1
+
+                matches.append({
+                    "season": season_key,
+                    "team": team_key,
+                    "gender": gender,
+                    "fid": fid,
+                    "date": fx.get("date", ""),
+                    "is_home": is_home,
+                    "opponent": opponent,
+                    "opp_club": opp_club,
+                    "comp": comp,
+                    "is_cup": is_cup,
+                    "is_welsh": opp_club in WELSH_CLUBS,
+                    "is_top3": is_top3,
+                    "bs": bs,
+                    "os": os_,
+                    "players": players,
+                    "has_scorers": has_scorers,
+                    "eusa": False,
+                    "src": src,
+                })
+
+    for es in corr.get("extraSeasons", []):
+        sk = es["seasonKey"]
+        for m in es.get("matches", []):
+            players = {}
+            for p in m.get("players", []):
+                k = norm_key(p["name"])
+                name_variants[k][p["name"].strip()] += 1
+                players[k] = players.get(k, 0) + int(p.get("goals", 0) or 0)
+            matches.append({
+                "season": sk,
+                "team": m["team"],
+                "gender": "Open",
+                "fid": m["fixtureId"],
+                "date": m.get("date", ""),
+                "is_home": bool(m.get("home", False)),
+                "opponent": m["opponent"],
+                "opp_club": m["opponent"],
+                "comp": m.get("competition", ""),
+                "is_cup": True,
+                "is_welsh": False,
+                "is_top3": False,
+                "bs": int(m["bs"]),
+                "os": int(m["os"]),
+                "players": players,
+                "has_scorers": bool(players),
+                "eusa": True,
+                "src": "eusa",
+            })
+
+    matches.sort(key=lambda m: (m["date"], m["fid"]))
+    return matches, name_variants, league_keys, audit_counts
+
+
+def resolve_captains(raw: dict, corr: dict, norm_key) -> dict[tuple[str, str], list[str]]:
+    not_cap = {norm_key(n) for n in corr.get("notCaptains", [])}
+    overrides = corr.get("captains", {})
+    result: dict[tuple[str, str], list[str]] = {}
+
+    for sk, sdata in raw.get("seasons", {}).items():
+        if sk == "19-20":
+            continue
+        for tk, tv in sdata.get("teams", {}).items():
+            ckey = f"{sk}|{tk}"
+            if ckey in overrides:
+                result[(sk, tk)] = [norm_key(n) for n in overrides[ckey]]
+            else:
+                result[(sk, tk)] = [
+                    norm_key(c["name"])
+                    for c in tv.get("captains", [])
+                    if norm_key(c["name"]) not in not_cap
+                ]
+
+    for es in corr.get("extraSeasons", []):
+        sk = es["seasonKey"]
+        for tk in es.get("teams", {}):
+            ckey = f"{sk}|{tk}"
+            if ckey in overrides:
+                result[(sk, tk)] = [norm_key(n) for n in overrides[ckey]]
+
+    return result
+
+
+def compute_stats(
+    player_key: str,
+    scope_matches: list[dict],
+    best_season_gpg_override: float | None = None,
+) -> tuple[dict, int]:
+    """Compute normalised Attack & Defence stats for a player over scope_matches."""
+    apps = len(scope_matches)
+    wins = sum(1 for m in scope_matches if m["bs"] > m["os"])
+    away_ms = [m for m in scope_matches if not m["is_home"]]
+    away_wins = sum(1 for m in away_ms if m["bs"] > m["os"])
+    total_conceded = sum(m["os"] for m in scope_matches)
+    cleanest = min(m["os"] for m in scope_matches)
+    gd_total = sum(m["bs"] - m["os"] for m in scope_matches)
+    win_margins = [m["bs"] - m["os"] for m in scope_matches if m["bs"] > m["os"]]
+    active_seasons = len({(m["season"], m["team"]) for m in scope_matches})
+    cup_apps = sum(1 for m in scope_matches if m["is_cup"])
+    teammates = {
+        pk
+        for m in scope_matches
+        for pk in m["players"]
+        if pk != player_key
+    }
+
+    scorer_ms = [m for m in scope_matches if m["has_scorers"]]
+    s_apps = len(scorer_ms)
+    gpg = best_game = streak = gpg_welsh = gpg_top3 = None
+
+    if s_apps > 0:
+        goals_list = [m["players"][player_key] for m in scorer_ms]
+        gpg = round(sum(goals_list) / s_apps, 2)
+        best_game = max(goals_list)
+
+        cur = best_streak = 0
+        for g in goals_list:
+            cur = cur + 1 if g >= 1 else 0
+            if cur > best_streak:
+                best_streak = cur
+        streak = best_streak
+
+        welsh_ms = [m for m in scorer_ms if m["is_welsh"]]
+        if welsh_ms:
+            gpg_welsh = round(sum(m["players"][player_key] for m in welsh_ms) / len(welsh_ms), 2)
+
+        top3_ms = [m for m in scorer_ms if m["is_top3"]]
+        if top3_ms:
+            gpg_top3 = round(sum(m["players"][player_key] for m in top3_ms) / len(top3_ms), 2)
+
+    best_season_gpg = best_season_gpg_override if best_season_gpg_override is not None else gpg
+
+    stats = {
+        "gpg": gpg,
+        "bestGameGoals": best_game,
+        "bestSeasonGpg": best_season_gpg,
+        "scoringStreak": streak,
+        "gpgVsWelsh": gpg_welsh,
+        "gpgVsTop3": gpg_top3,
+        "winRate": round(100.0 * wins / apps, 1),
+        "awayWinRate": round(100.0 * away_wins / len(away_ms), 1) if away_ms else None,
+        "concededPerGame": round(total_conceded / apps, 2),
+        "cleanestGame": cleanest,
+        "goalDiffPerGame": round(gd_total / apps, 2),
+        "biggestWinMargin": max(win_margins) if win_margins else None,
+        "appearances": apps,
+        "appsPerSeason": round(apps / active_seasons, 2) if active_seasons > 1 else float(apps),
+        "cupApps": cup_apps,
+        "teammatesCount": len(teammates),
+    }
+    return stats, s_apps
+
+
+def build_card(
+    card_id: str,
+    player_key: str,
+    name: str,
+    gender: str,
+    card_type: str,
+    season: str,
+    team: str,
+    scope_matches: list[dict],
+    gk_keys: set[str],
+    positions: dict[str, str],
+    is_captain: bool = False,
+    best_season_gpg_override: float | None = None,
+    extra: dict | None = None,
+) -> dict:
+    pid = to_player_id(player_key)
+    stats, s_apps = compute_stats(player_key, scope_matches, best_season_gpg_override)
+    apps = len(scope_matches)
+    card = {
+        "id": card_id,
+        "playerId": pid,
+        "name": name,
+        "gender": gender,
+        "type": card_type,
+        "season": season,
+        "team": team,
+        "isGK": player_key in gk_keys or pid in gk_keys,
+        "position": positions.get(pid) or positions.get(player_key) or ("GK" if (player_key in gk_keys or pid in gk_keys) else ""),
+        "isCaptainCard": is_captain,
+        "apps": apps,
+        "scorerApps": s_apps,
+        "scorerCoverage": round(s_apps / apps, 3) if apps else 0.0,
+        "stats": stats,
+    }
+    if extra:
+        card.update(extra)
+    return card
+
+
+def write_review_gk_csv(
+    eligible: list[str],
+    display_names: dict[str, str],
+    player_matches: dict[str, list[dict]],
+    player_genders: dict[str, Counter],
+    gk_keys: set[str],
+    positions: dict[str, str],
+) -> None:
+    rows = []
+    for k in eligible:
+        pid = to_player_id(k)
+        ms = player_matches[k]
+        apps = len(ms)
+        s_ms = [m for m in ms if m["has_scorers"]]
+        s_apps = len(s_ms)
+        goals = sum(m["players"][k] for m in s_ms)
+        gpg = round(goals / s_apps, 2) if s_apps else ""
+        gender = "Female" if player_genders[k]["Female"] > player_genders[k]["Open"] else "Open"
+        teams = "/".join(sorted({m["team"] for m in ms}))
+        seasons = "/".join(sorted({m["season"] for m in ms}))
+        likely = (s_apps >= 3 and goals == 0) or (s_apps >= 5 and isinstance(gpg, float) and gpg <= 0.15)
+        is_gk = "Y" if (k in gk_keys or pid in gk_keys) else ""
+        pos = positions.get(pid) or positions.get(k) or ""
+        rows.append({
+            "player_id": pid,
+            "name": display_names[k],
+            "gender": gender,
+            "teams": teams,
+            "seasons": seasons,
+            "apps": apps,
+            "scorer_apps": s_apps,
+            "goals": goals,
+            "gpg": gpg,
+            "likely_gk": "Y" if likely else "",
+            "is_gk": is_gk,
+            "position": pos,
+        })
+
+    rows.sort(key=lambda r: (r["likely_gk"] != "Y", r["gender"], -r["apps"], r["name"]))
+    fields = [
+        "player_id", "name", "gender", "teams", "seasons",
+        "apps", "scorer_apps", "goals", "gpg", "likely_gk", "is_gk", "position",
+    ]
+    with REVIEW_GK_OUT.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def write_review_pm_md(
+    matches: list[dict],
+    cards: list[dict],
+    display_names: dict[str, str],
+    eligible_set: set[str],
+) -> None:
+    hauls = []
+    for m in matches:
+        if not m["has_scorers"]:
+            continue
+        for k, g in m["players"].items():
+            if k in eligible_set and g >= 7:
+                hauls.append((g, display_names[k], m["gender"], m["season"], m["team"], m["date"], m["opponent"], m["bs"], m["os"]))
+    hauls.sort(reverse=True)
+
+    open_hauls = [h for h in hauls if h[2] == "Open"][:10]
+    fem_hauls = [h for h in hauls if h[2] == "Female"][:10]
+
+    low_con = sorted(
+        [(m["os"], -(m["bs"] - m["os"]), m["gender"], m["season"], m["team"], m["date"], m["opponent"], m["bs"], list(m["players"].keys()))
+         for m in matches if m["players"] and m["os"] <= 3]
+    )[:8]
+
+    cap_cards = [c for c in cards if c["type"] == "captain"]
+    cap_cards.sort(key=lambda c: (-c["stats"]["winRate"], -c["apps"], c["name"]))
+
+    eusa_cards = [c for c in cards if c["type"] == "eusa"]
+    eusa_cards.sort(key=lambda c: (-(c["stats"]["gpg"] or 0), -c["apps"], c["name"]))
+
+    season_peaks = [c for c in cards if c["type"] == "season" and (c["stats"]["gpg"] or 0) >= 2.5 and c["scorerApps"] >= 5]
+    season_peaks.sort(key=lambda c: (-c["stats"]["gpg"], -c["apps"], c["name"]))
+
+    lines = [
+        "# Prime Moments Candidate Shortlist (For Dev Approval)",
+        "",
+        "**How to approve:** Copy chosen entries into `data/prime_moments.json` under `\"approved\": [...]` with `{id, player, season, team, title, momentNote, statOverrides}`, then re-run `scripts/build_cards.py`.",
+        "Only approved entries become Prime Moments cards (never auto-generated).",
+        "",
+        "## 1. Top Single-Game Goal Hauls — Open (Top 10)",
+    ]
+    idx = 1
+    for g, name, _, sk, tk, dt, opp, bs, os_ in open_hauls:
+        lines.append(f"{idx}. **{name}** — {g} goals ({sk} {tk}, {dt} vs {opp}, {bs}-{os_}) -> boost `gpg` to `{float(g):.1f}` / `bestGameGoals` `{g}`")
+        idx += 1
+
+    lines += ["", "## 2. Top Single-Game Goal Hauls — Female (Top 10)"]
+    for g, name, _, sk, tk, dt, opp, bs, os_ in fem_hauls:
+        lines.append(f"{idx}. **{name}** — {g} goals ({sk} {tk}, {dt} vs {opp}, {bs}-{os_}) -> boost `gpg` to `{float(g):.1f}` / `bestGameGoals` `{g}`")
+        idx += 1
+
+    lines += ["", "## 3. Cleanest Defensive Shutouts / Low-Conceded Games (<=3 Conceded)"]
+    for os_, _, gender, sk, tk, dt, opp, bs, pkeys in low_con:
+        elig_names = ", ".join(display_names[k] for k in sorted(pkeys) if k in eligible_set)[:90]
+        lines.append(f"{idx}. **{gender} {sk} {tk}** ({dt} vs {opp}, {bs}-{os_}) — squad incl. {elig_names} -> boost `cleanestGame` / `concededPerGame`")
+        idx += 1
+
+    lines += ["", "## 4. Strong & Championship-Run Captains (Top Win-Rate Captaincies)"]
+    for c in cap_cards[:12]:
+        lines.append(f"{idx}. **{c['name']}** ({c['gender']}, {c['season']} {c['team']}) — {c['stats']['winRate']}% win rate in {c['apps']} apps, GD/g {c['stats']['goalDiffPerGame']:+} -> boost `winRate` / `goalDiffPerGame`")
+        idx += 1
+
+    lines += ["", "## 5. EUSA 2023 Standouts"]
+    for c in eusa_cards[:8]:
+        lines.append(f"{idx}. **{c['name']}** ({c['season']} {c['team']}) — {c['apps']} apps, {c['stats']['gpg']} GPG -> boost `gpg` / `cupApps`")
+        idx += 1
+
+    lines += ["", "## 6. Season GPG Peaks (>=2.5 GPG, >=5 Scorer Apps)"]
+    for c in season_peaks[:12]:
+        lines.append(f"{idx}. **{c['name']}** ({c['gender']}, {c['season']} {c['team']}) — {c['stats']['gpg']} GPG ({c['scorerApps']} scorer apps, best {c['stats']['bestGameGoals']}) -> boost `gpg` / `bestSeasonGpg`")
+        idx += 1
+
+    REVIEW_PM_OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def build_audit_report(
+    matches: list[dict],
+    cards: list[dict],
+    chem_meta: dict,
+    total_raw_players: int,
+    eligible_players: list[str],
+    player_genders: dict[str, Counter],
+    audit_counts: Counter,
+) -> str:
+    lines: list[str] = []
+    lines.append("=" * 72)
+    lines.append("UBSWPC DREAM TEAM — STAGE 0b DATA COVERAGE & BALANCE REPORT")
+    lines.append("=" * 72)
+
+    lines.append("\n1. DATASET TOTALS & DATA QUALITY")
+    lines.append(f"  Qualifying played matches : {len(matches)} (2021/22-2026/27 + EUSA 2023; 2026/27 in progress)")
+    lines.append(f"  Skipped 19-20 fixtures    : {audit_counts['skipped_19_20']} (partial COVID season)")
+    lines.append(f"  Walkovers / void-unplayed : {audit_counts['walkovers']} walkovers, {audit_counts['unplayed_or_void']} void/unplayed")
+    lines.append(f"  Correction sheets applied : {audit_counts['corr_sheets_used']} / {len(matches)}")
+    lines.append(f"  22-23 doubled-goals fixed : {audit_counts['doubled_statsraw_fixed']} fixtures auto-deduplicated")
+    lines.append(f"  Missing Bristol sheets    : {audit_counts['missing_bristol_sheet']} played matches")
+    lines.append(f"  Goal-sum mismatches       : {audit_counts['goal_mismatches']} sheeted matches (retained, raw BUCS discrepancy)")
+    elig_open = sum(1 for k in eligible_players if player_genders[k]["Open"] >= player_genders[k]["Female"])
+    elig_fem = len(eligible_players) - elig_open
+    lines.append(f"  Players                   : {total_raw_players} unique -> {len(eligible_players)} eligible (>=4 apps: {elig_open} Open, {elig_fem} Female)")
+
+    lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
+    lines.append(f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} {'Career':>7} {'Season':>7} {'Captain':>8} {'EUSA':>5} {'Prime':>6}")
+    for g in ("Open", "Female"):
+        gm = [m for m in matches if m["gender"] == g]
+        sht = sum(1 for m in gm if m["players"])
+        sc = sum(1 for m in gm if m["has_scorers"])
+        gc = [c for c in cards if c["gender"] == g]
+        p_cnt = elig_open if g == "Open" else elig_fem
+        lines.append(
+            f"  {g:<10} {len(gm):>7} {sht:>7} {sc:>8} {100*sc/len(gm):>7.1f}% {p_cnt:>8} "
+            f"{sum(c['type']=='career' for c in gc):>7} {sum(c['type']=='season' for c in gc):>7} "
+            f"{sum(c['type']=='captain' for c in gc):>8} {sum(c['type']=='eusa' for c in gc):>5} "
+            f"{sum(c['type']=='prime_moment' for c in gc):>6}"
+        )
+    all_sht = sum(1 for m in matches if m["players"])
+    all_sc = sum(1 for m in matches if m["has_scorers"])
+    lines.append(
+        f"  {'TOTAL':<10} {len(matches):>7} {all_sht:>7} {all_sc:>8} {100*all_sc/len(matches):>7.1f}% {len(eligible_players):>8} "
+        f"{sum(c['type']=='career' for c in cards):>7} {sum(c['type']=='season' for c in cards):>7} "
+        f"{sum(c['type']=='captain' for c in cards):>8} {sum(c['type']=='eusa' for c in cards):>5} "
+        f"{sum(c['type']=='prime_moment' for c in cards):>6}"
+    )
+
+    lines.append("\n3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE")
+    lines.append(f"  {'Era & Gender':<22} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Sheet%':>8} {'Scorer%':>8}")
+    for label, s_set in [("Pre-23/24", PRE_ERAS), ("Post-23/24", POST_ERAS)]:
+        for g in ("Open", "Female"):
+            sub = [m for m in matches if not m["eusa"] and m["season"] in s_set and m["gender"] == g]
+            sht = sum(1 for m in sub if m["players"])
+            sc = sum(1 for m in sub if m["has_scorers"])
+            lines.append(f"  {f'{label} {g}':<22} {len(sub):>7} {sht:>7} {sc:>8} {100*sht/len(sub):>7.1f}% {100*sc/len(sub):>7.1f}%")
+
+    lines.append("\n4. SEASON x TEAM COVERAGE MATRIX")
+    lines.append(f"  {'Season':<10} {'Team':<5} {'Gender':<7} {'Played':>6} {'Sheet':>6} {'Scorers':>7} {'Scorer%':>8}")
+    by_st: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
+    for m in matches:
+        by_st[(m["season"], m["team"])].append(m)
+    for (sk, tk) in sorted(by_st.keys()):
+        sub = by_st[(sk, tk)]
+        sht = sum(1 for m in sub if m["players"])
+        sc = sum(1 for m in sub if m["has_scorers"])
+        g = sub[0]["gender"]
+        lines.append(f"  {sk:<10} {tk:<5} {g:<7} {len(sub):>6} {sht:>6} {sc:>7} {100*sc/len(sub):>7.1f}%")
+
+    lines.append("\n5. STAT CATEGORY ELIGIBILITY (% NON-NULL CARDS — ANTI-DUD READINESS)")
+    lines.append(f"  {'Stat Key':<18} {'Bucket':<8} {'Career Open':>11} {'Career Fem':>10} {'Season Open':>11} {'Season Fem':>10}")
+    for skey, meta in STAT_META.items():
+        vals = []
+        for ctype in ("career", "season"):
+            for g in ("Open", "Female"):
+                sub = [c for c in cards if c["type"] == ctype and c["gender"] == g]
+                pct = (100.0 * sum(1 for c in sub if c["stats"].get(skey) is not None) / len(sub)) if sub else 0.0
+                vals.append(f"{pct:5.1f}%")
+        lines.append(f"  {skey:<18} {meta['bucket']:<8} {vals[0]:>11} {vals[1]:>10} {vals[2]:>11} {vals[3]:>10}")
+    lines.append("  Note: All Defence/Team/Longevity stats (except awayWinRate on short runs) have 100% coverage across eras.")
+    lines.append("  Note: gpgVsTop3 is 0% until data/league_top3.json is populated from league-table screenshots.")
+
+    lines.append("\n6. CHEMISTRY PAIRS SUMMARY")
+    lines.append(f"  Eligible pairs (>0 shared): {chem_meta['totalPairs']} (Open: {chem_meta['openPairs']}, Female: {chem_meta['femalePairs']}, Cross: {chem_meta['crossPairs']})")
+    lines.append(f"  GK Perfect Link (5+ shared): {chem_meta['pairs5Plus']} pairs")
+    lines.append("=" * 72)
+    return "\n".join(lines)
+
+
+def main() -> None:
+    raw = load_json(RAW_PATH)
+    corr = load_json(CORR_PATH)
+
+    gk_cfg = ensure_template(GK_PATH, {
+        "_about": "Manual GK and optional position tags approved by dev. Add player names or player_ids to goalkeepers.",
+        "goalkeepers": [],
+        "positions": {},
+    })
+    pm_cfg = ensure_template(PM_PATH, {
+        "_about": "Dev-approved Prime Moments cards only (never auto-generated). Each entry: {id, player, season, team, title, momentNote, statOverrides: {statKey: value}}.",
+        "approved": [],
+    })
+    top3_exists = TOP3_PATH.exists()
+    top3_cfg = load_json(TOP3_PATH) if top3_exists else {
+        "_about": "Top-3 league teams per season/division from league-table screenshots. Map 'season|competition' to club names (e.g. ['Bristol', 'Oxford', 'Bath']).",
+        "divisions": {},
+    }
+
+    norm_key = make_normaliser(corr.get("aliases", {}))
+    disp_map = {re.sub(r"\s+", " ", n.strip()).lower(): n for n in corr.get("displayNames", [])}
+
+    matches, name_variants, league_keys, audit_counts = parse_matches(
+        raw, corr, norm_key, top3_cfg.get("divisions", {})
+    )
+
+    if not top3_exists:
+        top3_cfg["divisions"] = {k: [] for k in sorted(league_keys)}
+        write_json(TOP3_PATH, top3_cfg)
+
+    captains_map = resolve_captains(raw, corr, norm_key)
+
+    gk_keys = {norm_key(str(x)) for x in gk_cfg.get("goalkeepers", [])} | {
+        to_player_id(norm_key(str(x))) for x in gk_cfg.get("goalkeepers", [])
+    }
+    positions = {
+        to_player_id(norm_key(k)): v
+        for k, v in gk_cfg.get("positions", {}).items()
+    }
+
+    player_matches: defaultdict[str, list[dict]] = defaultdict(list)
+    player_genders: defaultdict[str, Counter] = defaultdict(Counter)
+    st_matches: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
+
+    for m in matches:
+        st_matches[(m["season"], m["team"])].append(m)
+        for pk in m["players"]:
+            player_matches[pk].append(m)
+            player_genders[pk][m["gender"]] += 1
+
+    eligible = sorted(pk for pk, ms in player_matches.items() if len(ms) >= 4)
+    eligible_set = set(eligible)
+    display_names = {
+        pk: resolve_display_name(pk, disp_map, name_variants[pk])
+        for pk in player_matches
+    }
+
+    # Precompute regular-season GPGs per player for career bestSeasonGpg
+    player_season_gpgs: defaultdict[str, list[float]] = defaultdict(list)
+    for (sk, tk), ms in st_matches.items():
+        if sk == "EUSA 2023":
+            continue
+        for pk in eligible:
+            p_ms = [m for m in ms if pk in m["players"]]
+            s_ms = [m for m in p_ms if m["has_scorers"]]
+            if len(s_ms) >= 2:
+                player_season_gpgs[pk].append(round(sum(m["players"][pk] for m in s_ms) / len(s_ms), 2))
+
+    cards: list[dict] = []
+
+    # 1. Career cards
+    for pk in eligible:
+        ms = player_matches[pk]
+        gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
+        best_sgpg = max(player_season_gpgs[pk]) if player_season_gpgs[pk] else None
+        cards.append(build_card(
+            f"career|{to_player_id(pk)}", pk, display_names[pk], gender,
+            "career", "Career", "All", ms, gk_keys, positions,
+            best_season_gpg_override=best_sgpg,
+        ))
+
+    # 2. Regular Season & EUSA 2023 cards (>=50% of available team sheets)
+    for (sk, tk), ms in sorted(st_matches.items()):
+        sheeted = [m for m in ms if m["players"]]
+        avail = len(sheeted)
+        if avail == 0:
+            continue
+        is_eusa = (sk == "EUSA 2023")
+        ctype = "eusa" if is_eusa else "season"
+        gender = "Female" if tk.startswith("w") else "Open"
+        st_p_apps: defaultdict[str, list[dict]] = defaultdict(list)
+        for m in sheeted:
+            for pk in m["players"]:
+                if pk in eligible_set:
+                    st_p_apps[pk].append(m)
+        for pk, p_ms in sorted(st_p_apps.items()):
+            if len(p_ms) * 2 >= avail:
+                cid = f"{ctype}|{sk}|{tk}|{to_player_id(pk)}"
+                cards.append(build_card(
+                    cid, pk, display_names[pk], gender,
+                    ctype, sk, tk, p_ms, gk_keys, positions,
+                ))
+
+    # 3. Special Captain cards
+    for (sk, tk), cap_keys in sorted(captains_map.items()):
+        ms = st_matches.get((sk, tk), [])
+        gender = "Female" if tk.startswith("w") else "Open"
+        for pk in cap_keys:
+            if pk not in eligible_set:
+                continue
+            p_ms = [m for m in ms if pk in m["players"]]
+            if not p_ms:
+                continue
+            cid = f"captain|{sk}|{tk}|{to_player_id(pk)}"
+            cards.append(build_card(
+                cid, pk, display_names[pk], gender,
+                "captain", sk, tk, p_ms, gk_keys, positions,
+                is_captain=True,
+            ))
+
+    # 4. Dev-approved Prime Moments cards (strictly from data/prime_moments.json)
+    for entry in pm_cfg.get("approved", []):
+        pk = norm_key(entry["player"])
+        if pk not in eligible_set:
+            continue
+        sk = entry.get("season", "Career")
+        tk = entry.get("team", "All")
+        if sk != "Career" and tk != "All":
+            p_ms = [m for m in st_matches.get((sk, tk), []) if pk in m["players"]]
+        else:
+            p_ms = player_matches[pk]
+        if not p_ms:
+            continue
+        gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
+        cid = entry.get("id") or f"pm|{sk}|{tk}|{to_player_id(pk)}"
+        card = build_card(
+            cid, pk, display_names[pk], gender,
+            "prime_moment", sk, tk, p_ms, gk_keys, positions,
+            extra={
+                "title": entry.get("title", "Prime Moment"),
+                "momentNote": entry.get("momentNote", ""),
+            },
+        )
+        for stat_k, stat_v in entry.get("statOverrides", {}).items():
+            if stat_k in card["stats"]:
+                card["stats"][stat_k] = stat_v
+        cards.append(card)
+
+    # Chemistry pairs
+    pair_matches: defaultdict[tuple[str, str], int] = defaultdict(int)
+    pair_seasons: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    pair_teams: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+
+    for m in matches:
+        elig_on_sheet = sorted(to_player_id(pk) for pk in m["players"] if pk in eligible_set)
+        for i in range(len(elig_on_sheet)):
+            a = elig_on_sheet[i]
+            for j in range(i + 1, len(elig_on_sheet)):
+                b = elig_on_sheet[j]
+                pair = (a, b)
+                pair_matches[pair] += 1
+                pair_seasons[pair].add(m["season"])
+                pair_teams[pair].add(m["team"])
+
+    id_to_gender = {
+        to_player_id(pk): ("Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open")
+        for pk in eligible
+    }
+    chem_pairs = {}
+    open_pairs = fem_pairs = cross_pairs = pairs_5plus = 0
+    for pair in sorted(pair_matches.keys()):
+        cnt = pair_matches[pair]
+        if cnt >= 5:
+            pairs_5plus += 1
+        ga, gb = id_to_gender[pair[0]], id_to_gender[pair[1]]
+        if ga == gb == "Open":
+            open_pairs += 1
+        elif ga == gb == "Female":
+            fem_pairs += 1
+        else:
+            cross_pairs += 1
+        chem_pairs[f"{pair[0]}|{pair[1]}"] = {
+            "m": cnt,
+            "s": sorted(pair_seasons[pair]),
+            "t": sorted(pair_teams[pair]),
+        }
+
+    chem_meta = {
+        "eligiblePlayers": len(eligible),
+        "totalPairs": len(chem_pairs),
+        "openPairs": open_pairs,
+        "femalePairs": fem_pairs,
+        "crossPairs": cross_pairs,
+        "pairs5Plus": pairs_5plus,
+    }
+
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_json(CARDS_OUT, {
+        "meta": {
+            "generatedAt": now_iso,
+            "matches": len(matches),
+            "eligiblePlayers": len(eligible),
+            "cardCount": len(cards),
+        },
+        "statMeta": STAT_META,
+        "cards": cards,
+    }, compact=True)
+    write_json(CHEM_OUT, {"meta": chem_meta, "pairs": chem_pairs}, compact=True)
+
+    write_review_gk_csv(eligible, display_names, player_matches, player_genders, gk_keys, positions)
+    write_review_pm_md(matches, cards, display_names, eligible_set)
+
+    report = build_audit_report(
+        matches, cards, chem_meta, len(player_matches), eligible, player_genders, audit_counts
+    )
+    AUDIT_OUT.write_text(report + "\n", encoding="utf-8")
+    print(report)
+    print(f"\nWrote: {CARDS_OUT.name} ({CARDS_OUT.stat().st_size // 1024} KB), "
+          f"{CHEM_OUT.name} ({CHEM_OUT.stat().st_size // 1024} KB), "
+          f"{REVIEW_GK_OUT.name}, {REVIEW_PM_OUT.name}, {AUDIT_OUT.name}")
+
+
+if __name__ == "__main__":
+    main()

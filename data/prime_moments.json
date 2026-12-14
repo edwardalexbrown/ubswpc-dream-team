@@ -1,0 +1,4 @@
+{
+  "_about": "Dev-approved Prime Moments cards only (never auto-generated). Each entry: {id, player, season, team, title, momentNote, statOverrides: {statKey: value}}.",
+  "approved": []
+}
