@@ -20,6 +20,7 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 | `docs/05-economy-packs-sbcs.md` | Keys, packs, Deck Spin, rotating store, SBCs, spin, roulette, trading |
 | `docs/06-backend-hosting.md` | Cloudflare Pages/Workers/D1, OAuth, WhatsApp resync, admin log |
 | `docs/CONVERSATION_PROMPTS.md` | Starter prompts & recommended models for Hub and Spoke chats |
+| `docs/IDEAS_BACKLOG.md` | Unscheduled future feature ideas tagged by target Spoke |
 | `data/README.md` | Where raw BUCS data lives & how to refresh it |
 | `scripts/` | Python data audit & card-generation pipeline |
 | `src/engine/` | Pure JS game logic (shared by local test UI & Cloudflare Worker) |
@@ -37,3 +38,4 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 2. **Lightweight feedback:** Briefly note (1–2 lines) after prompts/milestones what the user did right and any tip to be more efficient without losing detail.
 3. **Bloat prevention:** Proactively recommend opening a fresh conversation (or running `/compact`) when a chat gets long or changes stages.
 4. **First-time walkthroughs:** Whenever a task involves a tool, workflow, or computer/terminal/git/Cloudflare step the user hasn't done before in this project, talk them through it clearly in plain English (beyond basic computer tasks).
+5. **Model-switch tips:** Put a 1-line `> **Model tip:** ...` at the top of a reply or section whenever switching to a lighter or stronger model would save quota or improve quality.

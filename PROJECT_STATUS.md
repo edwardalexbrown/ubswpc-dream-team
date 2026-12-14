@@ -1,6 +1,6 @@
 # UBSWPC Dream Team — Project Status
 
-**Current Stage:** Stage 1 In Progress — Pure JS Head-to-Head Engine & Plain Dev Sandbox built (ready for local browser playtest & balance tuning)
+**Current Stage:** Stage 1 In Progress — Head-to-Head Engine & Dev Sandbox built; Season-first + Veteran & Era Chemistry spec locked (ready for quick Spoke patch before Stage 2)
 
 ## Build Roadmap
 - [x] **Stage 0a:** Create standalone repo, thin `AGENTS.md`, section docs, and copy raw BUCS data snapshot
@@ -15,8 +15,10 @@
 ## Open Decisions Queue (`[TBD]`)
 1. **Card & UI Aesthetic:** Choose **Retro** vs **Modern** style in Stage 6 (after core gameplay is tested and locked).
 2. **Custom Domain:** Decide later in Stage 5/6 whether to stay on free `*.pages.dev` or buy a club domain.
+3. **Early Women's / 0-Season Legacy Players:** Decide permanent handling for the 63 players (`49` Female, `14` Open) with `>= 3` career appearances but `0` qualifying Season cards due to early missing scorer sheets (retaining a temporary fallback career card for now so they are not dropped).
 
 ## Changelog
+- **2026-12-14:** Locked Season-first + Veteran (`tier: "Veteran"`, `3+` seasons incl. EUSA & `26-27`) card model, era-aware chemistry with per-season `chemistry.json` counts (`bySeason`), global Max 1 copy per `playerId` rule, and deferred 63 early 0-season legacy players (`[TBD]`); added `docs/IDEAS_BACKLOG.md` (Idea #1: Season Team Sets), Workflow Cheat-Sheet in `docs/CONVERSATION_PROMPTS.md`, and Rule 5 (Model Tips) in `AGENTS.md`.
 - **2026-12-14:** Built pure JS Head-to-Head engine in `src/engine/` (`config.js`, `rng.js`, `chemistry.js`, `categories.js`, `draft.js`, `match.js`, `ai.js`, `tests.js`, `index.js`) with Blind Draft, Club Squad (`>= 20`), Snake 1-of-2 cross-bucket categories, dynamic 3-tier chemistry + GK/Captain boosts, tiebreaker deck-return + 2-draw anti-stall guarantee, and zero-art Dev Sandbox (`src/ui/sandbox.html`, `src/ui/sandbox.js`, `scripts/serve_sandbox.py`).
 - **2026-12-14:** Locked **Talisman** as the Special Captain tier name (`tier: "Talisman"` on `captain` cards, `tier: "Immortal"` on `immortal` cards) and marked Stage 0b complete.
 - **2026-12-14:** Locked **Immortal** tier name (`data/immortals.json`, max 1/player, 2/completed team-season + 1/1s Cup, incremental approval anytime), excluded `26-27` from Immortal & Captain cards (`15` Captain cards across completed seasons + EUSA), and generated creative multi-stat candidate catalogue (`data/review_immortals.md`).

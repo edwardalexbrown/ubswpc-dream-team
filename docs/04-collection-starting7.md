@@ -4,6 +4,7 @@
 - Players can browse all owned cards (filtered by pool/team/season/rarity) and place players into a **Starting 7** water polo lineup.
 - **View toggle:** Switch freely between **Chemistry View** (links & player chemistry) and **Position/Lineup View** (move players into their real pool roles).
 - **Note on chemistry scope:** Chemistry in Starting 7 is **aesthetic / lineup-rating only** (separate from the dynamic hand chemistry inside Vs Mode).
+- **Max 1 copy per player (`playerId`):** Only one version of any player may be placed in a Starting 7 lineup at a time.
 
 ## Water Polo Chemistry Link Map (Symmetric)
 | Position | Connects To | Total Links |
@@ -17,10 +18,11 @@
 | **Pit (CF)** | Left Wing, Right Wing, Left Driver, Right Driver | 4 |
 
 ## Classic FIFA-Style Link Rules
-- **No link:** Neither shared season nor shared match.
-- **Orange link:** At least **1 overlapping season** at Bristol.
-- **Green link:** **Played together** in at least 1 match.
-- **Perfect link:** **Scored together** in the same match — or, for a **Goalkeeper**, **played together in 5+ matches**.
+- **Era-aware scoping:** Links evaluate strictly across the two cards' overlapping `activeSeasons` (`Season` / `EUSA` / `Talisman` / single-season `Immortal` = single card season; `Veteran` / legacy fallback = all played seasons) using per-season `chemistry.json` data (`m`, `g`):
+- **No link:** Zero overlapping seasons in `activeSeasons`.
+- **Orange link:** At least **1 overlapping season** in `activeSeasons`.
+- **Green link:** **Played together** (`m >= 1`) in at least 1 overlapping season.
+- **Perfect link:** **Scored together** (`g >= 1`) in an overlapping season — or, for a **Goalkeeper**, **played together in 5+ matches** (`m >= 5`) across overlapping seasons.
 - **Chemistry score (max 10 per slot):**
   - All Orange links (or equivalent) = **10 chemistry**.
   - **1 Green link** cancels out **1 dead (no) link**.

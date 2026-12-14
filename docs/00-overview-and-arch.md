@@ -5,6 +5,7 @@
 - **Data:** Real BUCS Play stats (`2021/22` onwards + `EUSA 2023`).
 - **Separation:** 100% separate repo, website, and data copy from UBSWPC Mastermind. Never edits Mastermind.
 - **Visuals:** Custom digital cards with **no real player photos**. Final visual style (**Retro vs Modern**) chosen in Stage 6.
+- **Global deckbuilding rule (Max 1 copy per player):** Players may only field **one version of any player (`playerId`)** at a time in any Head-to-Head deck, Campaign squad, or Starting 7.
 
 ## Dev / Testing Mode First (Token-Light Build Strategy)
 - **Stage 1–4 UI rule:** Build a **minimal, plain, token-light testing UI** displaying all real stats, inputs, and buttons before spending effort/tokens on styled card art or animations.

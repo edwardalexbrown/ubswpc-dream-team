@@ -2,6 +2,12 @@
 
 Use **1 Main Hub conversation** + **1 focused Spoke conversation per stage**. Start a fresh Spoke chat for each stage so context stays tiny and accurate.
 
+## Quick Workflow Cheat-Sheet
+- **Parallel safety:** While a Spoke is actively running, keep other chats discussion-only (no file edits or git commits) until the Spoke commits.
+- **Random ideas:** Drop ideas into the Main Hub anytime; between Spokes they get filed in `docs/IDEAS_BACKLOG.md` tagged by target Spoke.
+- **Closing a Spoke:** Ask the Spoke to *"Update `PROJECT_STATUS.md`, commit cleanly, and give me a 3-line Hub Handoff."*
+- **Save turns & quota:** Batch small edits as `1. ... 2. ... 3. ...`, downshift to **Gemini 4 Hydrogen (Medium)** for quick edits, and run `/compact` when the Hub gets long.
+
 ---
 
 ## Which Antigravity Model to Pick (Save Quota, Keep Quality)

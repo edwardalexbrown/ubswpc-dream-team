@@ -9,6 +9,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - Draft **7 starters** via `1 of 3` random choices.
   - Receive a **3-player subs bench** randomly selected to save time.
   - Players may swap subs freely between matches, plus use **1 mid-match tactical sub per match** (swap a bench player in *after* seeing the round's stat question).
+  - **Max 1 copy per player (`playerId`):** Draft offers and bench slots never allow two versions of the same player in a Campaign squad.
 - **Calendar & schedule:** Presented as a **1-month calendar** (squad inspectable anytime from a menu):
   - **6 matches** on **Wednesdays and Saturdays**.
   - **Trainings = in-campaign shop** on fixed days per pool:
@@ -34,6 +35,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
 ## Campaign B: Collection Campaign
 - Uses players' **own collection** (requires a minimum number of distinct players so tiny decks cannot be gamed).
 - Every **2 games**, the player drafts a fresh **5-card active team** via **5 random choices of 2 players** pulled from their collection (prevents spamming the exact same 5 OP cards).
+- Enforces the global **Max 1 copy per player (`playerId`)** rule across each 5-card active team.
 
 ## Campaign C: Daily Challenge Match (1/Day)
 - A single daily curated solo match against a featured historic/themed AI squad.

@@ -9,6 +9,7 @@
      - *Future feature (Stage 6):* **Saved Decks** — save custom 5-card / 7-card decks from your collection to bring straight into Club Squad (encourages growing your overall collection while keeping strong, ready-to-play lineups).
 - **Match length:** Player choice of **5-card (Best of 5)** or **7-card (Best of 7)**.
 - **Pools:** Men's (Open), Women's (Female), or Mixed.
+- **Max 1 copy per player:** A deck may contain at most **one version of any player (`playerId`)** (enforced in both `Blind Draft` and `Club Squad`).
 
 ## Round Flow & Tactical Hand Play
 1. Draft/select deck **without seeing card stats** (rewards club knowledge).
@@ -20,7 +21,10 @@
 4. **Question-before-card & WhatsApp async flow:** Once the round's category is set, each player picks any remaining card from their hand. In async turn-based play, the category picker chooses the category **and** locks their card in one visit; the opponent then locks their card to resolve the round immediately and, if it is their turn to pick next, picks the next category + card in the same visit (zero extra round-trips).
 
 ## Dynamic Hand Chemistry & Captain Boosts
-- **Chemistry triggers:** Shared seasons (`1–5`), shared appearances, and shared goals in the same games — grouped into **3 preset tiers/levels** so numbers stay balanced.
+- **Era-aware chemistry scoping & triggers:** Links evaluate strictly across the two cards' overlapping `activeSeasons` (`Season` / `EUSA` / `Talisman` / single-season `Immortal` = single card season; `Veteran` / legacy fallback = all played seasons) using per-season match counts from `chemistry.json`:
+  - **Same-season scoped link (`1` overlapping season):** Tier 1 = `1+` match, Tier 2 = `4+` matches, Tier 3 = `8+` matches in that season (or GK Perfect `5+` matches on Defence, or same-season Talisman squadmate).
+  - **Multi-season scoped link (`Veteran + Veteran`, `2+` overlapping seasons):** Tier 1 = `1+` match, Tier 2 = `5+` matches or `2` overlapping seasons, Tier 3 = `12+` matches or `3+` overlapping seasons or (`10+` matches & `2` seasons).
+  - **Zero overlapping seasons:** `0` regular/GK chemistry (a Talisman's global Captain Aura `+1 tier` still applies across eras, while Tier 3 `captain_squadmate` requires same-season squadmate overlap).
 - **Auto-selection & re-selection:** For each stat bonus (goals, wins, etc.), the engine automatically picks the **strongest chemistry link available with another card currently left in your hand**.
 - **Hand depletion rule:** Once a card is played, it **no longer grants chemistry bonuses** to the cards left in your hand, and remaining cards automatically re-select their next-best active partner.
 - **Role bonuses:** Specific chemistry bonuses are tied to **Goalkeeper cards** (incentivising drafting a GK), and **Captain cards** boost other players in hand.
