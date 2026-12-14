@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UBSWPC Dream Team — Stage 1 Dev Sandbox</title>
+  <link rel="stylesheet" href="./card-lab.css" />
   <style>
     :root {
       --border: #c8cdd3;
@@ -123,7 +124,9 @@
       </div>
       <div class="tabs">
         <button id="tabBtnPlay" class="tab-active" data-tab="play">Play vs AI (Head-to-Head)</button>
+        <button id="tabBtnStarting7" data-tab="starting7">Starting 7</button>
         <button id="tabBtnInspector" data-tab="inspector">Card Inspector</button>
+        <button id="tabBtnCardLab" data-tab="card-lab">Card Lab</button>
         <button id="tabBtnTests" data-tab="tests">Engine Self-Tests</button>
       </div>
     </div>
@@ -131,7 +134,9 @@
     <div id="loadError" class="alert alert-err hidden"></div>
 
     <section id="tabPlay"></section>
+    <section id="tabStarting7" class="hidden"></section>
     <section id="tabInspector" class="hidden"></section>
+    <section id="tabCardLab" class="hidden"></section>
     <section id="tabTests" class="hidden"></section>
   </div>
 

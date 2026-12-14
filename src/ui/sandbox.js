@@ -21,6 +21,8 @@ import {
   stepAiTurn,
 } from "../engine/index.js";
 import { runEngineTests } from "../engine/tests.js";
+import { renderCardLabTab } from "./card-lab.js";
+import { renderStarting7Tab } from "./starting7.js";
 
 const appState = {
   cardsData: null,
@@ -1050,15 +1052,28 @@ function renderTestsTab() {
 
 function render() {
   document.getElementById("tabPlay").classList.toggle("hidden", appState.activeTab !== "play");
+  document.getElementById("tabStarting7").classList.toggle("hidden", appState.activeTab !== "starting7");
   document.getElementById("tabInspector").classList.toggle("hidden", appState.activeTab !== "inspector");
+  document.getElementById("tabCardLab").classList.toggle("hidden", appState.activeTab !== "card-lab");
   document.getElementById("tabTests").classList.toggle("hidden", appState.activeTab !== "tests");
 
   document.getElementById("tabBtnPlay").classList.toggle("tab-active", appState.activeTab === "play");
+  document.getElementById("tabBtnStarting7").classList.toggle("tab-active", appState.activeTab === "starting7");
   document.getElementById("tabBtnInspector").classList.toggle("tab-active", appState.activeTab === "inspector");
+  document.getElementById("tabBtnCardLab").classList.toggle("tab-active", appState.activeTab === "card-lab");
   document.getElementById("tabBtnTests").classList.toggle("tab-active", appState.activeTab === "tests");
 
   if (appState.activeTab === "play") renderPlayTab();
+  else if (appState.activeTab === "starting7") {
+    renderStarting7Tab(
+      document.getElementById("tabStarting7"),
+      appState.cardsData,
+      appState.chemistryData,
+      appState.cardsById
+    );
+  }
   else if (appState.activeTab === "inspector") renderInspectorTab();
+  else if (appState.activeTab === "card-lab") renderCardLabTab(document.getElementById("tabCardLab"), appState.cardsData);
   else if (appState.activeTab === "tests") renderTestsTab();
 }
 
