@@ -5,3 +5,7 @@ export * from "./categories.js";
 export * from "./draft.js";
 export * from "./match.js";
 export * from "./ai.js";
+export * from "./campaignData.js";
+export * from "./campaignA.js";
+export * from "./campaignB.js";
+export * from "./campaignC.js";

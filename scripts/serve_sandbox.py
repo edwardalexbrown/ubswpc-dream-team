@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+import argparse
 import functools
 import http.server
-import sys
+import socket
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +22,7 @@ class SandboxHandler(http.server.SimpleHTTPRequestHandler):
         ".json": "application/json; charset=utf-8",
         ".html": "text/html; charset=utf-8",
         ".css": "text/css; charset=utf-8",
+        ".png": "image/png",
     }
 
     def end_headers(self) -> None:
@@ -28,13 +30,44 @@ class SandboxHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def detect_lan_ip() -> str:
+    """Best-effort detection of this machine's LAN IPv4 address."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    return "127.0.0.1"
+
+
 def main() -> None:
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    parser = argparse.ArgumentParser(description="Local HTTP server for UBSWPC Dream Team Dev Sandbox.")
+    parser.add_argument("port", nargs="?", type=int, default=8000, help="Port to listen on (default: 8000)")
+    parser.add_argument("--lan", action="store_true", help="Bind to 0.0.0.0 so phones on the same Wi-Fi can connect")
+    args = parser.parse_args()
+
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
     handler = functools.partial(SandboxHandler, directory=str(ROOT))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    url = f"http://127.0.0.1:{port}/src/ui/sandbox.html"
+    server = http.server.ThreadingHTTPServer((host, args.port), handler)
+
+    local_url = f"http://127.0.0.1:{args.port}/src/ui/sandbox.html"
     print(f"UBSWPC Dream Team Dev Sandbox serving {ROOT}")
-    print(f"Open in browser: {url}")
+    print(f"  PC Sandbox:       {local_url}")
+    if args.lan:
+        lan_ip = detect_lan_ip()
+        print(f"  Phone Game (Bo5): http://{lan_ip}:{args.port}/src/ui/sandbox.html?play=1")
+        print(f"  Phone Draft:      http://{lan_ip}:{args.port}/src/ui/sandbox.html?play=1&draft=1")
+        print(f"  Phone Sandbox:    http://{lan_ip}:{args.port}/src/ui/sandbox.html")
+        print("  (Ensure phone is on the same Wi-Fi; allow Python in Windows Firewall if prompted.)")
     print("Press Ctrl+C to stop.")
     try:
         server.serve_forever()

@@ -1,0 +1,1100 @@
+/**
+ * Campaign A: Monthly Calendar Campaign (6-game Bo7 sudden-death roguelike).
+ * Pure JS with zero DOM or network dependencies.
+ */
+
+import { mergeConfig } from "./config.js";
+import { normalizeSeed, pickRandom } from "./rng.js";
+import { getPairKey } from "./chemistry.js";
+import { createBlindDraftState, pickDraftCandidate } from "./draft.js";
+import {
+  indexCards,
+  createMatch,
+  chooseCategory,
+  playCard,
+  applyTacticalSub,
+} from "./match.js";
+import { stepAiTurn } from "./ai.js";
+import {
+  buildHistoricLadder,
+  buildPlayerTeamTierMap,
+  computeSquadForecast,
+  compareSquadForecasts,
+  drawRandomPoolCards,
+} from "./campaignData.js";
+
+function filterDraftPoolByTier(cards, tierFilter = "all") {
+  if (tierFilter === "career_only") {
+    return cards.filter((c) => c.tier === "Career");
+  }
+  if (tierFilter === "no_elite") {
+    return cards.filter((c) => c.tier === "Career" || c.tier === "Prime");
+  }
+  return cards;
+}
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export const POOL_TRAINING_DAYS = Object.freeze({
+  Open: Object.freeze(["Mon", "Fri", "Sun"]),
+  Female: Object.freeze(["Mon", "Tue", "Fri"]),
+  Mixed: Object.freeze(["Mon", "Tue", "Fri", "Sun"]),
+});
+
+// Progression sequence:
+// Draft (Day 1) -> M1 (Day 3) -> M2 (Day 6) -> Shop1 (Day 8) -> M3 (Day 10) -> M4 (Day 13)
+// -> Shop2 (Day 15) -> M5 (Day 17) -> Wed Social (Day 24) -> M6 Final (Day 27)
+const CAMPAIGN_A_NODES = Object.freeze([
+  { id: "match_1", day: 3, type: "match", matchIndex: 0, label: "Match 1 (Wed)" },
+  { id: "match_2", day: 6, type: "match", matchIndex: 1, label: "Match 2 (Sat)" },
+  { id: "training_1", day: 8, type: "training", shopNumber: 1, label: "Training Shop #1 (Mon)" },
+  { id: "match_3", day: 10, type: "match", matchIndex: 2, label: "Match 3 (Wed)" },
+  { id: "match_4", day: 13, type: "match", matchIndex: 3, label: "Match 4 (Sat)" },
+  { id: "training_2", day: 15, type: "training", shopNumber: 2, label: "Training Shop #2 (Mon)" },
+  { id: "match_5", day: 17, type: "match", matchIndex: 4, label: "Match 5 (Wed)" },
+  { id: "social", day: 24, type: "social", label: "Wednesday Social (Wed)" },
+  { id: "match_6", day: 27, type: "match", matchIndex: 5, label: "Match 6 Final (Sat)" },
+]);
+
+/**
+ * Build the 28-day (4-week) Monthly Calendar for a given gender pool.
+ */
+export function buildCampaignACalendar(pool = "Mixed") {
+  const trainingWeekdays = POOL_TRAINING_DAYS[pool] || POOL_TRAINING_DAYS.Mixed;
+  const nodeByDay = new Map(CAMPAIGN_A_NODES.map((n) => [n.day, n]));
+  const days = [];
+
+  for (let day = 1; day <= 28; day += 1) {
+    const weekday = WEEKDAYS[(day - 1) % 7];
+    const week = Math.ceil(day / 7);
+    const node = nodeByDay.get(day) || null;
+    const isTrainingWeekday = trainingWeekdays.includes(weekday);
+
+    let eventType = "rest";
+    let label = isTrainingWeekday ? "Training Day" : "Rest";
+    if (day === 1) {
+      eventType = "draft";
+      label = "Draft Day (7+3)";
+    } else if (node) {
+      eventType = node.type;
+      label = node.label;
+    }
+
+    days.push({
+      day,
+      week,
+      weekday,
+      eventType,
+      isTrainingWeekday,
+      nodeId: node?.id || null,
+      matchIndex: node?.matchIndex ?? null,
+      label,
+    });
+  }
+
+  return {
+    pool,
+    trainingWeekdays: [...trainingWeekdays],
+    nodes: CAMPAIGN_A_NODES,
+    days,
+  };
+}
+
+function getAllSquadCardIds(run) {
+  return [...(run.starterIds || []), ...(run.benchIds || [])];
+}
+
+function getAllSquadPlayerIds(run, cardsById) {
+  return getAllSquadCardIds(run)
+    .map((id) => cardsById.get(id)?.playerId)
+    .filter(Boolean);
+}
+
+function buildExclusiveCardReward(pool, cardsData, rngState) {
+  const { cards } = indexCards(cardsData);
+  const poolCards = cards.filter((c) => pool === "Mixed" || c.gender === pool);
+  const elitePool = poolCards.filter((c) => ["Talisman", "EUSA", "Prime"].includes(c.tier));
+  const source = elitePool.length > 0 ? elitePool : poolCards;
+  const pick = pickRandom(source, normalizeSeed(rngState));
+  const base = pick.item;
+  return {
+    rewardCard: {
+      ...base,
+      exclusiveTag: "Monthly Campaign Champion",
+      awardedPool: pool,
+    },
+    rngState: pick.rngState,
+  };
+}
+
+function buildRunConfig(run) {
+  return mergeConfig({
+    ...run.config,
+    runLinks: { ...(run.runLinks || {}) },
+  });
+}
+
+function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryData) {
+  let next = matchState;
+  let guard = 0;
+  while (next.phase !== "finished" && guard < 5) {
+    guard += 1;
+    if (next.phase === "choose_category" && next.currentRound?.picker === "B") {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    if (next.phase === "select_cards" && next.currentRound?.picks?.B === null) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    break;
+  }
+  return next;
+}
+
+function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
+  const fixture = run.ladder[run.matchIndex];
+  const won = finishedMatch.winner === "A";
+  const starterIds = [...finishedMatch.initialDeckA];
+  const benchIds = [...run.benchIds];
+
+  // Reconcile any mid-match tactical sub permanently into the active 7/3 split
+  for (const sub of finishedMatch.tacticalSubLog || []) {
+    const sIdx = starterIds.indexOf(sub.outCardId);
+    const bIdx = benchIds.indexOf(sub.inCardId);
+    if (sIdx >= 0 && bIdx >= 0) {
+      starterIds[sIdx] = sub.inCardId;
+      benchIds[bIdx] = sub.outCardId;
+    }
+  }
+
+  const runCfg = buildRunConfig(run);
+  const playerForecast = computeSquadForecast(starterIds, cardsData, chemistryData, runCfg);
+  const comparison = compareSquadForecasts(playerForecast, fixture.forecast);
+
+  const matchSummary = {
+    matchNumber: fixture.matchNumber,
+    opponentName: fixture.name,
+    aiDifficulty: fixture.aiDifficulty,
+    winner: finishedMatch.winner,
+    won,
+    score: { ...finishedMatch.score },
+    comparison,
+    tacticalSubsUsed: finishedMatch.tacticalSubsUsedA || 0,
+  };
+
+  if (!won) {
+    const prevLives = run.livesRemaining ?? 1;
+    const nextLives = Math.max(0, prevLives - 1);
+    if (nextLives > 0) {
+      return {
+        ...run,
+        starterIds,
+        benchIds,
+        activeMatch: finishedMatch,
+        livesRemaining: nextLives,
+        phase: "pre_match",
+        status: "active",
+        lastMatchSummary: matchSummary,
+        lastRewardDelta: { keys: 0, packs: 0, packType: null, exclusiveCard: null },
+        history: [...run.history, matchSummary],
+        rngState: finishedMatch.rngState,
+      };
+    }
+
+    return {
+      ...run,
+      starterIds,
+      benchIds,
+      activeMatch: finishedMatch,
+      livesRemaining: 0,
+      phase: "finished",
+      status: "lost",
+      bucsPoints: 0,
+      lastMatchSummary: matchSummary,
+      lastRewardDelta: { keys: 0, packs: 0, packType: null, exclusiveCard: null },
+      history: [...run.history, matchSummary],
+      rngState: finishedMatch.rngState,
+    };
+  }
+
+  const nextWins = run.wins + 1;
+  const isFinalWin = nextWins >= run.ladder.length;
+  const totalPacks = run.rewardsEarned.packs + 1;
+
+  if (isFinalWin) {
+    const excl = buildExclusiveCardReward(run.pool, cardsData, finishedMatch.rngState);
+    const rewardDelta = {
+      keys: 0,
+      packs: 1,
+      packType: "Campaign Pack",
+      exclusiveCard: excl.rewardCard,
+    };
+    return {
+      ...run,
+      starterIds,
+      benchIds,
+      activeMatch: finishedMatch,
+      wins: nextWins,
+      phase: "finished",
+      status: "won",
+      bucsPoints: 0, // Run-exclusive currency expires when run ends
+      lastMatchSummary: matchSummary,
+      lastRewardDelta: rewardDelta,
+      rewardsEarned: {
+        packs: totalPacks,
+        exclusiveCards: [...run.rewardsEarned.exclusiveCards, excl.rewardCard],
+      },
+      history: [...run.history, matchSummary],
+      rngState: excl.rngState,
+    };
+  }
+
+  const rewardDelta = {
+    keys: 0,
+    packs: 1,
+    packType: "Campaign Pack",
+    exclusiveCard: null,
+  };
+  return {
+    ...run,
+    starterIds,
+    benchIds,
+    activeMatch: finishedMatch,
+    wins: nextWins,
+    bucsPoints: run.bucsPoints + runCfg.campaign.bucsPointsPerWin,
+    phase: "post_match",
+    lastMatchSummary: matchSummary,
+    lastRewardDelta: rewardDelta,
+    rewardsEarned: {
+      ...run.rewardsEarned,
+      packs: totalPacks,
+    },
+    history: [...run.history, matchSummary],
+    rngState: finishedMatch.rngState,
+  };
+}
+
+/**
+ * Create a new Campaign A (Monthly Calendar Campaign) run.
+ */
+export function createCampaignARun({
+  pool = "Mixed",
+  cardsData,
+  chemistryData,
+  seed = 2026,
+  config: rawConfig,
+}) {
+  const config = mergeConfig(rawConfig);
+  const { cards } = indexCards(cardsData);
+  const cCfg = config.campaign;
+  const deckSize = cCfg.campaignADeckSize;
+  const normSeed = normalizeSeed(seed);
+
+  const calendar = buildCampaignACalendar(pool);
+  let ladder = buildHistoricLadder({
+    pool,
+    deckSize,
+    cardsData,
+    chemistryData,
+    seed: (normSeed + 409) >>> 0,
+    config,
+    requireGk: true,
+  });
+
+  if (cCfg.campaignAAiDifficultyOverride && cCfg.campaignAAiDifficultyOverride !== "escalating") {
+    ladder = ladder.map((fx) => ({ ...fx, aiDifficulty: cCfg.campaignAAiDifficultyOverride }));
+  }
+
+  const playerTeamMap = buildPlayerTeamTierMap(cardsData);
+  const draftTierFilter = cCfg.campaignADraftTierFilter || "all";
+  const draftCards = filterDraftPoolByTier(cards, draftTierFilter);
+  const firstTeamWeight =
+    typeof cCfg.campaignAFirstTeamWeight === "number" && Number.isFinite(cCfg.campaignAFirstTeamWeight)
+      ? Math.max(0, Math.min(1, cCfg.campaignAFirstTeamWeight))
+      : null;
+  const offerSize = Math.max(2, Math.min(5, Number(cCfg.campaignADraftOfferSize) || 3));
+  const maxLives = Math.max(1, Number(cCfg.campaignAMaxLives) || 1);
+  const startingBucsPoints = Math.max(0, Number(cCfg.campaignAStartingBucsPoints) || 0);
+
+  // Pick #1 is always a 1-of-2 GK; Picks #2-#7 exclude pure GKs
+  const draftState = createBlindDraftState({
+    cards: draftCards,
+    pool,
+    deckSize,
+    seed: normSeed,
+    config,
+    offerSize,
+    guaranteeGk: false,
+    firstPickGkOfferSize: 2,
+    excludePureGkAfterFirst: true,
+    firstTeamWeight,
+    playerTeamMap,
+  });
+
+  return {
+    campaignType: "A",
+    pool,
+    seed: normSeed,
+    config,
+    calendar,
+    ladder,
+    nodeIndex: 0,
+    currentDay: 1,
+    matchIndex: 0,
+    wins: 0,
+    bucsPoints: startingBucsPoints,
+    maxLives,
+    livesRemaining: maxLives,
+    draftTierFilter,
+    firstTeamWeight,
+    playerTeamMap,
+    runLinks: {},
+    starterIds: [],
+    benchIds: [],
+    draftState,
+    activeMatch: null,
+    pendingShopAction: null,
+    shopPurchasesThisVisit: [],
+    lastSocialOutcome: null,
+    lastMatchSummary: null,
+    lastRewardDelta: null,
+    rewardsEarned: {
+      packs: 0,
+      exclusiveCards: [],
+    },
+    history: [],
+    phase: "draft", // "draft" | "pre_match" | "in_match" | "post_match" | "training" | "social" | "finished"
+    status: "active", // "active" | "won" | "lost"
+    rngState: draftState.rngState,
+  };
+}
+
+/**
+ * Pick one starter candidate during the Campaign A draft.
+ * Automatically deals random subs upon picking the 7th starter.
+ */
+export function pickCampaignADraftCard(run, cardId, cardsData) {
+  if (run.phase !== "draft" || !run.draftState) {
+    throw new Error(`Cannot pick draft card in phase "${run.phase}"`);
+  }
+  const { cards } = indexCards(cardsData);
+  const draftCards = filterDraftPoolByTier(cards, run.draftTierFilter || "all");
+  const nextDraft = pickDraftCandidate(run.draftState, cardId, draftCards, run.config);
+
+  if (!nextDraft.complete) {
+    return {
+      ...run,
+      draftState: nextDraft,
+      rngState: nextDraft.rngState,
+    };
+  }
+
+  const benchSize = Math.max(0, Number(run.config.campaign.campaignABenchSize ?? 3));
+  const outfieldBenchPool = draftCards.filter((c) => !c.isGK || c.isHybridGK);
+  const benchDraw = drawRandomPoolCards({
+    cards: outfieldBenchPool,
+    pool: run.pool,
+    count: benchSize,
+    excludePlayerIds: nextDraft.pickedPlayerIds,
+    rngState: nextDraft.rngState,
+    firstTeamWeight: run.firstTeamWeight ?? null,
+    playerTeamMap: run.playerTeamMap ?? null,
+  });
+
+  const firstNode = run.calendar.nodes[0];
+  return {
+    ...run,
+    starterIds: [...nextDraft.pickedIds],
+    benchIds: [...benchDraw.cardIds],
+    draftState: nextDraft,
+    nodeIndex: 0,
+    currentDay: firstNode.day,
+    matchIndex: 0,
+    phase: "pre_match",
+    rngState: benchDraw.rngState,
+  };
+}
+
+/**
+ * Auto-complete remaining Campaign A draft picks and deal 3 random subs.
+ */
+export function autoDraftCampaignA(run, cardsData) {
+  let next = run;
+  while (next.phase === "draft" && next.draftState && !next.draftState.complete) {
+    const pick = pickRandom(next.draftState.currentOffer, next.rngState);
+    next = pickCampaignADraftCard(
+      { ...next, rngState: pick.rngState },
+      pick.item,
+      cardsData
+    );
+  }
+  return next;
+}
+
+/**
+ * Freely swap a starter and a bench player between matches.
+ */
+export function swapCampaignAStarterAndBench(run, starterCardId, benchCardId) {
+  const allowed = ["pre_match", "post_match", "training", "social"];
+  if (!allowed.includes(run.phase)) {
+    throw new Error(`Cannot swap bench players during phase "${run.phase}"`);
+  }
+  if (run.pendingShopAction) {
+    throw new Error("Resolve pending Training Shop choice before swapping squad slots");
+  }
+  const sIdx = run.starterIds.indexOf(starterCardId);
+  const bIdx = run.benchIds.indexOf(benchCardId);
+  if (sIdx < 0) throw new Error(`Card ${starterCardId} is not a starter`);
+  if (sIdx === 0) throw new Error("Goalkeeper cannot be subbed out");
+  if (bIdx < 0) throw new Error(`Card ${benchCardId} is not on the bench`);
+
+  const starterIds = [...run.starterIds];
+  const benchIds = [...run.benchIds];
+  starterIds[sIdx] = benchCardId;
+  benchIds[bIdx] = starterCardId;
+
+  return {
+    ...run,
+    starterIds,
+    benchIds,
+  };
+}
+
+/**
+ * Return pre-match Scouting Forecast for the current fixture.
+ */
+export function getCampaignAScoutingForecast(run, cardsData, chemistryData) {
+  const fixture = run.ladder[run.matchIndex];
+  if (!fixture) return null;
+  const runCfg = buildRunConfig(run);
+  const playerForecast = computeSquadForecast(run.starterIds, cardsData, chemistryData, runCfg);
+  return {
+    fixture,
+    comparison: compareSquadForecasts(playerForecast, fixture.forecast),
+  };
+}
+
+/**
+ * Start the current Campaign A Best-of-7 match (with 1 mid-match tactical sub available).
+ */
+export function startCampaignAMatch(run, cardsData, chemistryData) {
+  if (run.phase !== "pre_match") {
+    throw new Error(`Cannot start match in phase "${run.phase}"`);
+  }
+  const fixture = run.ladder[run.matchIndex];
+  if (!fixture) {
+    throw new Error("No upcoming Campaign A fixture");
+  }
+
+  const runCfg = buildRunConfig(run);
+  let match = createMatch({
+    mode: "campaign_a",
+    deckSize: runCfg.campaign.campaignADeckSize,
+    pool: run.pool,
+    deckA: run.starterIds,
+    deckB: fixture.deckIds,
+    benchA: run.benchIds,
+    maxTacticalSubsA: Math.max(0, Number(runCfg.campaign.campaignAMaxTacticalSubs ?? 1)),
+    lockedHandCardIdsA: run.starterIds[0] ? [run.starterIds[0]] : [],
+    cardsData,
+    chemistry: chemistryData,
+    seed: (run.rngState + fixture.matchNumber * 101) >>> 0,
+    config: runCfg,
+  });
+
+  match = advanceMatchAiIfNeeded(match, fixture.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: match,
+    phase: "in_match",
+  };
+}
+
+/**
+ * Choose round category during Campaign A match.
+ */
+export function chooseCampaignACategory(run, statKey, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const fixture = run.ladder[run.matchIndex];
+  let nextMatch = chooseCategory(run.activeMatch, "A", statKey);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
+  if (nextMatch.phase === "finished") {
+    return finalizeCampaignAMatch(run, nextMatch, cardsData, chemistryData);
+  }
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Use the 1 mid-match tactical sub after seeing the round's stat question.
+ */
+export function useCampaignATacticalSub(run, outCardId, inCardId, cardsData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const nextMatch = applyTacticalSub(run.activeMatch, outCardId, inCardId, cardsData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Play a card in the active Campaign A match and resolve AI turn / match end.
+ */
+export function playCampaignACard(run, cardId, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const fixture = run.ladder[run.matchIndex];
+  let nextMatch = playCard(run.activeMatch, "A", cardId, cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
+  if (nextMatch.phase === "finished") {
+    return finalizeCampaignAMatch(run, nextMatch, cardsData, chemistryData);
+  }
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Advance after a won Campaign A match to the next calendar node (Match, Training Shop, or Social).
+ */
+export function advanceCampaignAFromPostMatch(run) {
+  if (run.phase !== "post_match") {
+    throw new Error(`Cannot advance post_match from phase "${run.phase}"`);
+  }
+  const nextNodeIdx = run.nodeIndex + 1;
+  const nextNode = run.calendar.nodes[nextNodeIdx];
+  if (!nextNode) {
+    throw new Error("No further calendar node after post_match");
+  }
+
+  return {
+    ...run,
+    nodeIndex: nextNodeIdx,
+    currentDay: nextNode.day,
+    matchIndex: nextNode.type === "match" ? nextNode.matchIndex : run.matchIndex + 1,
+    activeMatch: null,
+    shopPurchasesThisVisit: [],
+    pendingShopAction: null,
+    phase: nextNode.type === "match" ? "pre_match" : nextNode.type,
+  };
+}
+
+/**
+ * Return all 4 active Stage 2 Training Shop drills, costs, and rarity availability.
+ */
+export function getCampaignAShopState(run, cardsData) {
+  const { cards, cardsById } = indexCards(cardsData);
+  const costs = run.config.campaign.shopCosts;
+  const squadPlayerSet = new Set(getAllSquadPlayerIds(run, cardsById));
+
+  const rarityOptions = [
+    { rarity: "Prime", cost: costs.buyRarityPrime },
+    { rarity: "EUSA", cost: costs.buyRarityEusa },
+    { rarity: "Talisman", cost: costs.buyRarityTalisman },
+    { rarity: "Immortal", cost: costs.buyRarityImmortal },
+  ].map((opt) => {
+    const eligibleCount = cards.filter(
+      (c) =>
+        (run.pool === "Mixed" || c.gender === run.pool) &&
+        c.tier === opt.rarity &&
+        !squadPlayerSet.has(c.playerId)
+    ).length;
+    return {
+      ...opt,
+      eligibleCount,
+      available: eligibleCount > 0,
+      affordable: eligibleCount > 0 && run.bucsPoints >= opt.cost,
+    };
+  });
+
+  const poolRespinCount = cards.filter(
+    (c) => (run.pool === "Mixed" || c.gender === run.pool) && !squadPlayerSet.has(c.playerId)
+  ).length;
+
+  return {
+    bucsPoints: run.bucsPoints,
+    pendingShopAction: run.pendingShopAction,
+    drills: [
+      {
+        id: "respin_player",
+        name: "Individual Re-spin (Keep or Swap)",
+        cost: costs.respinPlayer,
+        available: poolRespinCount >= 1,
+        affordable: poolRespinCount >= 1 && run.bucsPoints >= costs.respinPlayer,
+      },
+      {
+        id: "buy_rarity",
+        name: "Trial Specific Rarity",
+        costs: {
+          Prime: costs.buyRarityPrime,
+          EUSA: costs.buyRarityEusa,
+          Talisman: costs.buyRarityTalisman,
+          Immortal: costs.buyRarityImmortal,
+        },
+        rarities: rarityOptions,
+        available: rarityOptions.some((r) => r.available),
+        affordable: rarityOptions.some((r) => r.affordable),
+      },
+      {
+        id: "chemistry_drill",
+        name: "Chemistry Drill (Permanent Run Link)",
+        cost: costs.chemistryDrill,
+        linkTier: run.config.campaign.chemistryDrillTier,
+        available: getAllSquadCardIds(run).length >= 2,
+        affordable: run.bucsPoints >= costs.chemistryDrill,
+      },
+      {
+        id: "bench_upgrade",
+        name: "Bench Upgrade (1-of-3 Sub Re-roll)",
+        cost: costs.benchUpgrade,
+        available: run.benchIds.length > 0 && poolRespinCount >= 3,
+        affordable: run.benchIds.length > 0 && poolRespinCount >= 3 && run.bucsPoints >= costs.benchUpgrade,
+      },
+    ],
+  };
+}
+
+function assertShopReady(run) {
+  if (run.phase !== "training") {
+    throw new Error(`Training Shop is only open in phase "training", not "${run.phase}"`);
+  }
+  if (run.pendingShopAction) {
+    throw new Error("Resolve current pending Training Shop selection first");
+  }
+}
+
+/**
+ * Buy Drill 1: Re-spin 1 squad player and receive a Keep-or-Swap choice.
+ */
+export function buyCampaignAShopRespin(run, targetCardId, cardsData) {
+  assertShopReady(run);
+  const cost = run.config.campaign.shopCosts.respinPlayer;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points to re-spin a player (have ${run.bucsPoints})`);
+  }
+  const slotType = run.starterIds.includes(targetCardId)
+    ? "starter"
+    : run.benchIds.includes(targetCardId)
+      ? "bench"
+      : null;
+  if (!slotType) {
+    throw new Error(`Card ${targetCardId} is not in your Campaign A squad`);
+  }
+
+  const { cards, cardsById } = indexCards(cardsData);
+  const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
+  const isGkSlot = targetCardId === run.starterIds[0];
+  const poolSubset = isGkSlot
+    ? cards.filter((c) => c.isGK)
+    : cards.filter((c) => !c.isGK || c.isHybridGK);
+  const draw = drawRandomPoolCards({
+    cards: poolSubset,
+    pool: run.pool,
+    count: 1,
+    excludePlayerIds: squadPlayerIds,
+    rngState: run.rngState,
+  });
+  if (draw.cardIds.length === 0) {
+    throw new Error("No eligible replacement players available in pool");
+  }
+
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    pendingShopAction: {
+      type: "respin_choice",
+      targetCardId,
+      candidateCardId: draw.cardIds[0],
+      slotType,
+    },
+    rngState: draw.rngState,
+  };
+}
+
+/**
+ * Buy Drill 2: Draw a random card of a specific rarity (`Prime` / `EUSA` / `Talisman` / `Immortal`).
+ */
+export function buyCampaignAShopRarity(run, rarity, cardsData) {
+  assertShopReady(run);
+  const costs = run.config.campaign.shopCosts;
+  const costMap = {
+    Prime: costs.buyRarityPrime,
+    EUSA: costs.buyRarityEusa,
+    Talisman: costs.buyRarityTalisman,
+    Immortal: costs.buyRarityImmortal,
+  };
+  const cost = costMap[rarity];
+  if (cost === undefined) {
+    throw new Error(`Unsupported Training Shop rarity: "${rarity}"`);
+  }
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for ${rarity} pack (have ${run.bucsPoints})`);
+  }
+
+  const { cards, cardsById } = indexCards(cardsData);
+  const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
+  const draw = drawRandomPoolCards({
+    cards,
+    pool: run.pool,
+    count: 1,
+    excludePlayerIds: squadPlayerIds,
+    rarity,
+    rngState: run.rngState,
+  });
+  if (draw.cardIds.length === 0) {
+    throw new Error(`No ${rarity} cards available in ${run.pool} pool`);
+  }
+
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    pendingShopAction: {
+      type: "rarity_placement",
+      rarity,
+      candidateCardId: draw.cardIds[0],
+      candidateIsGk: Boolean(cardsById.get(draw.cardIds[0])?.isGK),
+    },
+    rngState: draw.rngState,
+  };
+}
+
+/**
+ * Buy Drill 3: Chemistry Drill — add a permanent run-only Tier 3 link between two squad players.
+ */
+export function buyCampaignAShopChemistryDrill(run, playerIdA, playerIdB) {
+  assertShopReady(run);
+  const cost = run.config.campaign.shopCosts.chemistryDrill;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for Chemistry Drill (have ${run.bucsPoints})`);
+  }
+  if (!playerIdA || !playerIdB || playerIdA === playerIdB) {
+    throw new Error("Chemistry Drill requires two distinct squad players");
+  }
+  const key = getPairKey(playerIdA, playerIdB);
+  if (run.runLinks[key]) {
+    throw new Error("Those two players already have a Chemistry Drill run link");
+  }
+
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    runLinks: {
+      ...run.runLinks,
+      [key]: run.config.campaign.chemistryDrillTier,
+    },
+    shopPurchasesThisVisit: [
+      ...run.shopPurchasesThisVisit,
+      { type: "chemistry_drill", pairKey: key, cost },
+    ],
+  };
+}
+
+/**
+ * Buy Drill 4: Bench Upgrade — re-roll a bench sub via a 1-of-3 choice.
+ */
+export function buyCampaignAShopBenchUpgrade(run, benchCardId, cardsData) {
+  assertShopReady(run);
+  const cost = run.config.campaign.shopCosts.benchUpgrade;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for Bench Upgrade (have ${run.bucsPoints})`);
+  }
+  if (!run.benchIds.includes(benchCardId)) {
+    throw new Error(`Card ${benchCardId} is not on your bench`);
+  }
+
+  const { cards, cardsById } = indexCards(cardsData);
+  const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
+  const outfieldPool = cards.filter((c) => !c.isGK || c.isHybridGK);
+  const draw = drawRandomPoolCards({
+    cards: outfieldPool,
+    pool: run.pool,
+    count: 3,
+    excludePlayerIds: squadPlayerIds,
+    rngState: run.rngState,
+  });
+  if (draw.cardIds.length === 0) {
+    throw new Error("No eligible bench upgrade players available in pool");
+  }
+
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    pendingShopAction: {
+      type: "bench_upgrade_pick",
+      benchCardId,
+      offerCardIds: draw.cardIds,
+    },
+    rngState: draw.rngState,
+  };
+}
+
+/**
+ * Resolve a pending Training Shop choice (`respin_choice`, `rarity_placement`, or `bench_upgrade_pick`).
+ */
+export function resolveCampaignAShopAction(run, resolution = {}) {
+  const pending = run.pendingShopAction;
+  if (!pending) {
+    throw new Error("No pending Training Shop action to resolve");
+  }
+
+  let starterIds = [...run.starterIds];
+  let benchIds = [...run.benchIds];
+  let logItem = null;
+
+  const replaceInSquad = (oldId, newId) => {
+    const sIdx = starterIds.indexOf(oldId);
+    if (sIdx >= 0) {
+      starterIds[sIdx] = newId;
+      return true;
+    }
+    const bIdx = benchIds.indexOf(oldId);
+    if (bIdx >= 0) {
+      benchIds[bIdx] = newId;
+      return true;
+    }
+    return false;
+  };
+
+  if (pending.type === "respin_choice") {
+    const swap = resolution.decision === "swap";
+    if (swap) {
+      replaceInSquad(pending.targetCardId, pending.candidateCardId);
+    }
+    logItem = {
+      type: "respin_player",
+      decision: swap ? "swap" : "keep",
+      targetCardId: pending.targetCardId,
+      candidateCardId: pending.candidateCardId,
+    };
+  } else if (pending.type === "rarity_placement") {
+    if (!resolution.discard && resolution.replaceCardId) {
+      if (resolution.replaceCardId === run.starterIds[0] && !pending.candidateIsGk) {
+        throw new Error("Goalkeeper slot can only be replaced by a goalkeeper");
+      }
+      const ok = replaceInSquad(resolution.replaceCardId, pending.candidateCardId);
+      if (!ok) {
+        throw new Error(`Card ${resolution.replaceCardId} not found in squad`);
+      }
+      logItem = {
+        type: "buy_rarity",
+        rarity: pending.rarity,
+        placedCardId: pending.candidateCardId,
+        replacedCardId: resolution.replaceCardId,
+      };
+    } else {
+      logItem = {
+        type: "buy_rarity",
+        rarity: pending.rarity,
+        discardedCardId: pending.candidateCardId,
+      };
+    }
+  } else if (pending.type === "bench_upgrade_pick") {
+    if (!resolution.keep && resolution.pickedCardId) {
+      if (!pending.offerCardIds.includes(resolution.pickedCardId)) {
+        throw new Error(`Card ${resolution.pickedCardId} is not in the Bench Upgrade offer`);
+      }
+      replaceInSquad(pending.benchCardId, resolution.pickedCardId);
+      logItem = {
+        type: "bench_upgrade",
+        replacedCardId: pending.benchCardId,
+        pickedCardId: resolution.pickedCardId,
+      };
+    } else {
+      logItem = {
+        type: "bench_upgrade",
+        keptCardId: pending.benchCardId,
+      };
+    }
+  }
+
+  return {
+    ...run,
+    starterIds,
+    benchIds,
+    pendingShopAction: null,
+    shopPurchasesThisVisit: [...run.shopPurchasesThisVisit, logItem],
+  };
+}
+
+/**
+ * Exit Training Shop and move to the next scheduled Match node.
+ */
+export function leaveCampaignATrainingShop(run) {
+  assertShopReady(run);
+  const nextNodeIdx = run.nodeIndex + 1;
+  const nextNode = run.calendar.nodes[nextNodeIdx];
+  if (!nextNode) {
+    throw new Error("No calendar node after Training Shop");
+  }
+
+  return {
+    ...run,
+    nodeIndex: nextNodeIdx,
+    currentDay: nextNode.day,
+    matchIndex: nextNode.matchIndex,
+    shopPurchasesThisVisit: [],
+    phase: "pre_match",
+  };
+}
+
+/**
+ * Resolve Wednesday Social before Match 6:
+ * - `"skip"`: pay BUCS Points (`socialSkipCost`) to protect squad
+ * - `"attend"`: lose 1 random squad player and auto-respin into a replacement (Max 1 copy/playerId)
+ */
+export function resolveCampaignASocial(run, decision, cardsData) {
+  if (run.phase !== "social") {
+    throw new Error(`Wednesday Social is only active in phase "social", not "${run.phase}"`);
+  }
+  const nextNodeIdx = run.nodeIndex + 1;
+  const nextNode = run.calendar.nodes[nextNodeIdx];
+  const skipCost = run.config.campaign.socialSkipCost;
+
+  if (decision === "skip") {
+    if (run.bucsPoints < skipCost) {
+      throw new Error(`Need ${skipCost} BUCS Points to skip Wednesday Social (have ${run.bucsPoints})`);
+    }
+    return {
+      ...run,
+      bucsPoints: run.bucsPoints - skipCost,
+      nodeIndex: nextNodeIdx,
+      currentDay: nextNode.day,
+      matchIndex: nextNode.matchIndex,
+      lastSocialOutcome: {
+        decision: "skip",
+        costPaid: skipCost,
+        lostCardId: null,
+        replacementCardId: null,
+      },
+      phase: "pre_match",
+    };
+  }
+
+  if (decision === "attend") {
+    const { cards, cardsById } = indexCards(cardsData);
+    // Locked GK (starterIds[0]) cannot be removed by Wednesday Social
+    const removableSquad = [...run.starterIds.slice(1), ...run.benchIds];
+    const pick = pickRandom(removableSquad, run.rngState);
+    const lostCardId = pick.item;
+    const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
+    const outfieldPool = cards.filter((c) => !c.isGK || c.isHybridGK);
+
+    const draw = drawRandomPoolCards({
+      cards: outfieldPool,
+      pool: run.pool,
+      count: 1,
+      excludePlayerIds: squadPlayerIds,
+      rngState: pick.rngState,
+    });
+    if (draw.cardIds.length === 0) {
+      throw new Error("No eligible replacement available for Wednesday Social");
+    }
+    const replacementCardId = draw.cardIds[0];
+
+    const starterIds = run.starterIds.map((id) => (id === lostCardId ? replacementCardId : id));
+    const benchIds = run.benchIds.map((id) => (id === lostCardId ? replacementCardId : id));
+
+    return {
+      ...run,
+      starterIds,
+      benchIds,
+      nodeIndex: nextNodeIdx,
+      currentDay: nextNode.day,
+      matchIndex: nextNode.matchIndex,
+      lastSocialOutcome: {
+        decision: "attend",
+        costPaid: 0,
+        lostCardId,
+        replacementCardId,
+      },
+      phase: "pre_match",
+      rngState: draw.rngState,
+    };
+  }
+
+  throw new Error(`Invalid Wednesday Social decision "${decision}"`);
+}
+
+/**
+ * Dev helper: fast-forward / auto-win the current Campaign A match (for Sandbox testing).
+ */
+export function devAutoWinCampaignAMatch(run, cardsData, chemistryData) {
+  let curr = run;
+  if (curr.phase === "draft") {
+    curr = autoDraftCampaignA(curr, cardsData);
+  }
+  if (curr.phase === "training") {
+    if (curr.pendingShopAction) {
+      curr = resolveCampaignAShopAction(curr, { decision: "keep", keep: true, discard: true });
+    }
+    curr = leaveCampaignATrainingShop(curr);
+  }
+  if (curr.phase === "social") {
+    const canSkip = curr.bucsPoints >= curr.config.campaign.socialSkipCost;
+    curr = resolveCampaignASocial(curr, canSkip ? "skip" : "attend", cardsData);
+  }
+  if (curr.phase === "post_match") {
+    curr = advanceCampaignAFromPostMatch(curr);
+  }
+  if (curr.phase === "pre_match") {
+    curr = startCampaignAMatch(curr, cardsData, chemistryData);
+  }
+  if (curr.phase !== "in_match" || !curr.activeMatch) {
+    return curr;
+  }
+
+  const fixture = curr.ladder[curr.matchIndex];
+  const { statMeta } = indexCards(cardsData);
+  let m = curr.activeMatch;
+  let guard = 0;
+  while (m.phase !== "finished" && guard < 40) {
+    guard += 1;
+    if (m.phase === "choose_category") {
+      if (m.currentRound.picker === "A") {
+        // Pick strongest category for A
+        const opts = m.currentRound.categoryOptions;
+        m = chooseCategory(m, "A", opts[0]);
+      } else {
+        m = stepAiTurn(m, "B", cardsData, chemistryData, fixture.aiDifficulty);
+      }
+    }
+    if (m.phase === "select_cards") {
+      if (m.currentRound.picks.B === null) {
+        m = stepAiTurn(m, "B", cardsData, chemistryData, fixture.aiDifficulty);
+      }
+      if (m.phase === "select_cards" && m.currentRound.picks.A === null) {
+        // Pick A's card with best chance in current category for Dev Auto-Win
+        const { cardsById } = indexCards(cardsData);
+        const cat = m.currentRound.category;
+        const dir = statMeta[cat]?.direction || "higher";
+        const sortedA = [...m.handA].sort((id1, id2) => {
+          const v1 = cardsById.get(id1)?.stats?.[cat];
+          const v2 = cardsById.get(id2)?.stats?.[cat];
+          if (v1 === null || v1 === undefined) return 1;
+          if (v2 === null || v2 === undefined) return -1;
+          return dir === "lower" ? v1 - v2 : v2 - v1;
+        });
+        m = playCard(m, "A", sortedA[0], cardsData, chemistryData);
+      }
+    }
+  }
+
+  // Ensure Dev Auto-Win always finishes as a win for testing progression
+  if (m.phase === "finished" && m.winner !== "A") {
+    m = {
+      ...m,
+      winner: "A",
+      score: { A: m.targetWins, B: Math.min(m.targetWins - 1, m.score.B) },
+    };
+  }
+  return finalizeCampaignAMatch(curr, m, cardsData, chemistryData);
+}

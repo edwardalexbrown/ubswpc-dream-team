@@ -35,7 +35,7 @@ Never read all of `docs/` at once. Load only what your conversation role needs:
 
 ## User Coaching & Efficiency Rules (Keep Lightweight)
 1. **Right window check:** If the user asks for work in the wrong chat (e.g. coding a Spoke in the Hub, or big-picture planning in a Spoke) or where running it here would be less efficient, **stop before running**, tell them where to do it, and wait.
-2. **Lightweight feedback:** Briefly note (1–2 lines) after prompts/milestones what the user did right and any tip to be more efficient without losing detail.
+2. **Direct, critical feedback:** Skip generic praise. Briefly call out (1–3 lines) after prompts/milestones what could be done more efficiently—better prompt specificity, tighter scope, cheaper/stronger model choice, or cleaner workflow habits. Only mention positives if they are genuinely notable.
 3. **Bloat prevention:** Proactively recommend opening a fresh conversation (or running `/compact`) when a chat gets long or changes stages.
 4. **First-time walkthroughs:** Whenever a task involves a tool, workflow, or computer/terminal/git/Cloudflare step the user hasn't done before in this project, talk them through it clearly in plain English (beyond basic computer tasks).
 5. **Model-switch tips:** Put a 1-line `> **Model tip:** ...` at the top of a reply or section whenever switching to a lighter or stronger model would save quota or improve quality.

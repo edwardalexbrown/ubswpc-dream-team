@@ -21,10 +21,18 @@ import {
   getDeckSpinCandidates,
   spinDeckReward,
   stepAiTurn,
+  formatDayKey,
 } from "../engine/index.js";
 import { runEngineTests } from "../engine/tests.js";
 import { renderCardLabTab } from "./card-lab.js";
 import { renderStarting7Tab } from "./starting7.js";
+import { renderBattleMobileTab } from "./battle-mobile.js";
+import {
+  renderDevInventoryBar,
+  renderCampaignATab,
+  renderCampaignBTab,
+  renderCampaignCTab,
+} from "./campaigns.js";
 
 const appState = {
   cardsData: null,
@@ -32,6 +40,8 @@ const appState = {
   cardsById: new Map(),
   statMeta: {},
   activeTab: "play",
+  fullscreenPlay: false,
+  playLaunchOpts: null,
   setup: {
     mode: "blind_draft",
     deckSize: 5,
@@ -68,6 +78,52 @@ const appState = {
     sortKey: "name",
     sortDir: "asc",
     selectedCardId: null,
+  },
+  devState: {
+    keys: 0,
+    packs: { total: 0, campaign: 0, bonus: 0, consolation: 0 },
+    exclusiveCards: [],
+    rewardLog: [],
+    simulatedDayKey: formatDayKey(new Date()),
+    dailyClaims: {},
+    ownedCardIds: [],
+    collectionManagerOpen: false,
+    collectionSearch: "",
+    collectionTierFilter: "All",
+  },
+  campaignState: {
+    poolA: "Mixed",
+    seedA: "2026",
+    runA: null,
+    inspectSquadA: false,
+    devSettingsAOpen: false,
+    devSettingsA: {
+      firstTeamBalance: "natural",
+      draftOfferSize: 3,
+      benchSize: 3,
+      guaranteeGk: false,
+      draftTierFilter: "all",
+      startingBucsPoints: 0,
+      bucsPointsPerWin: 3,
+      maxTacticalSubs: 1,
+      socialSkipCost: 2,
+      respinCost: 2,
+      rarityPrimeCost: 4,
+      rarityTalismanCost: 5,
+      chemDrillCost: 3,
+      benchUpgradeCost: 2,
+      aiDifficultyOverride: "escalating",
+      maxLives: 1,
+    },
+    tacticalSubOutId: "",
+    tacticalSubInId: "",
+    shopDrillPlayerA: "",
+    shopDrillPlayerB: "",
+    poolB: "Mixed",
+    seedB: "2026",
+    runB: null,
+    seedC: "2026",
+    runC: null,
   },
   testReport: null,
 };
@@ -497,7 +553,7 @@ function renderClubSquadView() {
       <div class="row" style="margin:10px 0;">
         <input id="squadSearch" type="text" placeholder="Search player or season..." value="${esc(s.search)}" />
         <select id="squadTierFilter">
-          ${["All", "Season", "Veteran", "Legacy", "EUSA", "Talisman", "Immortal"]
+          ${["All", "Career", "Prime", "EUSA", "Talisman", "Immortal"]
             .map((t) => `<option value="${t}" ${s.tierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
             .join("")}
         </select>
@@ -903,7 +959,7 @@ function renderInspectorTab() {
       for (const other of editions) {
         const atk = evaluatePairLink(selCard, other, "attack", appState.chemistryData, cfg);
         const def = evaluatePairLink(selCard, other, "defence", appState.chemistryData, cfg);
-        const score = (atk.tier + def.tier) * 1000 + atk.sharedMatches * 10 + (other.tier === "Veteran" ? 1 : 0);
+        const score = (atk.tier + def.tier) * 1000 + atk.sharedMatches * 10 + (other.tier === "Career" ? 1 : 0);
         if (!bestPick || score > bestPick.score) {
           bestPick = { other, atk, def, score };
         }
@@ -958,7 +1014,7 @@ function renderInspectorTab() {
       <div class="row" style="margin-bottom:8px;">
         <input id="insSearch" type="text" placeholder="Search player name..." value="${esc(ins.search)}" />
         <select id="insGender">${["All", "Open", "Female"].map((v) => `<option value="${v}" ${ins.gender === v ? "selected" : ""}>Pool: ${v}</option>`).join("")}</select>
-        <select id="insTier">${["All", "Season", "Veteran", "Legacy", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
+        <select id="insTier">${["All", "Career", "Prime", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
         <select id="insRole">
           <option value="All" ${ins.role === "All" ? "selected" : ""}>Role: All</option>
           <option value="GK" ${ins.role === "GK" ? "selected" : ""}>GK (incl. Hybrid)</option>
@@ -1057,20 +1113,90 @@ function renderTestsTab() {
   });
 }
 
+function applyRewardDelta(sourceLabel, delta = {}) {
+  const keys = Number(delta.keys || 0);
+  const packs = Number(delta.packs || 0);
+  const parts = [];
+  if (keys > 0) {
+    appState.devState.keys += keys;
+    parts.push(`+${keys} Key${keys === 1 ? "" : "s"}`);
+  }
+  if (packs > 0) {
+    appState.devState.packs.total += packs;
+    const pt = String(delta.packType || "").toLowerCase();
+    if (pt.includes("bonus")) appState.devState.packs.bonus += packs;
+    else if (pt.includes("consolation")) appState.devState.packs.consolation += packs;
+    else appState.devState.packs.campaign += packs;
+    parts.push(`+${packs} ${delta.packType || "Pack"}`);
+  }
+  if (delta.exclusiveCard) {
+    appState.devState.exclusiveCards.push(delta.exclusiveCard);
+    if (
+      delta.exclusiveCard.id &&
+      !appState.devState.ownedCardIds.includes(delta.exclusiveCard.id)
+    ) {
+      appState.devState.ownedCardIds.push(delta.exclusiveCard.id);
+    }
+    parts.push(`Exclusive Card: ${delta.exclusiveCard.name}`);
+  }
+  if (parts.length > 0) {
+    appState.devState.rewardLog.push(`${sourceLabel}: ${parts.join(", ")}`);
+  }
+}
+
+function getCampaignContext() {
+  return {
+    cardsData: appState.cardsData,
+    chemistryData: appState.chemistryData,
+    cardsById: appState.cardsById,
+    statMeta: appState.statMeta,
+    setup: appState.setup,
+    getRuntimeConfig,
+    devState: appState.devState,
+    campaignState: appState.campaignState,
+    applyRewardDelta,
+    onRender: render,
+  };
+}
+
 function render() {
+  const invEl = document.getElementById("devInventoryBar");
+  if (invEl && appState.cardsData && !appState.fullscreenPlay) {
+    renderDevInventoryBar(invEl, getCampaignContext());
+  }
+
   document.getElementById("tabPlay").classList.toggle("hidden", appState.activeTab !== "play");
+  document.getElementById("tabBattleMobile").classList.toggle("hidden", appState.activeTab !== "battle-mobile");
+  document.getElementById("tabCampaignA").classList.toggle("hidden", appState.activeTab !== "campaign-a");
+  document.getElementById("tabCampaignB").classList.toggle("hidden", appState.activeTab !== "campaign-b");
+  document.getElementById("tabCampaignC").classList.toggle("hidden", appState.activeTab !== "campaign-c");
   document.getElementById("tabStarting7").classList.toggle("hidden", appState.activeTab !== "starting7");
   document.getElementById("tabInspector").classList.toggle("hidden", appState.activeTab !== "inspector");
   document.getElementById("tabCardLab").classList.toggle("hidden", appState.activeTab !== "card-lab");
   document.getElementById("tabTests").classList.toggle("hidden", appState.activeTab !== "tests");
 
   document.getElementById("tabBtnPlay").classList.toggle("tab-active", appState.activeTab === "play");
+  document.getElementById("tabBtnBattleMobile").classList.toggle("tab-active", appState.activeTab === "battle-mobile");
+  document.getElementById("tabBtnCampaignA").classList.toggle("tab-active", appState.activeTab === "campaign-a");
+  document.getElementById("tabBtnCampaignB").classList.toggle("tab-active", appState.activeTab === "campaign-b");
+  document.getElementById("tabBtnCampaignC").classList.toggle("tab-active", appState.activeTab === "campaign-c");
   document.getElementById("tabBtnStarting7").classList.toggle("tab-active", appState.activeTab === "starting7");
   document.getElementById("tabBtnInspector").classList.toggle("tab-active", appState.activeTab === "inspector");
   document.getElementById("tabBtnCardLab").classList.toggle("tab-active", appState.activeTab === "card-lab");
   document.getElementById("tabBtnTests").classList.toggle("tab-active", appState.activeTab === "tests");
 
   if (appState.activeTab === "play") renderPlayTab();
+  else if (appState.activeTab === "battle-mobile") {
+    renderBattleMobileTab(document.getElementById("tabBattleMobile"), {
+      ...getCampaignContext(),
+      appState,
+      fullscreenPlay: appState.fullscreenPlay,
+      playLaunchOpts: appState.playLaunchOpts,
+    });
+  }
+  else if (appState.activeTab === "campaign-a") renderCampaignATab(document.getElementById("tabCampaignA"), getCampaignContext());
+  else if (appState.activeTab === "campaign-b") renderCampaignBTab(document.getElementById("tabCampaignB"), getCampaignContext());
+  else if (appState.activeTab === "campaign-c") renderCampaignCTab(document.getElementById("tabCampaignC"), getCampaignContext());
   else if (appState.activeTab === "starting7") {
     renderStarting7Tab(
       document.getElementById("tabStarting7"),
@@ -1085,6 +1211,21 @@ function render() {
 }
 
 async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const isFullscreenPlay = params.get("play") === "1" || params.get("mode") === "play";
+  if (isFullscreenPlay) {
+    appState.fullscreenPlay = true;
+    appState.activeTab = "battle-mobile";
+    appState.playLaunchOpts = {
+      draft: params.get("draft") === "1",
+      deckSize: params.get("deck") === "7" ? 7 : 5,
+      withBench: params.get("sub") === "1",
+      offerSize: params.get("offer") === "2" ? 2 : 3,
+    };
+    document.documentElement.classList.add("bm-fullscreen-play");
+    document.body.classList.add("bm-fullscreen-play");
+  }
+
   if (window.location.protocol === "file:") {
     document.getElementById("fileProtocolBanner").classList.remove("hidden");
   }
@@ -1109,9 +1250,18 @@ async function init() {
     const indexed = indexCards(appState.cardsData);
     appState.cardsById = indexed.cardsById;
     appState.statMeta = indexed.statMeta;
+    appState.devState.ownedCardIds = appState.cardsData.cards.map((c) => c.id);
 
     document.getElementById("datasetStatus").textContent =
       `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;
+    if (isFullscreenPlay) {
+      appState.activeTab = "battle-mobile";
+    } else if (params.get("autorun") === "tests") {
+      appState.activeTab = "tests";
+      appState.testReport = runEngineTests(appState.cardsData, appState.chemistryData);
+    } else if (params.get("tab")) {
+      appState.activeTab = params.get("tab");
+    }
     render();
   } catch (err) {
     const errEl = document.getElementById("loadError");

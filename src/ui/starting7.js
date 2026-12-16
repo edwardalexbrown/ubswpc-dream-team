@@ -1,9 +1,9 @@
 /**
  * Plain-UI Starting 7 Formation Builder tab for Dev Sandbox.
- * Reuses evaluatePairLink & DEFAULT_CONFIG from ../engine/index.js.
+ * Reuses evaluateStarting7, evaluateStarting7Edge & computeStarting7SquadStats from ../engine/index.js.
  */
 
-import { DEFAULT_CONFIG, mergeConfig, evaluatePairLink, evaluateStarting7, computeStarting7SquadStats } from "../engine/index.js";
+import { evaluateStarting7Edge, evaluateStarting7, computeStarting7SquadStats } from "../engine/index.js";
 
 const SLOTS = [
   { id: "pit", label: "Pit / CF", short: "CF", x: 400, y: 70, requiresGK: false },
@@ -76,14 +76,6 @@ const s7State = {
     const [a, b] = e.split("|");
     return edgeKey(a, b);
   })),
-  chemSettings: {
-    sameSeasonTier1Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier1Matches,
-    sameSeasonTier2Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier2Matches,
-    sameSeasonTier3Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier3Matches,
-    gkPerfectMatches: DEFAULT_CONFIG.chemThresholds.gkPerfectMatches,
-    gkDefenceMinTier: DEFAULT_CONFIG.gkDefenceMinTier,
-    captainAuraBonusTiers: DEFAULT_CONFIG.captainAuraBonusTiers,
-  },
   picker: {
     search: "",
     gender: "All",
@@ -105,21 +97,7 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-function getBuildConfig() {
-  return mergeConfig({
-    chemThresholds: {
-      ...DEFAULT_CONFIG.chemThresholds,
-      sameSeasonTier1Matches: Math.max(1, Number(s7State.chemSettings.sameSeasonTier1Matches) || 1),
-      sameSeasonTier2Matches: Math.max(1, Number(s7State.chemSettings.sameSeasonTier2Matches) || 4),
-      sameSeasonTier3Matches: Math.max(1, Number(s7State.chemSettings.sameSeasonTier3Matches) || 8),
-      gkPerfectMatches: Math.max(1, Number(s7State.chemSettings.gkPerfectMatches) || 5),
-    },
-    gkDefenceMinTier: Math.max(0, Math.min(3, Number(s7State.chemSettings.gkDefenceMinTier) || 0)),
-    captainAuraBonusTiers: Math.max(0, Math.min(3, Number(s7State.chemSettings.captainAuraBonusTiers) || 0)),
-  });
-}
-
-function evaluateEdge(slotAId, slotBId, cardsById, chemistryData, config) {
+function evaluateEdge(slotAId, slotBId, cardsById, chemistryData) {
   const cardAId = s7State.lineup[slotAId];
   const cardBId = s7State.lineup[slotBId];
   const cardA = cardAId ? cardsById.get(cardAId) : null;
@@ -132,7 +110,6 @@ function evaluateEdge(slotAId, slotBId, cardsById, chemistryData, config) {
       tier: 0,
       isGkPerfect: false,
       sharedMatches: 0,
-      sharedSeasons: 0,
       overlappingSeasons: [],
       sharedTeams: [],
       reason: "Assign both connected slots to evaluate chemistry",
@@ -141,34 +118,25 @@ function evaluateEdge(slotAId, slotBId, cardsById, chemistryData, config) {
     };
   }
 
-  const ab = evaluatePairLink(cardA, cardB, "defence", chemistryData, config);
-  const ba = evaluatePairLink(cardB, cardA, "defence", chemistryData, config);
-
-  const abGkPerf = Boolean(ab.roleBonus && ab.roleBonus.includes("gk_perfect"));
-  const baGkPerf = Boolean(ba.roleBonus && ba.roleBonus.includes("gk_perfect"));
-  const isGkPerfect = abGkPerf || baGkPerf;
-
-  const primary =
-    ab.tier > ba.tier || (ab.tier === ba.tier && ab.sharedMatches >= ba.sharedMatches)
-      ? ab
-      : ba;
-
-  let linkType = "none";
-  if (isGkPerfect) linkType = "gkPerfect";
-  else if (primary.tier >= 2) linkType = "tier23";
-  else if (primary.tier === 1) linkType = "tier1";
+  const edge = evaluateStarting7Edge(slotAId, cardA, slotBId, cardB, chemistryData);
+  const linkType =
+    edge.tier === "perfect"
+      ? "gkPerfect"
+      : edge.tier === "green"
+      ? "tier23"
+      : edge.tier === "orange"
+      ? "tier1"
+      : "none";
 
   return {
     empty: false,
     linkType,
-    tier: primary.tier,
-    isGkPerfect,
-    sharedMatches: primary.sharedMatches,
-    sharedSeasons: primary.sharedSeasons,
-    overlappingSeasons: primary.overlappingSeasons || [],
-    sharedTeams: primary.sharedTeams || [],
-    roleBonus: primary.roleBonus || ba.roleBonus || null,
-    reason: primary.reason,
+    tier: edge.pts,
+    isGkPerfect: edge.tier === "perfect",
+    sharedMatches: edge.sharedMatches ?? 0,
+    overlappingSeasons: edge.overlappingSeasons || [],
+    sharedTeams: edge.sharedTeams || [],
+    reason: edge.reason,
     cardA,
     cardB,
   };
@@ -236,10 +204,10 @@ function fillRandomValid7(cards) {
 }
 
 function linkTypeLabel(linkType) {
-  if (linkType === "gkPerfect") return "GK Perfect Link";
-  if (linkType === "tier23") return "Tier 2/3 Link";
-  if (linkType === "tier1") return "Tier 1 Link";
-  return "No Link";
+  if (linkType === "gkPerfect") return "Perfect (3 pts)";
+  if (linkType === "tier23") return "Green (2 pts)";
+  if (linkType === "tier1") return "Orange (1 pt)";
+  return "Dead (0 pts)";
 }
 
 function renderLinkInspector(edgeEvaluations) {
@@ -291,7 +259,6 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
   if (!container || !cardsData || !chemistryData) return;
 
   const cards = cardsData.cards || [];
-  const config = getBuildConfig();
 
   // Evaluate Starting 7 using pure-JS engine helper
   const slotCards = {};
@@ -338,7 +305,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
         cardB,
       };
     } else {
-      ev = evaluateEdge(a, b, cardsById, chemistryData, config);
+      ev = evaluateEdge(a, b, cardsById, chemistryData);
       ev.a = a;
       ev.b = b;
       ev.key = key;
@@ -477,7 +444,6 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
             <button type="button" id="s7ResetColors">Reset Colours</button>
             <button type="button" id="s7ResetEdges">Reset Default Map</button>
             <button type="button" id="s7AllEdges">Connect All (21)</button>
-            <button type="button" id="s7ResetChem">Reset Chem Rules</button>
           </div>
         </div>
 
@@ -485,27 +451,19 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           <div>
             <strong>1. Link Type Colours</strong>
             <div class="row" style="margin-top:6px;gap:12px;">
-              <label>No Link <input type="color" id="s7ColorNone" value="${esc(s7State.colors.none)}" /></label>
-              <label>Tier 1 <input type="color" id="s7ColorTier1" value="${esc(s7State.colors.tier1)}" /></label>
-              <label>Tier 2/3 <input type="color" id="s7ColorTier23" value="${esc(s7State.colors.tier23)}" /></label>
-              <label>GK Perfect <input type="color" id="s7ColorGkPerfect" value="${esc(s7State.colors.gkPerfect)}" /></label>
+              <label>Dead (0) <input type="color" id="s7ColorNone" value="${esc(s7State.colors.none)}" /></label>
+              <label>Orange (1) <input type="color" id="s7ColorTier1" value="${esc(s7State.colors.tier1)}" /></label>
+              <label>Green (2) <input type="color" id="s7ColorTier23" value="${esc(s7State.colors.tier23)}" /></label>
+              <label>Perfect (3) <input type="color" id="s7ColorGkPerfect" value="${esc(s7State.colors.gkPerfect)}" /></label>
             </div>
-
-            <div style="margin-top:12px;">
-              <strong>2. Who Links to Whom (Chemistry Rules)</strong>
-              <div class="row" style="margin-top:6px;gap:10px;">
-                <label>T1 Matches: <input type="number" id="s7T1Matches" min="1" max="20" style="width:58px;" value="${s7State.chemSettings.sameSeasonTier1Matches}" /></label>
-                <label>T2 Matches: <input type="number" id="s7T2Matches" min="1" max="20" style="width:58px;" value="${s7State.chemSettings.sameSeasonTier2Matches}" /></label>
-                <label>T3 Matches: <input type="number" id="s7T3Matches" min="1" max="30" style="width:58px;" value="${s7State.chemSettings.sameSeasonTier3Matches}" /></label>
-                <label>GK Perfect (m≥): <input type="number" id="s7GkPerfect" min="1" max="30" style="width:58px;" value="${s7State.chemSettings.gkPerfectMatches}" /></label>
-                <label>GK Defence Unit Min Tier: <input type="number" id="s7GkMinTier" min="0" max="3" style="width:58px;" value="${s7State.chemSettings.gkDefenceMinTier}" /></label>
-                <label>Captain Aura (+Tiers): <input type="number" id="s7CapAura" min="0" max="3" style="width:58px;" value="${s7State.chemSettings.captainAuraBonusTiers}" /></label>
-              </div>
+            <div class="muted" style="margin-top:10px;">
+              Standard: Orange (shared season), Green (shared game), Perfect (both scored).<br/>
+              Prime: Green (shared era), Perfect (shared game). GK slot capped at Green (2).
             </div>
           </div>
 
           <div>
-            <strong>3. Position Link Map (${s7State.activeEdges.size} / 21 active)</strong>
+            <strong>2. Position Link Map (${s7State.activeEdges.size} / 21 active)</strong>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;margin-top:6px;font-size:12px;">
               ${ALL_POSSIBLE_EDGES.map((e) => {
                 const sA = SLOT_BY_ID.get(e.a);
@@ -559,12 +517,12 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           </div>
           <div class="row" style="justify-content:space-between;margin-top:8px;font-size:12px;">
             <div class="row" style="gap:10px;">
-              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.none)};vertical-align:middle;"></span> No Link</span>
-              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.tier1)};vertical-align:middle;"></span> Tier 1</span>
-              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.tier23)};vertical-align:middle;"></span> Tier 2/3</span>
-              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.gkPerfect)};vertical-align:middle;"></span> GK Perfect (5+m)</span>
+              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.none)};vertical-align:middle;"></span> Dead (0)</span>
+              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.tier1)};vertical-align:middle;"></span> Orange (1)</span>
+              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.tier23)};vertical-align:middle;"></span> Green (2)</span>
+              <span><span style="display:inline-block;width:12px;height:4px;background:${esc(s7State.colors.gkPerfect)};vertical-align:middle;"></span> Perfect (3)</span>
             </div>
-            <span class="muted">Global Max 1 copy per playerId</span>
+            <span class="muted">GK slot capped at Green (2) · Prime: Green (era) / Perfect (shared game) · Max 1 copy/playerId</span>
           </div>
         </div>
 
@@ -795,19 +753,10 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     });
   }
 
-  for (const [id, key] of [
-    ["s7T1Matches", "sameSeasonTier1Matches"],
-    ["s7T2Matches", "sameSeasonTier2Matches"],
-    ["s7T3Matches", "sameSeasonTier3Matches"],
-    ["s7GkPerfect", "gkPerfectMatches"],
-    ["s7GkMinTier", "gkDefenceMinTier"],
-    ["s7CapAura", "captainAuraBonusTiers"],
-  ]) {
-    document.getElementById(id)?.addEventListener("change", (e) => {
-      s7State.chemSettings[key] = Number(e.target.value);
-      rerender();
-    });
-  }
+  document.getElementById("s7AllEdges")?.addEventListener("click", () => {
+    s7State.activeEdges = new Set(ALL_POSSIBLE_EDGES.map((e) => e.key));
+    rerender();
+  });
 
   container.querySelectorAll(".s7-edge-toggle").forEach((cb) => {
     cb.addEventListener("change", (e) => {
@@ -827,21 +776,6 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
       const [a, b] = e.split("|");
       return edgeKey(a, b);
     }));
-    rerender();
-  });
-  document.getElementById("s7AllEdges")?.addEventListener("click", () => {
-    s7State.activeEdges = new Set(ALL_POSSIBLE_EDGES.map((e) => e.key));
-    rerender();
-  });
-  document.getElementById("s7ResetChem")?.addEventListener("click", () => {
-    s7State.chemSettings = {
-      sameSeasonTier1Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier1Matches,
-      sameSeasonTier2Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier2Matches,
-      sameSeasonTier3Matches: DEFAULT_CONFIG.chemThresholds.sameSeasonTier3Matches,
-      gkPerfectMatches: DEFAULT_CONFIG.chemThresholds.gkPerfectMatches,
-      gkDefenceMinTier: DEFAULT_CONFIG.gkDefenceMinTier,
-      captainAuraBonusTiers: DEFAULT_CONFIG.captainAuraBonusTiers,
-    };
     rerender();
   });
 }

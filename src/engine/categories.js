@@ -2,7 +2,7 @@
  * Anti-dud category evaluation, cross-bucket 1-of-2 selection, and auto-draw rules.
  */
 
-import { mergeConfig } from "./config.js";
+import { mergeConfig, configForSide } from "./config.js";
 import { pickRandom } from "./rng.js";
 import {
   getBestCardChemistry,
@@ -16,6 +16,8 @@ import {
  */
 export function evaluateCategoryMatchup(statKey, handA, handB, statMeta, chemistry, rawConfig) {
   const config = mergeConfig(rawConfig);
+  const cfgA = configForSide(config, "A");
+  const cfgB = configForSide(config, "B");
   const meta = statMeta?.[statKey];
   if (!meta) {
     return {
@@ -35,13 +37,13 @@ export function evaluateCategoryMatchup(statKey, handA, handB, statMeta, chemist
   }
 
   const scoresA = handA.map((card) => {
-    const chem = getBestCardChemistry(card, handA, statKey, statMeta, chemistry, config);
-    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, config).battleScore;
+    const chem = getBestCardChemistry(card, handA, statKey, statMeta, chemistry, cfgA);
+    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, cfgA).battleScore;
   });
 
   const scoresB = handB.map((card) => {
-    const chem = getBestCardChemistry(card, handB, statKey, statMeta, chemistry, config);
-    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, config).battleScore;
+    const chem = getBestCardChemistry(card, handB, statKey, statMeta, chemistry, cfgB);
+    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, cfgB).battleScore;
   });
 
   const nonNullA = scoresA.filter((s) => s !== null).length;

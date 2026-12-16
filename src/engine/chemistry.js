@@ -52,9 +52,13 @@ function buildLinkReason(
   isGkBonus,
   isGkPerfect,
   isCaptainAura,
-  isCaptainSquad
+  isCaptainSquad,
+  isChemDrill = false
 ) {
   const parts = [];
+  if (isChemDrill) {
+    parts.push("Chemistry Drill (Run Link)");
+  }
   if (isGkPerfect) {
     parts.push(`GK Perfect Link (${m} shared matches, Defence)`);
   } else if (isGkBonus) {
@@ -189,6 +193,15 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
   let isGkPerfect = false;
   let isCaptainAura = false;
   let isCaptainSquad = false;
+  let isChemDrill = false;
+
+  const pairKey = getPairKey(card.playerId, partner.playerId);
+  const drillTier = config.runLinks?.[pairKey] || chemistry?.runLinks?.[pairKey] || 0;
+  if (drillTier > 0) {
+    tier = Math.max(tier, Math.min(3, drillTier));
+    isChemDrill = true;
+    roleTags.push("chemistry_drill");
+  }
 
   if (overlapSeasons.length > 0 && bucket === "defence" && (card.isGK || partner.isGK)) {
     if (m >= th.gkPerfectMatches) {
@@ -256,7 +269,8 @@ export function evaluatePairLink(card, partner, bucket, chemistry, rawConfig) {
       isGkBonus,
       isGkPerfect,
       isCaptainAura,
-      isCaptainSquad
+      isCaptainSquad,
+      isChemDrill
     ),
   };
 }
@@ -390,7 +404,7 @@ export const STARTING7_LINKS = {
   pit: ["lw", "rw", "ld", "rd"],
 };
 
-function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
+export function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
   if (!cardA || !cardB) {
     return {
       pts: 0,
@@ -429,11 +443,9 @@ function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
 
   const pairData = getPairData(chemistryData, cardA.playerId, cardB.playerId);
   const bySeason = pairData?.bySeason || {};
-  const aIsFirst = cardA.playerId < cardB.playerId;
 
   let m = 0;
   let bothScored = 0;
-  let gkOutfielderScored = 0;
   const sharedTeamsSet = new Set();
 
   for (const sk of overlapSeasons) {
@@ -444,29 +456,53 @@ function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
     for (const tk of sData.t || []) {
       sharedTeamsSet.add(tk);
     }
-
-    const aIsGK = slotA === "gk" && Boolean(cardA.isGK);
-    const bIsGK = slotB === "gk" && Boolean(cardB.isGK);
-    if (aIsGK && !bIsGK) {
-      gkOutfielderScored += aIsFirst ? sData.bScored || 0 : sData.aScored || 0;
-    } else if (bIsGK && !aIsGK) {
-      gkOutfielderScored += aIsFirst ? sData.aScored || 0 : sData.bScored || 0;
-    }
   }
 
   const sharedTeams = [...sharedTeamsSet].sort();
+  const touchesGkSlot = slotA === "gk" || slotB === "gk";
+  const isPrimeCard = (c) => c?.type === "prime" || c?.tier === "Prime";
+  const hasPrime = isPrimeCard(cardA) || isPrimeCard(cardB);
 
-  if (bothScored >= 1 || gkOutfielderScored >= 1) {
+  if (hasPrime) {
+    if (m >= 1) {
+      if (touchesGkSlot) {
+        return {
+          pts: 2,
+          tier: "green",
+          sharedMatches: m,
+          overlappingSeasons: overlapSeasons,
+          sharedTeams,
+          reason: `Green Link (GK slot cap): Prime shared match (${m}m in ${overlapSeasons.join(", ")})`,
+        };
+      }
+      return {
+        pts: 3,
+        tier: "perfect",
+        sharedMatches: m,
+        overlappingSeasons: overlapSeasons,
+        sharedTeams,
+        reason: `Perfect Link (Prime): ${m} shared match${m === 1 ? "" : "es"} in ${overlapSeasons.join(", ")}`,
+      };
+    }
+
+    return {
+      pts: 2,
+      tier: "green",
+      sharedMatches: m,
+      overlappingSeasons: overlapSeasons,
+      sharedTeams,
+      reason: `Green Link (Prime era): shared season (${overlapSeasons.join(", ")})`,
+    };
+  }
+
+  if (bothScored >= 1 && !touchesGkSlot) {
     return {
       pts: 3,
       tier: "perfect",
       sharedMatches: m,
       overlappingSeasons: overlapSeasons,
       sharedTeams,
-      reason:
-        gkOutfielderScored >= 1 && bothScored === 0
-          ? `Perfect Link: outfielder scored in shared GK match (${overlapSeasons.join(", ")})`
-          : `Perfect Link: both scored in shared match (${overlapSeasons.join(", ")})`,
+      reason: `Perfect Link: both scored in shared match (${overlapSeasons.join(", ")})`,
     };
   }
 
@@ -477,7 +513,10 @@ function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData) {
       sharedMatches: m,
       overlappingSeasons: overlapSeasons,
       sharedTeams,
-      reason: `Green Link: ${m} shared match${m === 1 ? "" : "es"} (${overlapSeasons.join(", ")})`,
+      reason:
+        bothScored >= 1 && touchesGkSlot
+          ? `Green Link (GK slot cap): ${m} shared match${m === 1 ? "" : "es"} (${overlapSeasons.join(", ")})`
+          : `Green Link: ${m} shared match${m === 1 ? "" : "es"} (${overlapSeasons.join(", ")})`,
     };
   }
 

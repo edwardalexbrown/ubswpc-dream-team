@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UBSWPC Dream Team — Stage 1 Dev Sandbox</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>UBSWPC Dream Team — Stage 2 Dev Sandbox</title>
   <link rel="stylesheet" href="./card-lab.css" />
   <style>
     :root {
@@ -108,7 +110,26 @@
     .hidden { display: none !important; }
     details summary { cursor: pointer; font-weight: 600; }
     label { display: inline-flex; align-items: center; gap: 5px; }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .cal-day {
+      border: 1px solid var(--border);
+      padding: 6px;
+      font-size: 11px;
+      background: #fff;
+      min-height: 54px;
+    }
+    .cal-day-active { border: 2px solid var(--accent); background: #e8f1fa; }
+    .cal-day-done { background: #eef4ee; border-color: #9dc3a5; }
+    .cal-day-match { border-left: 3px solid var(--accent); }
+    .cal-day-training { border-left: 3px solid var(--ok); }
+    .cal-day-social { border-left: 3px solid var(--warn); }
   </style>
+  <link rel="stylesheet" href="./battle-mobile.css" />
 </head>
 <body>
   <div class="container">
@@ -119,11 +140,15 @@
 
     <div class="topbar">
       <div>
-        <h1>UBSWPC Dream Team — Dev Sandbox (Stage 1)</h1>
+        <h1>UBSWPC Dream Team — Dev Sandbox (Stage 2)</h1>
         <div id="datasetStatus" class="muted">Loading card &amp; chemistry datasets...</div>
       </div>
       <div class="tabs">
         <button id="tabBtnPlay" class="tab-active" data-tab="play">Play vs AI (Head-to-Head)</button>
+        <button id="tabBtnBattleMobile" data-tab="battle-mobile">Battle UI (Mobile)</button>
+        <button id="tabBtnCampaignA" data-tab="campaign-a">Campaign A: Monthly</button>
+        <button id="tabBtnCampaignB" data-tab="campaign-b">Campaign B: Collection</button>
+        <button id="tabBtnCampaignC" data-tab="campaign-c">Campaign C: Daily</button>
         <button id="tabBtnStarting7" data-tab="starting7">Starting 7</button>
         <button id="tabBtnInspector" data-tab="inspector">Card Inspector</button>
         <button id="tabBtnCardLab" data-tab="card-lab">Card Lab</button>
@@ -131,9 +156,15 @@
       </div>
     </div>
 
+    <div id="devInventoryBar" class="panel"></div>
+
     <div id="loadError" class="alert alert-err hidden"></div>
 
     <section id="tabPlay"></section>
+    <section id="tabBattleMobile" class="hidden"></section>
+    <section id="tabCampaignA" class="hidden"></section>
+    <section id="tabCampaignB" class="hidden"></section>
+    <section id="tabCampaignC" class="hidden"></section>
     <section id="tabStarting7" class="hidden"></section>
     <section id="tabInspector" class="hidden"></section>
     <section id="tabCardLab" class="hidden"></section>

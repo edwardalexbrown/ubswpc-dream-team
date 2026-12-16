@@ -3,7 +3,7 @@
  */
 
 import { mergeConfig } from "./config.js";
-import { normalizeSeed, nextInt, pickRandom, shuffleArray } from "./rng.js";
+import { normalizeSeed, nextRandom, nextInt, pickRandom, shuffleArray } from "./rng.js";
 
 /**
  * Filter cards by pool ("Open", "Female", or "Mixed").
@@ -61,7 +61,16 @@ export function sanitizeCard(card, { revealStats = false } = {}) {
   };
 }
 
-function buildOffer(poolCards, pickedPlayerIds, excludePlayerIds, offerSize, forceGk, rngState) {
+function buildOffer(
+  poolCards,
+  pickedPlayerIds,
+  excludePlayerIds,
+  offerSize,
+  forceGk,
+  rngState,
+  firstTeamWeight = null,
+  playerTeamMap = null
+) {
   const excluded = new Set([...(pickedPlayerIds || []), ...(excludePlayerIds || [])]);
   const available = poolCards.filter((c) => !excluded.has(c.playerId));
 
@@ -94,16 +103,47 @@ function buildOffer(poolCards, pickedPlayerIds, excludePlayerIds, offerSize, for
   }
 
   const remainingPlayers = [...byPlayer.keys()].filter((pid) => !chosenPlayers.has(pid));
-  const shuffledPlayers = shuffleArray(remainingPlayers, state);
-  state = shuffledPlayers.rngState;
 
-  for (const pid of shuffledPlayers.items) {
-    if (chosen.length >= offerSize) break;
-    const candidates = byPlayer.get(pid);
-    const cPick = pickRandom(candidates, state);
-    state = cPick.rngState;
-    chosen.push(cPick.item.id);
-    chosenPlayers.add(pid);
+  if (typeof firstTeamWeight === "number" && Number.isFinite(firstTeamWeight) && playerTeamMap) {
+    const firstPids = [];
+    const secondPids = [];
+    for (const pid of remainingPlayers) {
+      if (playerTeamMap[pid] === "1s") firstPids.push(pid);
+      else secondPids.push(pid);
+    }
+    const shuf1 = shuffleArray(firstPids, state);
+    const shuf2 = shuffleArray(secondPids, shuf1.rngState);
+    state = shuf2.rngState;
+    let i1 = 0;
+    let i2 = 0;
+
+    while (chosen.length < offerSize && (i1 < shuf1.items.length || i2 < shuf2.items.length)) {
+      const r = nextRandom(state);
+      state = r.rngState;
+      const wantFirst = r.value < firstTeamWeight;
+      let pid;
+      if ((wantFirst && i1 < shuf1.items.length) || i2 >= shuf2.items.length) {
+        pid = shuf1.items[i1++];
+      } else {
+        pid = shuf2.items[i2++];
+      }
+      const cPick = pickRandom(byPlayer.get(pid), state);
+      state = cPick.rngState;
+      chosen.push(cPick.item.id);
+      chosenPlayers.add(pid);
+    }
+  } else {
+    const shuffledPlayers = shuffleArray(remainingPlayers, state);
+    state = shuffledPlayers.rngState;
+
+    for (const pid of shuffledPlayers.items) {
+      if (chosen.length >= offerSize) break;
+      const candidates = byPlayer.get(pid);
+      const cPick = pickRandom(candidates, state);
+      state = cPick.rngState;
+      chosen.push(cPick.item.id);
+      chosenPlayers.add(pid);
+    }
   }
 
   // Shuffle offer order so a forced GK isn't always slot 0
@@ -115,7 +155,7 @@ function buildOffer(poolCards, pickedPlayerIds, excludePlayerIds, offerSize, for
 }
 
 /**
- * Start a Blind Draft session for one player (3 hidden-stat candidates per pick).
+ * Start a Blind Draft session for one player (3 hidden-stat candidates per pick by default).
  */
 export function createBlindDraftState({
   cards,
@@ -124,11 +164,18 @@ export function createBlindDraftState({
   excludePlayerIds = [],
   seed,
   config: rawConfig,
+  offerSize,
+  guaranteeGk = true,
+  firstPickGkOfferSize = 0,
+  excludePureGkAfterFirst = false,
+  firstTeamWeight = null,
+  playerTeamMap = null,
 }) {
   if (deckSize !== 5 && deckSize !== 7) {
     throw new Error(`deckSize must be 5 or 7, got ${deckSize}`);
   }
   const config = mergeConfig(rawConfig);
+  const resolvedOfferSize = offerSize ?? config.blindDraftOfferSize;
   const poolCards = filterPool(cards, pool);
   const excluded = new Set(excludePlayerIds || []);
   const uniquePlayers = new Set(
@@ -142,7 +189,10 @@ export function createBlindDraftState({
   }
 
   let rngState = normalizeSeed(seed);
-  const hasGk = poolCards.some((c) => c.isGK && !excluded.has(c.playerId));
+  const hasGk =
+    !firstPickGkOfferSize &&
+    guaranteeGk &&
+    poolCards.some((c) => c.isGK && !excluded.has(c.playerId));
   let guaranteedGkSlot = -1;
   if (hasGk) {
     const slotPick = nextInt(rngState, deckSize);
@@ -150,18 +200,34 @@ export function createBlindDraftState({
     rngState = slotPick.rngState;
   }
 
+  const pick1Cards =
+    firstPickGkOfferSize > 0 ? poolCards.filter((c) => c.isGK) : poolCards;
+  const pick1OfferSize =
+    firstPickGkOfferSize > 0 ? firstPickGkOfferSize : resolvedOfferSize;
+
   const firstOffer = buildOffer(
-    poolCards,
+    pick1Cards,
     [],
     excludePlayerIds,
-    config.blindDraftOfferSize,
+    pick1OfferSize,
     guaranteedGkSlot === 0,
-    rngState
+    rngState,
+    firstTeamWeight,
+    playerTeamMap
   );
 
   return {
     pool,
     deckSize,
+    offerSize: resolvedOfferSize,
+    guaranteeGk: Boolean(guaranteeGk),
+    firstPickGkOfferSize: Number(firstPickGkOfferSize) || 0,
+    excludePureGkAfterFirst: Boolean(excludePureGkAfterFirst),
+    firstTeamWeight:
+      typeof firstTeamWeight === "number" && Number.isFinite(firstTeamWeight)
+        ? firstTeamWeight
+        : null,
+    playerTeamMap: playerTeamMap || null,
     excludePlayerIds: [...excluded],
     pickedIds: [],
     pickedPlayerIds: [],
@@ -185,6 +251,7 @@ export function pickDraftCandidate(draftState, cardId, cards, rawConfig) {
   }
 
   const config = mergeConfig(rawConfig);
+  const resolvedOfferSize = draftState.offerSize ?? config.blindDraftOfferSize;
   const poolCards = filterPool(cards, draftState.pool);
   const card = poolCards.find((c) => c.id === cardId);
   if (!card) {
@@ -217,14 +284,23 @@ export function pickDraftCandidate(draftState, cardId, cards, rawConfig) {
   }
 
   const nextPickIndex = pickedIds.length;
-  const forceGk = !offeredGkAlready && nextPickIndex === draftState.guaranteedGkSlot;
+  const forceGk =
+    !draftState.firstPickGkOfferSize &&
+    draftState.guaranteeGk !== false &&
+    !offeredGkAlready &&
+    nextPickIndex === draftState.guaranteedGkSlot;
+  const nextOfferCards = draftState.excludePureGkAfterFirst
+    ? poolCards.filter((c) => !c.isGK || c.isHybridGK)
+    : poolCards;
   const nextOffer = buildOffer(
-    poolCards,
+    nextOfferCards,
     pickedPlayerIds,
     draftState.excludePlayerIds,
-    config.blindDraftOfferSize,
+    resolvedOfferSize,
     forceGk,
-    draftState.rngState
+    draftState.rngState,
+    draftState.firstTeamWeight ?? null,
+    draftState.playerTeamMap ?? null
   );
 
   return {
@@ -248,6 +324,8 @@ export function autoDraftDeck({
   excludePlayerIds = [],
   seed,
   config,
+  offerSize,
+  guaranteeGk = true,
 }) {
   let state = createBlindDraftState({
     cards,
@@ -256,6 +334,8 @@ export function autoDraftDeck({
     excludePlayerIds,
     seed,
     config,
+    offerSize,
+    guaranteeGk,
   });
 
   while (!state.complete) {

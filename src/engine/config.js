@@ -35,12 +35,45 @@ export const DEFAULT_CONFIG = Object.freeze({
   blindDraftOfferSize: 3,
   percentCappedStats: Object.freeze(["winRate", "awayWinRate"]),
   signedStats: Object.freeze(["goalDiffPerGame"]),
+  runLinks: Object.freeze({}),
+  campaign: Object.freeze({
+    bucsPointsPerWin: 3,
+    socialSkipCost: 2,
+    chemistryDrillTier: 3,
+    shopCosts: Object.freeze({
+      respinPlayer: 2,
+      buyRarityPrime: 4,
+      buyRarityEusa: 4,
+      buyRarityTalisman: 5,
+      buyRarityImmortal: 5,
+      chemistryDrill: 3,
+      benchUpgrade: 2,
+    }),
+    campaignADeckSize: 7,
+    campaignABenchSize: 3,
+    campaignAMatches: 6,
+    campaignADraftOfferSize: 3,
+    campaignAGuaranteeGk: false,
+    campaignAFirstTeamWeight: null,
+    campaignADraftTierFilter: "all",
+    campaignAStartingBucsPoints: 0,
+    campaignAMaxTacticalSubs: 1,
+    campaignAMaxLives: 1,
+    campaignAAiDifficultyOverride: "escalating",
+    campaignBDeckSize: 5,
+    campaignBMatches: 6,
+    campaignBMatchesPerDraft: 2,
+    campaignBMinOwnedPlayers: 20,
+    campaignBRewardKeys: 2,
+    campaignCDeckSize: 7,
+  }),
 });
 
 /**
  * Merge partial overrides with DEFAULT_CONFIG without mutating defaults.
  */
 export function mergeConfig(overrides = {}) {
+  const defaultCampaign = DEFAULT_CONFIG.campaign;
   if (!overrides || typeof overrides !== "object") {
     return {
       ...DEFAULT_CONFIG,
@@ -48,6 +81,11 @@ export function mergeConfig(overrides = {}) {
       chemThresholds: { ...DEFAULT_CONFIG.chemThresholds },
       percentCappedStats: [...DEFAULT_CONFIG.percentCappedStats],
       signedStats: [...DEFAULT_CONFIG.signedStats],
+      runLinks: {},
+      campaign: {
+        ...defaultCampaign,
+        shopCosts: { ...defaultCampaign.shopCosts },
+      },
     };
   }
 
@@ -68,5 +106,29 @@ export function mergeConfig(overrides = {}) {
     signedStats: Array.isArray(overrides.signedStats)
       ? [...overrides.signedStats]
       : [...DEFAULT_CONFIG.signedStats],
+    runLinks:
+      overrides.runLinks && typeof overrides.runLinks === "object"
+        ? { ...overrides.runLinks }
+        : {},
+    campaign: {
+      ...defaultCampaign,
+      ...(overrides.campaign || {}),
+      shopCosts: {
+        ...defaultCampaign.shopCosts,
+        ...(overrides.campaign?.shopCosts || {}),
+      },
+    },
+  };
+}
+
+/**
+ * Return a side-scoped config view so Player A's run-only Chemistry Drill links never leak to Player B.
+ */
+export function configForSide(config, side) {
+  if (!config) return config;
+  if (side === "A") return config;
+  return {
+    ...config,
+    runLinks: {},
   };
 }

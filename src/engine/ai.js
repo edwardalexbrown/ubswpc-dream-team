@@ -1,7 +1,9 @@
 /**
- * Local AI opponent for Head-to-Head playtesting ("random", "club_knowledge", "optimal").
+ * Local AI opponent for Head-to-Head & Solo Campaigns
+ * ("random", "club_knowledge", "optimal", "campaign_easy", "campaign_medium", "campaign_hard").
  */
 
+import { configForSide } from "./config.js";
 import { pickRandom, nextRandom } from "./rng.js";
 import { getBestCardChemistry, computeBattleScore, compareBattleScores } from "./chemistry.js";
 import { indexCards, chooseCategory, playCard } from "./match.js";
@@ -41,8 +43,17 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
   if (options.length === 0) {
     throw new Error("No category options available for AI");
   }
-  if (options.length === 1 || difficulty === "random") {
-    return pickRandom(options, state.rngState).item;
+  if (options.length === 1 || difficulty === "random" || difficulty === "campaign_easy") {
+    const pickSeed = ((state.rngState || 1) ^ ((state.attemptNumber || 1) * 2654435761)) >>> 0;
+    return pickRandom(options, pickSeed).item;
+  }
+
+  if (difficulty === "campaign_medium") {
+    const flipSeed = ((state.rngState || 1) ^ ((state.attemptNumber || 1) * 2654435761)) >>> 0;
+    const roll = nextRandom(flipSeed);
+    if (roll.value >= 0.55) {
+      return pickRandom(options, roll.rngState).item;
+    }
   }
 
   const { cardsById, statMeta, cards } = indexCards(cardsData);
@@ -50,6 +61,8 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
   const oppIds = aiSide === "A" ? state.handB : state.handA;
   const aiHand = aiIds.map((id) => cardsById.get(id));
   const oppHand = oppIds.map((id) => cardsById.get(id));
+  const aiCfg = configForSide(state.config, aiSide);
+  const oppCfg = configForSide(state.config, aiSide === "A" ? "B" : "A");
 
   let bestCat = options[0];
   let bestVal = -Infinity;
@@ -60,12 +73,12 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
 
     if (difficulty === "optimal") {
       const oppScores = oppHand.map(
-        (c) => getCardRoundScore(c, oppHand, cat, statMeta, chemistry, state.config).battleScore
+        (c) => getCardRoundScore(c, oppHand, cat, statMeta, chemistry, oppCfg).battleScore
       );
       let bestCardWinRate = 0;
       let totalWinRate = 0;
       for (const aiCard of aiHand) {
-        const aiScore = getCardRoundScore(aiCard, aiHand, cat, statMeta, chemistry, state.config).battleScore;
+        const aiScore = getCardRoundScore(aiCard, aiHand, cat, statMeta, chemistry, aiCfg).battleScore;
         let wins = 0;
         for (const os of oppScores) {
           const cmp = compareBattleScores(aiScore, os, direction);
@@ -78,9 +91,9 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
       }
       score = bestCardWinRate * 0.65 + (totalWinRate / Math.max(1, aiHand.length)) * 0.35;
     } else {
-      // "club_knowledge": evaluates only AI's own hand against pool percentiles
+      // "club_knowledge", "campaign_medium", "campaign_hard": evaluates ONLY AI's own hand against pool percentiles
       const pcts = aiHand.map((c) => {
-        const { battleScore } = getCardRoundScore(c, aiHand, cat, statMeta, chemistry, state.config);
+        const { battleScore } = getCardRoundScore(c, aiHand, cat, statMeta, chemistry, aiCfg);
         return computePercentileScore(battleScore, cat, cards, direction);
       });
       const peak = Math.max(...pcts);
@@ -115,18 +128,22 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
   const aiHand = aiIds.map((id) => cardsById.get(id));
   const oppIds = aiSide === "A" ? state.handB : state.handA;
   const oppHand = oppIds.map((id) => cardsById.get(id));
+  const aiCfg = configForSide(state.config, aiSide);
+  const oppCfg = configForSide(state.config, aiSide === "A" ? "B" : "A");
 
   let bestCardId = aiIds[0];
   let bestUtility = -Infinity;
-  let rng = state.rngState;
+  let rng = ((state.rngState || 1) ^ ((state.attemptNumber || 1) * 1597334677)) >>> 0;
+  const jitterScale =
+    difficulty === "campaign_easy" ? 0.45 : difficulty === "campaign_medium" ? 0.18 : 0.01;
 
   for (const card of aiHand) {
-    const { battleScore } = getCardRoundScore(card, aiHand, category, statMeta, chemistry, state.config);
+    const { battleScore } = getCardRoundScore(card, aiHand, category, statMeta, chemistry, aiCfg);
     let utility;
 
     if (difficulty === "optimal") {
       const oppScores = oppHand.map(
-        (c) => getCardRoundScore(c, oppHand, category, statMeta, chemistry, state.config).battleScore
+        (c) => getCardRoundScore(c, oppHand, category, statMeta, chemistry, oppCfg).battleScore
       );
       let wins = 0;
       for (const os of oppScores) {
@@ -140,14 +157,14 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
     }
 
     // Slight preservation bias for Captains & GKs when hand still has >= 3 cards
-    if (aiHand.length >= 3) {
+    if (aiHand.length >= 3 && difficulty !== "campaign_easy") {
       if (card.isCaptainCard) utility -= 0.06;
       if (card.isGK && statMeta[category]?.bucket === "attack") utility -= 0.03;
     }
 
     const jitter = nextRandom(rng);
     rng = jitter.rngState;
-    utility += jitter.value * 0.01;
+    utility += jitter.value * jitterScale;
 
     if (utility > bestUtility) {
       bestUtility = utility;

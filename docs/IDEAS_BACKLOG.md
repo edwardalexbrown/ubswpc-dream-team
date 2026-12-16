@@ -5,19 +5,29 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
 ## `[Spoke 3: Collection & Starting 7]` + `[Spoke 4/6: Rewards]`
 - **Season Team Completion Sets (Panini Sticker-Album Style):**
   - View each Bristol team-season as a collectible squad set (e.g. `Men's 1s — 2024/25: 10/13 collected`).
-  - **Completion rule (cleanest fit):** Requires collecting every qualifying **Season card** for that team-season (avoids noisy 1-game cards diluting packs). Optional historic **"Squad Cameos"** list displayed underneath the team sheet for players with `1+` appearance who did not hit the Season card threshold.
+  - **Completion rule (cleanest fit):** Every player who hit the team-season threshold is a slot in that team-season's album, and **any card version of that player** (`Career`, `Prime`, `Talisman`, `Immortal`, or `EUSA`) satisfies their slot (e.g., `Ben Naish Prime 22/23` still counts for `1s 23/24` as long as he played for `1s` in `23/24`). Optional historic **"Squad Cameos"** list displayed underneath the team sheet for players with `1+` appearance who did not hit the threshold.
   - **Milestone reward (non-consumable — players keep their squad cards):** Completing a team-season unlocks a special **Talisman** or **Immortal** card (or exclusive set reward).
 - **Duos Cards in Starting 7 & Head-to-Head (`[Spoke 1/3]`):**
   - Rare 1-per-team-season pair cards using combined shared-match averages (`gpg / 2`).
   - In **Starting 7**, a Duo card occupies **1 slot** (blocking both `playerId`s elsewhere in the 7) and forms links if **either** player in the pair shares a season/match/goal with the connected slot.
 
 ## `[Spoke 4: Economy, Packs & SBCs]`
-- **Veteran Upgrade SBC:**
-  - Trade in multiple `Season` cards of a qualifying `3+` season player (e.g. `2–3` Season cards of that player, or `2` Season cards + club fodder) to craft/unlock their multi-era **`Veteran`** card.
-  - **Open balance question for Spoke 4:** Decide whether `Veteran` cards remain pack-pullable alongside the SBC, or become **SBC-exclusive** earned upgrades (respecting the `input > output` anti-loop rule).
+- **Prime Upgrade SBC:**
+  - Trade in a qualifying `3+` season player's `Career` card + club/era fodder to craft/unlock their **`Prime`** card.
+  - **Open balance question for Spoke 4:** Decide whether `Prime` cards remain pack-pullable alongside the SBC, or become **SBC-exclusive** earned upgrades (respecting the `input > output` anti-loop rule).
+- **FUT-Style Special Promo Cards (`[Spoke 4/6: SBCs, Packs & Engine Boosts]`):**
+  - Target players who do **not** already hold a `Talisman`, `EUSA`, or `Immortal` card, giving each promo a slight, thematic gameplay boost (kept below `Talisman` aura / `Immortal` flagship power). *(Dynamic Duos is already tracked under **Duos Cards** above.)*
+  - **Dream Debut:** Scored on their very first Bristol appearance (`+10%` stat boost on Round 1).
+  - **Future Stars:** Active first-season rookies (`26-27` newcomers ineligible for `Prime` yet; `+5%` Attack stats).
+  - **Iron Man:** Played 100% of a team's sheeted fixtures in a season (`+10%` Appearances & Apps/Season; Campaign A Wednesday Social immunity).
+  - **2s Hero (Silver Stars):** Standout 2nd-team stalwarts (`>= 70%` apps in `2s`; `+8%` boost when linked to another `2s` player).
+  - **Flashback:** Comeback players who missed a gap season (year abroad/break) and returned (bridges chemistry across pre-gap and post-gap eras).
+  - **Road to the Knockouts (RTTK):** Cup / Championship / Trophy knockout specialists (`+10%` Cup Apps + `+5%` in Campaign Final Match 6).
+  - **Hat-Trick Hero:** Celebrates unexpected / lower-tier players who scored a hat-trick (`3+` goals) in a single match (e.g. Freddy Moorman; `+8%` Best Single Game & GPG).
+  - **Shapeshifters:** Outfield players who played in goal for a one-off match (e.g. Conor Egan vs Exeter) as well as `hybridGKs` (no GK out-of-position penalty; valid in both GK and Outfield slots).
 
-## `[Spoke 2: Solo Campaigns & Daily]`
-- **Daily Draft (Starting 7 Draft Mode):**
+## `[Post-Release]` (Originally pitched for Spoke 2)
+- **Daily Draft (Starting 7 Draft Mode — Deferred Post-Release):**
   - **Separate pools:** Men's Draft & Women's Draft (no Mixed). Runs **alongside** the Daily Challenge Match (Key balance tuned later in Spoke 4).
   - **Draft flow:** Randomly seeded per run (not shared across players). Pick **7 starters + 1 sub (8th pick)**, filling slots in **any order** by tapping a position. Each outfield pick = **1 of 5** (consider reducing below 5 per pick later if needed); the **GK slot** shows only GKs/hybrid GKs as **1 of 2**. Sub pick = 1 of 5 from any card (keepers allowed; ideally guarantee `>= 1` GK/hybrid among the 5).
   - **Placement:** Players can swap freely between outfield slots (incl. empty ones); only GK/hybrid GKs may occupy the GK slot. The sub doesn't count towards rating but can be swapped into the 7 to replace a weak link.
@@ -30,3 +40,4 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
 ## `[Unassigned / Raw Ideas]`
 - **Chemistry Explainer (`[Spoke 3/6: UI]`):**
   - Add a chemistry explanation button / visual diagram in the final release showing how `0/1/2/3` links and chemistry-scaled squad stats work.
+- Separate image pool for women's cards - produce on a separate llm

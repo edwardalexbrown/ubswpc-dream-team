@@ -5,10 +5,11 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
 ## Campaign A: Monthly Calendar Campaign (Draft / Roguelike)
 - **Match format:** **Best of 7** Vs-style games.
   - Uses the same **Snake + Neutral Decider** 1-of-2 category selection (`A, B, B, A, B, A, Auto`), creating a natural AI difficulty curve: early ladder opponents pick randomly between their 2 categories, while late/boss squads pick the category that best favours their own remaining hand (no peeking at the player's cards).
+- **Loss rule:** **Sudden-death** — losing a match ends the monthly run immediately.
 - **Starting squad:**
-  - Draft **7 starters** via `1 of 3` random choices.
-  - Receive a **3-player subs bench** randomly selected to save time.
-  - Players may swap subs freely between matches, plus use **1 mid-match tactical sub per match** (swap a bench player in *after* seeing the round's stat question).
+  - **Pick #1 (Mandatory GK):** The first of the 7 starters is always a **`1 of 2` Goalkeeper** pick (`isGK === true`). The goalkeeper slot is **locked** and **cannot be subbed out** (blocked from pre-match bench swaps, mid-match tactical subs, Wednesday Social removal, and non-GK replacements).
+  - **Picks #2–#7 & Subs:** Remaining 6 starters (`1 of 3` choices) and **3 randomly dealt subs** exclude pure GKs (`!isGK || isHybridGK`).
+  - Players may swap **outfield** subs freely between matches, plus use **1 mid-match tactical sub per match** (swap an outfield hand card with a bench player *after* seeing the round's stat question).
   - **Max 1 copy per player (`playerId`):** Draft offers and bench slots never allow two versions of the same player in a Campaign squad.
 - **Calendar & schedule:** Presented as a **1-month calendar** (squad inspectable anytime from a menu):
   - **6 matches** on **Wednesdays and Saturdays**.
@@ -16,27 +17,41 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
     - Men: Monday / Friday / Sunday
     - Women: Monday / Tuesday / Friday
     - Mixed: blend of both
-  - **Pacing:** `2 games -> Training Shop -> 2 games -> Training Shop -> final 2 games`.
-- **Run-exclusive currency:** Wins earn **BUCS Points** (exclusive to that run and lost when the run ends) to spend inside Training Shops.
-- **Training Shop options:**
-  - Re-spin an individual player (get a **keep or swap** choice).
-  - Upgrade a player into a **Prime** card.
-  - Designate a player as **Captain**.
-  - Buy a random player of a **specific rarity** (opportunity to trial **EUSA** or **Prime Moments** cards).
-  - **Chemistry Drill** — add a permanent run-only link between two squad players.
-  - **Bench Upgrade** — re-roll a weak sub via a `1 of 3` choice.
-  - **Match Power-Up** — buy a single-use power-up for upcoming tough fixtures *(hooked up in Stage 6 once power-ups are finalised)*.
+  - **Wednesday Social (before Match 6):** The Wednesday immediately before the final match is a **Social**: you may **pay BUCS Points** (default `2` pts, tunable) to **skip the Social**, or attend — attending removes **1 random squad player and automatically re-spins them into a replacement** (preserving Global Max 1 copy/`playerId`).
+  - **Pacing:** `2 games -> Training Shop -> 2 games -> Training Shop -> Game 5 -> Wednesday Social (skip for BUCS Pts or lose + re-spin 1 random player) -> Game 6 (Final)`.
+- **Run-exclusive currency:** Wins earn **`+3` BUCS Points** (exclusive to that run and lost when the run ends) to spend inside Training Shops (default shop item costs `2–5` pts, tunable).
+- **Training Shop options** *(all active options are shown on every Training day; players may buy as many as they can afford; water polo drill names `[TBD]` by dev)*:
+  - **Stage 2 active options:**
+    - Re-spin an individual player (get a **keep or swap** choice).
+    - Buy a random player of a **specific rarity** (opportunity to trial **`Prime`**, **`EUSA`**, **`Talisman`**, or **`Immortal`** cards).
+    - **Chemistry Drill** — add a permanent run-only link between two squad players.
+    - **Bench Upgrade** — re-roll a weak sub via a `1 of 3` choice.
+  - **Deferred (`[TBD]` — do not implement in Stage 2):**
+    - Upgrade a player into an **`Immortal`** card.
+    - Designate a player as **`Talisman`**.
+    - **Match Power-Up** — buy a single-use power-up for upcoming tough fixtures *(Stage 6)*.
 - **Opponents & ladder:**
-  - Historic Bristol squads (7 random players from real historic lineups, stats extrapolated across career), ranked by aggregated difficulty so challenge escalates.
-  - Fixed campaign ladder in the initial build; **procedurally generated campaigns** in Stage 6.
+  - Specific real historic Bristol match-day lineups (`campaignMatches` in `data/cards.json`, e.g. `24-25 Men's 1s vs Bath Open 1`, `22-23 Women's 2s vs Aberystwyth Women's 1`), drawing 7 random players from that exact game's sheet per run (stats extrapolated across career). Every opponent starting 7 is guaranteed a real match-sheet GK (drawn from the `194/204` GK-covered sheets; `10` missing-GK games excluded).
+  - **Cross-era guarantee:** Every 6-match ladder draws 1 real match from each of 6 escalating difficulty stages across **6 strictly distinct seasons** (including `26-27` so `Men`, `Women`, and `Mixed` all avoid same-year repeats); Stages 1–2 use `Career` cards, Stages 3–4 upgrade eligible players to matching-season `Prime`, and Stages 5–6 upgrade to `EUSA` / `Talisman` / `Prime`.
+  - **Pool matching:** `Men` (`Open`) faces Men's games, `Women` (`Female`) faces Women's games, and `Mixed` faces real single-gender Men's & Women's match squads.
 - **Team-Stat Comparison:** Pure Best-of-7 individual card rounds; aggregated team stats are shown as the **pre-match Difficulty & Scouting Forecast** and **post-match squad comparison**.
 - **Account rewards:** Winning matches awards **Packs** directly; winning the monthly campaign unlocks an **exclusive special player card**.
 
 ## Campaign B: Collection Campaign
-- Uses players' **own collection** (requires a minimum number of distinct players so tiny decks cannot be gamed).
-- Every **2 games**, the player drafts a fresh **5-card active team** via **5 random choices of 2 players** pulled from their collection (prevents spamming the exact same 5 OP cards).
-- Enforces the global **Max 1 copy per player (`playerId`)** rule across each 5-card active team.
+- **Format & length:** **Best of 5**, **6 games** per run (`3` drafts of `2` games each).
+- **Minimum collection:** Uses players' **own collection** — requires **`>= 20` distinct `playerId`s owned** (same as Club Squad).
+- **Drafting:** Every **2 games**, the player drafts a fresh **5-card active team** via **5 random `1 of 2` choices** pulled from their collection (**no guaranteed GK/hybrid pick**; prevents spamming the exact same 5 OP cards).
+- **Max 1 copy per player (`playerId`):** Enforced across each 5-card active team.
+- **Loss & rewards:** Sudden-death loss rule; **all-or-nothing `+2 Keys` reward** for beating all 6 games against 5-card versions of the `Men / Mixed / Women` real match-day cross-era ladders.
 
 ## Campaign C: Daily Challenge Match (1/Day)
-- A single daily curated solo match against a featured historic/themed AI squad.
-- First win each day awards **`+1 Key`** (primary daily Key faucet; enforced 1x/day in `daily_claims`).
+- **Format & deck:** **Best of 7** using a **quick Blind Draft** against a daily featured match-day squad from a **rotating pool of 14 iconic real historic Bristol games** (`7` Men's + `7` Women's, interleaved across eras).
+- **Attempts:** **1 attempt per day** (no retries on loss; enforced 1x/day in `daily_claims` in production).
+- **Rewards (Result-based tiers, Best of 7):**
+  - **Dominant Win (`4–0` / `4–1`):** `+1 Key` + `1 Bonus Pack`
+  - **Standard Win (`4–2` / `4–3`):** `+1 Key`
+  - **Close Loss (`3–4`):** `1 Consolation Pack`
+  - **Heavy Loss (`0–4` / `1–4` / `2–4`):** No reward
+
+## Stage 2 Dev Sandbox Controls
+- Include a Dev Sandbox reward counter/inventory (**Keys**, **Packs**, **Exclusive Card**), **"Skip to Next Match" / "Reset Daily / Simulate Next Day"** test buttons, and controls to **manually add Keys and add/remove cards in the test collection**.

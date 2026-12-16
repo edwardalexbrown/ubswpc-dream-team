@@ -1,0 +1,1686 @@
+/**
+ * Lightweight Mobile Battle UI (Option C + Uniform Equal-Width Hand Tabs).
+ * Plain HTML/CSS only — no graphics, no CSS animations.
+ * Used both in the standalone Battle UI (Mobile) tab and embedded inside Campaigns A/B/C.
+ */
+
+import {
+  normalizeSeed,
+  shuffleArray,
+  filterPool,
+  sanitizeCard,
+  getCardChemistryOverview,
+  createBlindDraftState,
+  pickDraftCandidate,
+  autoDraftDeck,
+  createMatch,
+  chooseCategory,
+  playCard,
+  applyTacticalSub,
+  getPublicMatchView,
+  stepAiTurn,
+  spinDeckReward,
+  chooseCampaignACategory,
+  playCampaignACard,
+  useCampaignATacticalSub,
+  chooseCampaignBCategory,
+  playCampaignBCard,
+  chooseDailyCategory,
+  playDailyCard,
+} from "../engine/index.js";
+
+import {
+  renderCardHtml,
+  renderClashCardHtml,
+  renderMiniCardTopHtml,
+} from "./card-renderer.js";
+import {
+  TIER_ORDER,
+  getStyledCardsEnabled,
+  setStyledCardsEnabled,
+  getTierDesignCodes,
+  hasCustomTierOverrides,
+  applyTierDesignCodes,
+  resetTierDesignCodes,
+  getActiveSilhouetteGroup,
+  getCardDesignOpts,
+} from "./card-designs.js";
+
+const scopeStates = new Map();
+
+const mobileTabState = {
+  source: "standalone", // "standalone" | "play" | "campaign-a" | "campaign-b" | "campaign-c"
+  standaloneMatch: null,
+  standaloneDraft: null,
+  standaloneAiDeckIds: [],
+  standaloneDeckSize: 5,
+  standaloneWithBench: false,
+  standaloneOfferSize: 3, // 2 = 1 of 2, 3 = 1 of 3
+  standaloneLabel: "Quick H2H Bo5",
+  standalonePool: "Mixed",
+  standaloneAi: "club_knowledge",
+  standaloneSeed: 2026,
+  revealOwnStats: false,
+  viewportPreset: "390x780",
+  codesDrawerOpen: false,
+  codesMessage: "",
+  codesIsError: false,
+};
+
+function getScopeState(scopeKey) {
+  if (!scopeStates.has(scopeKey)) {
+    scopeStates.set(scopeKey, {
+      stagedCardId: null,
+      previewCardId: null,
+      pendingResultIndex: null,
+      activeSheet: null, // null | "powerup" | "sub" | "peek"
+      subOutId: "",
+      subInId: "",
+      spinResult: null,
+      cachedMatchKey: "",
+    });
+  }
+  return scopeStates.get(scopeKey);
+}
+
+export function clearMobileScopeState(scopeKey) {
+  const s = getScopeState(scopeKey);
+  s.stagedCardId = null;
+  s.previewCardId = null;
+  s.pendingResultIndex = null;
+  s.activeSheet = null;
+  s.subOutId = "";
+  s.subInId = "";
+  s.spinResult = null;
+  s.cachedMatchKey = "";
+}
+
+export function getMobileViewportPreset() {
+  return mobileTabState.viewportPreset;
+}
+
+export function setMobileViewportPreset(preset) {
+  if (preset) {
+    mobileTabState.viewportPreset = preset;
+  }
+}
+
+function syncScopeMatchKey(scopeKey, match) {
+  const scope = getScopeState(scopeKey);
+  const refKey = `${scopeKey}:${match?.initialDeckA?.join(",") || ""}:${match?.deckSize || ""}`;
+  const keyChanged = scope.cachedMatchKey !== refKey;
+  if (keyChanged || (match && match.history.length === 0)) {
+    scope.cachedMatchKey = refKey;
+    scope.pendingResultIndex = null;
+    if (keyChanged) {
+      scope.stagedCardId = null;
+      scope.previewCardId = null;
+      scope.activeSheet = null;
+      scope.spinResult = null;
+    }
+  }
+  return scope;
+}
+
+export function hasPendingMobileResult(scopeKey, match) {
+  if (!match) return false;
+  const scope = syncScopeMatchKey(scopeKey, match);
+  return scope.pendingResultIndex !== null && Boolean(match.history?.[scope.pendingResultIndex]);
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtStat(val) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return String(val);
+}
+
+function formatRoleBadges(card) {
+  if (!card) return "";
+  const eras = Array.isArray(card.seasons) && card.seasons.length > 0 ? card.seasons : [card.season];
+  const seasonTxt = eras.length > 1 ? `${eras.length} Seasons` : card.season;
+  const parts = [
+    `<span class="badge">${esc(card.tier)}</span>`,
+    `<span class="badge">${esc(seasonTxt)} · ${esc(card.team)}</span>`,
+    `<span class="badge">${esc(card.gender)}</span>`,
+  ];
+  if (card.isGK) {
+    parts.push(`<span class="badge badge-gk">${card.isHybridGK ? "GK/Outfield" : "GK"}</span>`);
+  }
+  if (card.isCaptainCard) {
+    parts.push(`<span class="badge badge-cap">Captain</span>`);
+  }
+  return parts.join("");
+}
+
+function formatActiveChemLine(chem, statKey, statMeta) {
+  if (!chem) return "Chem: T0 (+0%)";
+  if (chem.tier <= 0) {
+    return "Chem: +0% (no active link in hand)";
+  }
+  const pct = Math.round((chem.pct || 0) * 100);
+  const bucket = statMeta[statKey]?.bucket === "defence" ? "DEF" : "ATK";
+  const via = chem.partnerName ? ` via ${esc(chem.partnerName)}` : "";
+  return `${bucket} T${chem.tier} (+${pct}%${via})`;
+}
+
+function formatResultBreakdown(sideRec, categoryKey, statMeta) {
+  const rawTxt = fmtStat(sideRec.rawStat);
+  const pct = Math.round((sideRec.chem?.pct || 0) * 100);
+  const via = pct > 0 && sideRec.chem?.partnerName ? ` via ${esc(sideRec.chem.partnerName)}` : "";
+  const battleTxt = fmtStat(sideRec.battleScore);
+  const unitHint = statMeta[categoryKey]?.direction === "lower" ? " (lower wins)" : "";
+  return `<strong>${esc(rawTxt)}</strong> (+${pct}% Chem${via}) &rarr; <strong>${esc(battleTxt)}</strong>${esc(unitHint)}`;
+}
+
+function advanceStandaloneAi(match, cardsData, chemistryData, aiDifficulty) {
+  let next = match;
+  let guard = 0;
+  while (next.phase !== "finished" && guard < 5) {
+    guard += 1;
+    if (next.phase === "choose_category" && next.currentRound?.picker === "B") {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    if (next.phase === "select_cards" && next.currentRound?.picks?.B === null) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    break;
+  }
+  return next;
+}
+
+function startQuickStandaloneMatch(ctx, { deckSize = 5, withBench = false } = {}) {
+  const cfg = ctx.getRuntimeConfig();
+  const seed = normalizeSeed(mobileTabState.standaloneSeed);
+  mobileTabState.standaloneSeed = seed + 7;
+
+  const deckA = autoDraftDeck({
+    cards: ctx.cardsData.cards,
+    pool: mobileTabState.standalonePool,
+    deckSize,
+    seed,
+    config: cfg,
+  });
+  const deckB = autoDraftDeck({
+    cards: ctx.cardsData.cards,
+    pool: mobileTabState.standalonePool,
+    deckSize,
+    seed: seed + 997,
+    config: cfg,
+  });
+
+  let benchA = [];
+  if (withBench) {
+    const usedPlayers = new Set(
+      deckA.deckIds.map((id) => ctx.cardsById.get(id)?.playerId).filter(Boolean)
+    );
+    const poolCards = filterPool(ctx.cardsData.cards, mobileTabState.standalonePool);
+    const shuffled = shuffleArray(poolCards, seed + 503).items;
+    for (const c of shuffled) {
+      if (usedPlayers.has(c.playerId)) continue;
+      usedPlayers.add(c.playerId);
+      benchA.push(c.id);
+      if (benchA.length === 3) break;
+    }
+  }
+
+  let match = createMatch({
+    mode: withBench ? "campaign_a" : "blind_draft",
+    deckSize,
+    pool: mobileTabState.standalonePool,
+    deckA: deckA.deckIds,
+    deckB: deckB.deckIds,
+    benchA,
+    maxTacticalSubsA: withBench ? 1 : 0,
+    cardsData: ctx.cardsData,
+    chemistry: ctx.chemistryData,
+    seed: seed + 333,
+    config: cfg,
+  });
+
+  match = advanceStandaloneAi(match, ctx.cardsData, ctx.chemistryData, mobileTabState.standaloneAi);
+  mobileTabState.source = "standalone";
+  mobileTabState.standaloneMatch = match;
+  mobileTabState.standaloneDraft = null;
+  mobileTabState.standaloneAiDeckIds = [];
+  mobileTabState.standaloneDeckSize = deckSize;
+  mobileTabState.standaloneWithBench = withBench;
+  mobileTabState.standaloneLabel = withBench
+    ? "Quick Bo7 + Bench/Sub"
+    : `Quick H2H Bo${deckSize}`;
+  clearMobileScopeState("standalone");
+}
+
+function startStandaloneDraft(ctx, {
+  deckSize = mobileTabState.standaloneDeckSize,
+  withBench = mobileTabState.standaloneWithBench,
+  offerSize = mobileTabState.standaloneOfferSize,
+} = {}) {
+  const cfg = ctx.getRuntimeConfig();
+  const seed = normalizeSeed(mobileTabState.standaloneSeed);
+  mobileTabState.standaloneSeed = seed + 7;
+
+  const draft = createBlindDraftState({
+    cards: ctx.cardsData.cards,
+    pool: mobileTabState.standalonePool,
+    deckSize,
+    seed,
+    config: cfg,
+    offerSize,
+  });
+  const aiDraft = autoDraftDeck({
+    cards: ctx.cardsData.cards,
+    pool: mobileTabState.standalonePool,
+    deckSize,
+    seed: seed + 997,
+    config: cfg,
+  });
+
+  mobileTabState.source = "standalone";
+  mobileTabState.standaloneDraft = draft;
+  mobileTabState.standaloneAiDeckIds = aiDraft.deckIds;
+  mobileTabState.standaloneDeckSize = deckSize;
+  mobileTabState.standaloneWithBench = withBench;
+  mobileTabState.standaloneOfferSize = offerSize;
+  clearMobileScopeState("standalone");
+}
+
+function finalizeStandaloneDraft(ctx, pickedIds) {
+  const cfg = ctx.getRuntimeConfig();
+  const deckSize = mobileTabState.standaloneDeckSize;
+  const withBench = mobileTabState.standaloneWithBench;
+  const seed = normalizeSeed(mobileTabState.standaloneSeed);
+
+  let benchA = [];
+  if (withBench) {
+    const usedPlayers = new Set(
+      pickedIds.map((id) => ctx.cardsById.get(id)?.playerId).filter(Boolean)
+    );
+    const poolCards = filterPool(ctx.cardsData.cards, mobileTabState.standalonePool);
+    const shuffled = shuffleArray(poolCards, seed + 503).items;
+    for (const c of shuffled) {
+      if (usedPlayers.has(c.playerId)) continue;
+      usedPlayers.add(c.playerId);
+      benchA.push(c.id);
+      if (benchA.length === 3) break;
+    }
+  }
+
+  let match = createMatch({
+    mode: withBench ? "campaign_a" : "blind_draft",
+    deckSize,
+    pool: mobileTabState.standalonePool,
+    deckA: pickedIds,
+    deckB: mobileTabState.standaloneAiDeckIds,
+    benchA,
+    maxTacticalSubsA: withBench ? 1 : 0,
+    cardsData: ctx.cardsData,
+    chemistry: ctx.chemistryData,
+    seed: seed + 333,
+    config: cfg,
+  });
+
+  match = advanceStandaloneAi(match, ctx.cardsData, ctx.chemistryData, mobileTabState.standaloneAi);
+  mobileTabState.source = "standalone";
+  mobileTabState.standaloneMatch = match;
+  mobileTabState.standaloneDraft = null;
+  mobileTabState.standaloneAiDeckIds = [];
+  mobileTabState.standaloneLabel = withBench
+    ? "Draft Bo7 + Bench/Sub"
+    : `Blind Draft Bo${deckSize}`;
+  clearMobileScopeState("standalone");
+}
+
+function renderHudHtml(view, showingResult, resultRecord) {
+  const score = showingResult && resultRecord ? resultRecord.scoreAfter : view.score;
+  const roundNum = showingResult && resultRecord
+    ? resultRecord.roundNumber
+    : view.currentRound?.roundNumber || view.resolvedRoundNumber;
+
+  let pillClass = "bm-hud-pill";
+  let pillText = "Ready";
+  if (showingResult && resultRecord) {
+    if (resultRecord.winner === "A") {
+      pillClass += " bm-hud-pill-ok";
+      pillText = "Round Won";
+    } else if (resultRecord.winner === "B") {
+      pillClass += " bm-hud-pill-warn";
+      pillText = "Round Lost";
+    } else {
+      pillClass += " bm-hud-pill-warn";
+      pillText = "Tie · Returned";
+    }
+  } else if (view.phase === "finished") {
+    pillClass += view.winner === "A" ? " bm-hud-pill-ok" : " bm-hud-pill-warn";
+    pillText = view.winner === "A" ? "Match Won" : view.winner === "B" ? "Match Lost" : "Draw";
+  } else if (view.consecutiveDraws > 0) {
+    pillClass += " bm-hud-pill-warn";
+    pillText = view.currentRound?.guaranteedWinnerMode ? "Must Win" : `Tie ×${view.consecutiveDraws}`;
+  } else if (view.phase === "choose_category") {
+    pillText = "Pick Category";
+  } else if (view.phase === "select_cards") {
+    pillText = view.currentRound?.isAutoDraw ? "Auto Category" : "Pick Card";
+  }
+
+  return `
+    <div class="bm-hud">
+      <span class="bm-hud-score">You ${score.A} – ${score.B} Opp</span>
+      <span class="bm-hud-round">R${roundNum} / Bo${view.deckSize}</span>
+      <span class="${pillClass}">${esc(pillText)}</span>
+    </div>
+  `;
+}
+
+function renderOpponentRowHtml(view, showingResult, resultRecord) {
+  let count = view.opponentHandCount;
+  let hasLocked = !showingResult && view.phase === "select_cards" && view.currentRound?.picks?.B === "LOCKED";
+
+  if (showingResult && resultRecord) {
+    count = Math.max(0, view.opponentHandCount);
+    hasLocked = false;
+  }
+
+  const cards = [];
+  for (let i = 0; i < count; i += 1) {
+    const isNudged = hasLocked && i === count - 1;
+    cards.push(`<div class="bm-opp-card ${isNudged ? "bm-opp-card-locked" : ""}" title="${isNudged ? "Opponent locked a card" : "Opponent card"}"></div>`);
+  }
+
+  const catKey = showingResult && resultRecord
+    ? resultRecord.category
+    : view.currentRound?.category || null;
+  const catLabel = showingResult && resultRecord
+    ? resultRecord.categoryLabel
+    : catKey
+      ? view.statMeta?.[catKey]?.label || catKey
+      : null;
+
+  let catBarHtml = "";
+  if (catLabel) {
+    const dir = view.statMeta?.[catKey]?.direction === "lower" ? "Lower wins" : "Higher wins";
+    const tieTag = (showingResult ? resultRecord?.isTiebreaker : view.currentRound?.isTiebreaker)
+      ? " · Tiebreaker"
+      : "";
+    catBarHtml = `
+      <div class="bm-cat-bar">
+        ${esc(catLabel)} <span class="bm-cat-sub">(${esc(dir)}${esc(tieTag)})</span>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="bm-opp-area">
+      <div class="bm-opp-row">${cards.join("") || '<span class="muted">No cards left</span>'}</div>
+      ${catBarHtml}
+    </div>
+  `;
+}
+
+function renderCategoryChoiceArena(view, statMeta) {
+  const opts = view.currentRound?.categoryOptions || [];
+  const optA = opts[0];
+  const optB = opts[1];
+  const renderBtn = (key) => {
+    if (!key) return "";
+    const meta = statMeta[key] || { label: key, bucket: "attack", direction: "higher" };
+    const bucket = meta.bucket === "defence" ? "Defence / Team" : "Attack / Scoring";
+    const dir = meta.direction === "lower" ? "Lower wins" : "Higher wins";
+    return `
+      <button type="button" class="bm-cat-btn" data-choose-cat="${esc(key)}">
+        <span class="bm-cat-btn-title">${esc(meta.label)}</span>
+        <span class="bm-cat-btn-meta">${esc(bucket)} · ${esc(dir)}</span>
+      </button>
+    `;
+  };
+
+  return `
+    <div class="bm-cat-choices">
+      <div class="bm-cat-prompt">Your Turn — Choose Category</div>
+      ${renderBtn(optA)}
+      <div class="bm-or-sep">Or</div>
+      ${renderBtn(optB)}
+    </div>
+  `;
+}
+
+function formatEraText(card) {
+  if (!card) return "";
+  const eras = Array.isArray(card.seasons) && card.seasons.length > 0 ? card.seasons : [card.season];
+  if (eras.length > 1) return `${eras.length} Seasons`;
+  return card.season || eras[0] || "";
+}
+
+function formatBattleFooterHtml(card, chemText, chemTier = 0) {
+  const era = formatEraText(card);
+  const gkTag = card?.isGK ? `<span class="cl-bf-gk">${card.isHybridGK ? "GK/O" : "GK"}</span>` : "";
+  const chemCls = chemTier >= 2 ? "cl-bf-chem-ok" : chemTier === 1 ? "cl-bf-chem-dim" : "";
+  return `
+    <span class="cl-bf-era" title="${esc(era)}">${esc(era)}${gkTag}</span>
+    <span class="cl-bf-chem ${chemCls}" title="${esc(chemText)}">${esc(chemText)}</span>
+  `;
+}
+
+function getHandCardChemSummary(card, phase) {
+  if (phase === "select_cards" && card?.activeChemistry) {
+    return {
+      tier: card.activeChemistry.tier || 0,
+      pct: card.activeChemistry.pct || 0,
+    };
+  }
+  const atk = card?.chemistryOverview?.attack;
+  const def = card?.chemistryOverview?.defence;
+  const best = (atk?.tier || 0) >= (def?.tier || 0) ? atk : def;
+  return {
+    tier: best?.tier || 0,
+    pct: best?.pct || 0,
+  };
+}
+
+function renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCards) {
+  const catKey = view.currentRound?.category;
+  const staged = view.ownHand.find((c) => c.id === scope.stagedCardId) || null;
+  if (!staged) {
+    const oppLocked = view.currentRound?.picks?.B === "LOCKED";
+    return `
+      <div class="bm-staged-wrap">
+        <div class="bm-staged-empty">
+          <strong>Tap a card below to stage</strong>
+          <span>Tap the staged card again to lock it in.</span>
+          ${oppLocked ? '<span class="badge badge-warn">Opponent has locked</span>' : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  const chemLine = formatActiveChemLine(staged.activeChemistry, catKey, statMeta);
+
+  if (styledCards) {
+    const opts = getCardDesignOpts(staged);
+    const chemTier = staged.activeChemistry?.tier || 0;
+    const chemPct = Math.round((staged.activeChemistry?.pct || 0) * 100);
+    const bucket = statMeta[catKey]?.bucket === "defence" ? "DEF" : "ATK";
+    const chemShort = chemTier > 0 ? `${bucket} +${chemPct}%` : "Chem +0%";
+    const footerHtml = formatBattleFooterHtml(staged, chemShort, chemTier);
+    const cardHtml = renderCardHtml(staged, opts, {
+      compact: false,
+      hideStats: !revealOwnStats,
+      footerHtml,
+      cardClass: "bm-battle-full-card",
+      wrapClass: "bm-battle-card-wrap",
+    });
+    const devStatPill = revealOwnStats && staged.stats
+      ? `<div class="bm-stat-preview bm-stat-preview-styled">${esc(statMeta[catKey]?.label || catKey)}: <strong>${esc(fmtStat(staged.stats[catKey]))}</strong> &rarr; <strong>${esc(fmtStat(staged.activeBattle?.battleScore))}</strong></div>`
+      : "";
+
+    return `
+      <div class="bm-staged-wrap bm-staged-wrap-styled">
+        <button type="button" class="bm-staged-styled-btn" data-bm-action="submit-staged" title="Tap card again to submit">
+          ${cardHtml}
+        </button>
+        ${devStatPill}
+        <div class="bm-staged-styled-actions">
+          <button type="button" class="primary bm-submit-pill-btn" data-bm-action="submit-staged">Tap card to submit</button>
+          <button type="button" class="bm-unstage-btn" data-bm-action="unstage">Cancel</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const statRow = revealOwnStats && staged.stats
+    ? `<div class="bm-stat-preview">Dev Stat (${esc(statMeta[catKey]?.label || catKey)}): <strong>${esc(fmtStat(staged.stats[catKey]))}</strong> &rarr; Battle <strong>${esc(fmtStat(staged.activeBattle?.battleScore))}</strong></div>`
+    : `<div class="muted" style="font-size:11px;">Stats hidden (club knowledge mode)</div>`;
+
+  return `
+    <div class="bm-staged-wrap">
+      <button type="button" class="bm-staged-card" data-bm-action="submit-staged">
+        <div class="bm-staged-name">${esc(staged.name)}</div>
+        <div class="bm-badge-row">${formatRoleBadges(staged)}</div>
+        <div class="bm-chem-box">${chemLine}</div>
+        ${statRow}
+        <div class="bm-submit-cue">Tap card again to submit</div>
+      </button>
+      <button type="button" class="bm-unstage-btn" data-bm-action="unstage">Cancel selection</button>
+    </div>
+  `;
+}
+
+function renderResultArena(record, statMeta, isMatchFinished, styledCards, cardsById) {
+  const oppWon = record.winner === "B";
+  const youWon = record.winner === "A";
+  const isTie = record.winner === "tie";
+
+  const tieNote = record.antiStallTiebreakStat
+    ? `<div class="bm-tiebreak-note">2-draw anti-stall tiebreak via ${esc(statMeta[record.antiStallTiebreakStat]?.label || record.antiStallTiebreakStat)}</div>`
+    : isTie
+      ? `<div class="bm-tiebreak-note">Tie — both cards returned to hand</div>`
+      : "";
+
+  if (styledCards) {
+    const oppFull = cardsById?.get(record.B.cardId || record.B.id) || record.B;
+    const youFull = cardsById?.get(record.A.cardId || record.A.id) || record.A;
+    const catMeta = statMeta[record.category] || {};
+    const statLabel = record.categoryLabel || catMeta.label || record.category;
+    const isLowerWins = catMeta.direction === "lower";
+
+    const oppCardHtml = renderClashCardHtml(oppFull, getCardDesignOpts(oppFull), {
+      sideLabel: "Opponent",
+      outcome: isTie ? "tie" : oppWon ? "win" : "lose",
+      statLabel,
+      rawStat: record.B.rawStat,
+      chemPct: Math.round((record.B.chem?.pct || 0) * 100),
+      chemPartner: record.B.chem?.partnerName || "",
+      battleScore: record.B.battleScore,
+      isLowerWins,
+    });
+
+    const youCardHtml = renderClashCardHtml(youFull, getCardDesignOpts(youFull), {
+      sideLabel: "Your Card",
+      outcome: isTie ? "tie" : youWon ? "win" : "lose",
+      statLabel,
+      rawStat: record.A.rawStat,
+      chemPct: Math.round((record.A.chem?.pct || 0) * 100),
+      chemPartner: record.A.chem?.partnerName || "",
+      battleScore: record.A.battleScore,
+      isLowerWins,
+    });
+
+    return `
+      <div class="bm-clash-stack bm-clash-stack-styled">
+        ${oppCardHtml}
+        ${youCardHtml}
+        ${tieNote}
+        <button type="button" data-bm-action="next-round" class="primary bm-next-btn">
+          ${isMatchFinished ? "Match Summary" : "Next Round"}
+        </button>
+      </div>
+    `;
+  }
+
+  const oppCls = isTie ? "bm-result-tie" : oppWon ? "bm-result-win" : "bm-result-lose";
+  const youCls = isTie ? "bm-result-tie" : youWon ? "bm-result-win" : "bm-result-lose";
+
+  const oppBadge = isTie
+    ? `<span class="badge badge-warn">TIE</span>`
+    : oppWon
+      ? `<span class="badge badge-ok">WIN</span>`
+      : `<span class="badge badge-err">LOST</span>`;
+
+  const youBadge = isTie
+    ? `<span class="badge badge-warn">TIE</span>`
+    : youWon
+      ? `<span class="badge badge-ok">WIN</span>`
+      : `<span class="badge badge-err">LOST</span>`;
+
+  return `
+    <div class="bm-clash-stack">
+      <div class="bm-result-card ${oppCls}">
+        <div class="bm-result-head">
+          <span class="bm-result-who">Opponent</span>
+          ${oppBadge}
+        </div>
+        <div class="bm-result-name">${esc(record.B.name)}</div>
+        <div class="bm-result-meta">${esc(record.B.tier)} · ${esc(record.B.season)} · ${esc(record.B.team)}${record.B.isGK ? " · GK" : ""}</div>
+        ${!isTie && !oppWon ? `<div class="bm-cracked-bar">CRACKED</div>` : ""}
+        <div class="bm-stat-line">${formatResultBreakdown(record.B, record.category, statMeta)}</div>
+      </div>
+
+      <div class="bm-result-card ${youCls}">
+        <div class="bm-result-head">
+          <span class="bm-result-who">Your Card</span>
+          ${youBadge}
+        </div>
+        <div class="bm-result-name">${esc(record.A.name)}</div>
+        <div class="bm-result-meta">${esc(record.A.tier)} · ${esc(record.A.season)} · ${esc(record.A.team)}${record.A.isGK ? " · GK" : ""}</div>
+        ${!isTie && !youWon ? `<div class="bm-cracked-bar">CRACKED</div>` : ""}
+        <div class="bm-stat-line">${formatResultBreakdown(record.A, record.category, statMeta)}</div>
+      </div>
+
+      ${tieNote}
+      <button type="button" data-bm-action="next-round" class="primary bm-next-btn">
+        ${isMatchFinished ? "Match Summary" : "Next Round"}
+      </button>
+    </div>
+  `;
+}
+
+function renderFinishedArena(match, view, scope, { canSpin, footerHtml }) {
+  const outcome = view.winner === "A"
+    ? "Victory!"
+    : view.winner === "B"
+      ? "Defeat"
+      : "Draw";
+  const rows = match.history.map((r) => {
+    const res = r.winner === "A" ? "W" : r.winner === "B" ? "L" : "T";
+    const cls = r.winner === "A" ? "badge-ok" : r.winner === "B" ? "badge-err" : "badge-warn";
+    return `
+      <div class="bm-summary-item">
+        <span>R${r.roundNumber}: ${esc(r.categoryLabel)}</span>
+        <span>${esc(r.A.name)} (${fmtStat(r.A.battleScore)}) vs ${esc(r.B.name)} (${fmtStat(r.B.battleScore)})</span>
+        <span class="badge ${cls}">${res}</span>
+      </div>
+    `;
+  }).join("");
+
+  const spinHtml = canSpin
+    ? `
+      <div class="bm-summary-banner" style="text-align:left;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>Blind Draft Deck Spin</strong>
+          <button type="button" data-bm-action="deck-spin" class="primary">Spin (1 Key)</button>
+        </div>
+        ${scope.spinResult ? `<div style="margin-top:6px;" class="badge badge-ok">Claimed: ${esc(scope.spinResult.name)} (${esc(scope.spinResult.tier)})</div>` : ""}
+      </div>
+    `
+    : "";
+
+  return `
+    <div class="bm-summary">
+      <div class="bm-summary-banner">
+        <div style="font-size:18px;font-weight:700;">${esc(outcome)} (${view.score.A} – ${view.score.B})</div>
+        <div class="muted">${match.history.length} rounds played · ${view.totalTies} tie(s)</div>
+      </div>
+      ${spinHtml}
+      <div class="bm-summary-list">${rows}</div>
+      ${footerHtml || ""}
+    </div>
+  `;
+}
+
+function renderActionRailHtml(view, statMeta, scope) {
+  const hasSubSlot = (view.maxTacticalSubsA || 0) > 0;
+  const subRemaining = view.tacticalSubsRemainingA || 0;
+  const subBtnHtml = hasSubSlot
+    ? `<button type="button" data-bm-action="open-sub" class="bm-sub-btn" ${view.canTacticalSub ? "" : "disabled"} title="${view.canTacticalSub ? "Swap 1 hand card with your bench" : "Usable once per match after category is revealed"}">Sub (${subRemaining})</button>`
+    : "";
+
+  let hintText = "";
+  if (view.phase === "choose_category" && scope.previewCardId) {
+    const pCard = view.ownHand.find((c) => c.id === scope.previewCardId);
+    if (pCard) {
+      const atk = pCard.chemistryOverview?.attack;
+      const def = pCard.chemistryOverview?.defence;
+      const atkTxt = atk?.tier > 0 ? `ATK+${Math.round(atk.pct * 100)}%` : "ATK0";
+      const defTxt = def?.tier > 0 ? `DEF+${Math.round(def.pct * 100)}%` : "DEF0";
+      hintText = `${pCard.name} · ${pCard.tier} · ${atkTxt}/${defTxt}`;
+    }
+  } else if (view.phase === "select_cards") {
+    const catMeta = statMeta[view.currentRound?.category];
+    hintText = catMeta ? `Active: ${catMeta.label}` : "";
+  }
+
+  return `
+    <div class="bm-action-rail">
+      <div class="bm-action-left">
+        <button type="button" data-bm-action="open-powerup" class="bm-diamond-btn" title="Power-Ups (Stage 6)">
+          <span class="bm-diamond-label">Power<br/>Up</span>
+        </button>
+        ${subBtnHtml}
+      </div>
+      <div class="bm-peek-hint">${esc(hintText)}</div>
+    </div>
+  `;
+}
+
+function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCards) {
+  if (showingResult || isFinished) {
+    return `
+      <div class="bm-hand-dock">
+        <div class="bm-hand-collapsed">
+          <span><strong>Your Hand:</strong> ${view.ownHand.length} card${view.ownHand.length === 1 ? "" : "s"} left</span>
+          <button type="button" data-bm-action="open-peek" ${view.ownHand.length === 0 ? "disabled" : ""}>Peek Hand</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const count = Math.max(1, view.ownHand.length);
+  const activeSelection = view.phase === "select_cards" ? scope.stagedCardId : scope.previewCardId;
+
+  if (styledCards) {
+    const items = view.ownHand.map((card) => {
+      const isStaged = card.id === activeSelection;
+      const chem = getHandCardChemSummary(card, view.phase);
+      return renderMiniCardTopHtml(card, getCardDesignOpts(card), {
+        selected: isStaged,
+        isStatic: false,
+        chemTier: chem.tier,
+        chemPct: chem.pct,
+        dataAttr: `data-hand-card="${esc(card.id)}"`,
+      });
+    }).join("");
+
+    return `
+      <div class="bm-hand-dock bm-hand-dock-styled">
+        <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${count};">
+          ${items}
+        </div>
+      </div>
+    `;
+  }
+
+  const items = view.ownHand.map((card) => {
+    const isStaged = card.id === activeSelection;
+    return `
+      <button type="button" class="bm-hand-card ${isStaged ? "bm-hand-card-staged" : ""}" data-hand-card="${esc(card.id)}" title="${esc(card.name)}">
+        <span class="bm-hand-vname">${esc(card.name)}</span>
+      </button>
+    `;
+  }).join("");
+
+  return `
+    <div class="bm-hand-dock">
+      <div class="bm-hand-grid" style="--bm-hand-count:${count};">
+        ${items}
+      </div>
+    </div>
+  `;
+}
+
+function renderSheetHtml(view, scope, styledCards, revealOwnStats) {
+  if (!scope.activeSheet) return "";
+
+  let title = "";
+  let body = "";
+
+  if (scope.activeSheet === "powerup") {
+    title = "Power-Ups (Stage 6 Placeholder)";
+    body = `
+      <div class="muted">Named Power-Ups will be implemented in Stage 6 (per docs/02-vs-mode.md):</div>
+      <div class="bm-sheet-list">
+        <div class="bm-sheet-item"><strong>Own-Team Stat Peek</strong> — reveal your remaining cards' hidden stats for 1 round.</div>
+        <div class="bm-sheet-item"><strong>Opponent Hand Peek</strong> — reveal opponent's remaining hand.</div>
+        <div class="bm-sheet-item"><strong>Prime Form / Winter Form</strong> — temporary stat boost rules.</div>
+        <div class="bm-sheet-item"><strong>Distraction / Chaos</strong> — cancel opponent chem or gamble stat modifier.</div>
+      </div>
+    `;
+  } else if (scope.activeSheet === "sub") {
+    title = "Campaign A Tactical Sub (GK Locked)";
+    const lockedSet = new Set(view.lockedHandCardIdsA || []);
+    const subOutHand = view.ownHand.filter((c) => !lockedSet.has(c.id));
+    const outId =
+      scope.subOutId && !lockedSet.has(scope.subOutId) ? scope.subOutId : subOutHand[0]?.id || "";
+    const inId = scope.subInId || view.benchA[0]?.id || "";
+    scope.subOutId = outId;
+    scope.subInId = inId;
+
+    const outCard = subOutHand.find((c) => c.id === outId) || null;
+    const inCard = view.benchA.find((c) => c.id === inId) || null;
+    const subPreviewHtml = styledCards && (outCard || inCard)
+      ? `
+        <div class="bm-sheet-sub-preview">
+          ${outCard ? `<div class="bm-sheet-sub-col"><span class="bm-sheet-sub-lbl">Out</span>${renderCardHtml(outCard, getCardDesignOpts(outCard), { compact: true, hideStats: !revealOwnStats, footerHtml: formatBattleFooterHtml(outCard, "Hand", 0), cardClass: "bm-sheet-cl-card" })}</div>` : ""}
+          ${inCard ? `<div class="bm-sheet-sub-col"><span class="bm-sheet-sub-lbl">In</span>${renderCardHtml(inCard, getCardDesignOpts(inCard), { compact: true, hideStats: !revealOwnStats, footerHtml: formatBattleFooterHtml(inCard, "Bench", 0), cardClass: "bm-sheet-cl-card" })}</div>` : ""}
+        </div>
+      `
+      : "";
+
+    body = `
+      <div class="muted">Swap 1 outfield card from your active hand with 1 bench sub (your GK cannot be subbed out).</div>
+      ${subPreviewHtml}
+      <label style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">
+        <strong>Hand Card Out:</strong>
+        <select data-bm-select="sub-out">
+          ${subOutHand.map((c) => `<option value="${esc(c.id)}" ${c.id === outId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)})</option>`).join("")}
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">
+        <strong>Bench Card In:</strong>
+        <select data-bm-select="sub-in">
+          ${view.benchA.map((c) => `<option value="${esc(c.id)}" ${c.id === inId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)})</option>`).join("")}
+        </select>
+      </label>
+      <button type="button" data-bm-action="confirm-sub" class="primary">Confirm Tactical Sub</button>
+    `;
+  } else if (scope.activeSheet === "peek") {
+    title = `Remaining Hand (${view.ownHand.length})`;
+    if (styledCards) {
+      body = `
+        <div class="bm-sheet-card-grid">
+          ${view.ownHand.map((c) => {
+            const atk = c.chemistryOverview?.attack;
+            const def = c.chemistryOverview?.defence;
+            const bestTier = Math.max(atk?.tier || 0, def?.tier || 0);
+            const atkPct = atk?.tier > 0 ? `+${Math.round(atk.pct * 100)}%` : "0";
+            const defPct = def?.tier > 0 ? `+${Math.round(def.pct * 100)}%` : "0";
+            const chemTxt = bestTier > 0 ? `A${atkPct} D${defPct}` : "Chem 0";
+            return renderCardHtml(c, getCardDesignOpts(c), {
+              compact: true,
+              hideStats: !revealOwnStats,
+              footerHtml: formatBattleFooterHtml(c, chemTxt, bestTier),
+              cardClass: "bm-sheet-cl-card",
+            });
+          }).join("")}
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="bm-sheet-list">
+          ${view.ownHand.map((c) => {
+            const atk = c.chemistryOverview?.attack;
+            const def = c.chemistryOverview?.defence;
+            const atkTxt = atk?.tier > 0 ? `ATK T${atk.tier} (+${Math.round(atk.pct * 100)}% via ${esc(atk.partnerName)})` : "ATK T0";
+            const defTxt = def?.tier > 0 ? `DEF T${def.tier} (+${Math.round(def.pct * 100)}% via ${esc(def.partnerName)})` : "DEF T0";
+            return `
+              <div class="bm-sheet-item">
+                <div><strong>${esc(c.name)}</strong></div>
+                <div class="bm-badge-row" style="margin:3px 0;">${formatRoleBadges(c)}</div>
+                <div class="muted">${atkTxt} | ${defTxt}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+  }
+
+  return `
+    <div class="bm-sheet-backdrop" data-bm-action="backdrop">
+      <div class="bm-sheet">
+        <div class="bm-sheet-head">
+          <strong>${esc(title)}</strong>
+          <button type="button" data-bm-action="close-sheet">Close</button>
+        </div>
+        ${body}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Render and bind the Mobile Battle UI inside any mount element.
+ */
+export function mountEmbeddedMobileBattle(mountEl, {
+  scopeKey,
+  match,
+  cardsData,
+  chemistryData,
+  statMeta,
+  revealOwnStats = false,
+  styledCards = getStyledCardsEnabled(),
+  viewportPreset = mobileTabState.viewportPreset,
+  canSpin = false,
+  finishedFooterHtml = "",
+  onChooseCategory,
+  onPlayCard,
+  onTacticalSub,
+  onPlayAgain,
+  onRender,
+}) {
+  if (!mountEl || !match) return;
+
+  const cardsById = new Map((cardsData?.cards || []).map((c) => [c.id, c]));
+  const scope = syncScopeMatchKey(scopeKey, match);
+  const view = getPublicMatchView(match, "A", cardsData, chemistryData, {
+    revealOwnStats,
+    revealOpponent: false,
+  });
+  view.statMeta = statMeta;
+
+  const hasPendingResult =
+    scope.pendingResultIndex !== null &&
+    Boolean(match.history[scope.pendingResultIndex]);
+  const resultRecord = hasPendingResult ? match.history[scope.pendingResultIndex] : null;
+  const isFinished = !hasPendingResult && view.phase === "finished";
+
+  const [vw, vh] = String(viewportPreset || "390x780").split("x");
+
+  let arenaHtml = "";
+  if (hasPendingResult) {
+    arenaHtml = renderResultArena(resultRecord, statMeta, view.phase === "finished", styledCards, cardsById);
+  } else if (view.phase === "choose_category") {
+    arenaHtml = renderCategoryChoiceArena(view, statMeta);
+  } else if (view.phase === "select_cards") {
+    arenaHtml = renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCards);
+  } else {
+    arenaHtml = renderFinishedArena(match, view, scope, {
+      canSpin,
+      footerHtml: finishedFooterHtml,
+    });
+  }
+
+  const showActionRail = !hasPendingResult && !isFinished;
+
+  mountEl.innerHTML = `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        ${renderHudHtml(view, hasPendingResult, resultRecord)}
+        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord)}
+        <div class="bm-arena">${arenaHtml}</div>
+        ${showActionRail ? renderActionRailHtml(view, statMeta, scope) : ""}
+        ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
+        ${renderSheetHtml(view, scope, styledCards, revealOwnStats)}
+      </div>
+    </div>
+  `;
+
+  // State 1: Category choice
+  mountEl.querySelectorAll("[data-choose-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      scope.previewCardId = null;
+      scope.stagedCardId = null;
+      onChooseCategory(btn.dataset.chooseCat);
+      onRender();
+    });
+  });
+
+  // Bottom hand interactions (State 1 preview vs State 2 two-tap stage/unstage)
+  mountEl.querySelectorAll("[data-hand-card]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cardId = btn.dataset.handCard;
+      if (view.phase === "choose_category") {
+        scope.previewCardId = scope.previewCardId === cardId ? null : cardId;
+        onRender();
+        return;
+      }
+      if (view.phase === "select_cards") {
+        scope.stagedCardId = scope.stagedCardId === cardId ? null : cardId;
+        onRender();
+      }
+    });
+  });
+
+  // State 2: Submit staged card or cancel selection
+  mountEl.querySelectorAll('[data-bm-action="submit-staged"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!scope.stagedCardId) return;
+      const prevLen = match.history.length;
+      const cardId = scope.stagedCardId;
+      scope.stagedCardId = null;
+      scope.previewCardId = null;
+      scope.activeSheet = null;
+      const nextMatch = onPlayCard(cardId);
+      if (nextMatch && nextMatch.history.length > prevLen) {
+        scope.pendingResultIndex = nextMatch.history.length - 1;
+      }
+      onRender();
+    });
+  });
+
+  mountEl.querySelector('[data-bm-action="unstage"]')?.addEventListener("click", () => {
+    scope.stagedCardId = null;
+    onRender();
+  });
+
+  // State 3: Next round / Match Summary
+  mountEl.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
+    scope.pendingResultIndex = null;
+    scope.activeSheet = null;
+    onRender();
+  });
+
+  // Action rail + sheets
+  mountEl.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
+    scope.activeSheet = "powerup";
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="open-sub"]')?.addEventListener("click", () => {
+    scope.activeSheet = "sub";
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="open-peek"]')?.addEventListener("click", () => {
+    scope.activeSheet = "peek";
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="close-sheet"]')?.addEventListener("click", () => {
+    scope.activeSheet = null;
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="backdrop"]')?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) {
+      scope.activeSheet = null;
+      onRender();
+    }
+  });
+
+  mountEl.querySelector('[data-bm-select="sub-out"]')?.addEventListener("change", (e) => {
+    scope.subOutId = e.target.value;
+    if (styledCards) onRender();
+  });
+  mountEl.querySelector('[data-bm-select="sub-in"]')?.addEventListener("change", (e) => {
+    scope.subInId = e.target.value;
+    if (styledCards) onRender();
+  });
+  mountEl.querySelector('[data-bm-action="confirm-sub"]')?.addEventListener("click", () => {
+    const outId = mountEl.querySelector('[data-bm-select="sub-out"]')?.value;
+    const inId = mountEl.querySelector('[data-bm-select="sub-in"]')?.value;
+    if (outId && inId && onTacticalSub) {
+      onTacticalSub(outId, inId);
+      if (scope.stagedCardId === outId) {
+        scope.stagedCardId = inId;
+      }
+      scope.activeSheet = null;
+      onRender();
+    }
+  });
+
+  // Finished state actions
+  mountEl.querySelector('[data-bm-action="deck-spin"]')?.addEventListener("click", () => {
+    const res = spinDeckReward(
+      match,
+      "A",
+      cardsData,
+      (match.rngState + Date.now()) >>> 0
+    );
+    scope.spinResult = res.rewardCard;
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="play-again"]')?.addEventListener("click", () => {
+    if (onPlayAgain) {
+      onPlayAgain();
+      onRender();
+    }
+  });
+}
+
+function resolveStandaloneTabContext(ctx) {
+  const { appState, campaignState } = ctx;
+  const sources = {
+    standalone: {
+      label: mobileTabState.standaloneLabel,
+      match: mobileTabState.standaloneMatch,
+      canSpin: mobileTabState.standaloneMatch?.mode === "blind_draft",
+      available: Boolean(mobileTabState.standaloneMatch),
+    },
+    play: {
+      label: "Head-to-Head Tab",
+      match: appState?.matchState || null,
+      canSpin: appState?.matchState?.mode === "blind_draft",
+      available: Boolean(appState?.matchState),
+    },
+    "campaign-a": {
+      label: "Campaign A",
+      match: campaignState?.runA?.activeMatch || null,
+      canSpin: false,
+      available: Boolean(campaignState?.runA?.activeMatch),
+    },
+    "campaign-b": {
+      label: "Campaign B",
+      match: campaignState?.runB?.activeMatch || null,
+      canSpin: false,
+      available: Boolean(campaignState?.runB?.activeMatch),
+    },
+    "campaign-c": {
+      label: "Campaign C",
+      match: campaignState?.runC?.activeMatch || null,
+      canSpin: false,
+      available: Boolean(campaignState?.runC?.activeMatch),
+    },
+  };
+
+  if (!sources[mobileTabState.source]?.available) {
+    mobileTabState.source = "standalone";
+  }
+  const active = sources[mobileTabState.source];
+  return {
+    sources,
+    activeSource: mobileTabState.source,
+    match: active.match,
+    canSpin: active.canSpin,
+  };
+}
+
+function renderCardCodesDrawerHtml() {
+  if (!mobileTabState.codesDrawerOpen) return "";
+  const codes = getTierDesignCodes();
+  const group = getActiveSilhouetteGroup();
+  const groupLabel = group === "ret" ? "Retro Pixel (ret)" : "Modern Shaded (mod)";
+  const hasOverrides = hasCustomTierOverrides();
+
+  return `
+    <div class="bm-codes-drawer" id="bmCardCodesDrawer">
+      <div class="bm-codes-drawer-head">
+        <div>
+          <strong>Card Lab Design Codes (CL2)</strong>
+          <span class="badge">Silhouette Group: ${esc(groupLabel)}</span>
+          ${hasOverrides ? '<span class="badge badge-warn">Custom Overrides Active</span>' : '<span class="badge badge-ok">Defaults</span>'}
+        </div>
+        <div class="bm-codes-drawer-actions">
+          <button type="button" id="bmApplyCodesBtn" class="primary">Apply Codes</button>
+          <button type="button" id="bmResetCodesBtn">Reset to Defaults</button>
+        </div>
+      </div>
+      <div class="bm-codes-grid">
+        ${TIER_ORDER.map((tier) => `
+          <label class="bm-code-row">
+            <span class="bm-code-tier">${esc(tier)}</span>
+            <input type="text" class="bm-code-input" data-bm-tier-code="${esc(tier)}" value="${esc(codes[tier])}" spellcheck="false" />
+          </label>
+        `).join("")}
+      </div>
+      ${
+        mobileTabState.codesMessage
+          ? `<div class="${mobileTabState.codesIsError ? "cl-msg-err" : "cl-msg-ok"}">${esc(mobileTabState.codesMessage)}</div>`
+          : `<div class="muted" style="font-size:11px;">Saved to localStorage. Career's silhouette sets the single pose group (Retro vs Modern) for all cards.</div>`
+      }
+    </div>
+  `;
+}
+
+function buildFullscreenPlayUrl() {
+  const params = new URLSearchParams();
+  params.set("play", "1");
+  params.set("deck", String(mobileTabState.standaloneDeckSize === 7 ? 7 : 5));
+  if (mobileTabState.standaloneWithBench) params.set("sub", "1");
+  if (mobileTabState.standaloneDraft && !mobileTabState.standaloneDraft.complete) {
+    params.set("draft", "1");
+    params.set("offer", String(mobileTabState.standaloneOfferSize === 2 ? 2 : 3));
+  }
+  return `./sandbox.html?${params.toString()}`;
+}
+
+function renderToolbarHtml(sources, activeSource) {
+  const [w, h] = mobileTabState.viewportPreset.split("x");
+  const styled = getStyledCardsEnabled();
+  const playUrl = buildFullscreenPlayUrl();
+  return `
+    <div class="bm-toolbar">
+      <div class="bm-toolbar-group">
+        <strong>Source:</strong>
+        <select id="bmSourceSelect">
+          <option value="standalone" ${activeSource === "standalone" ? "selected" : ""}>${esc(sources.standalone.label)}</option>
+          <option value="play" ${activeSource === "play" ? "selected" : ""} ${sources.play.available ? "" : "disabled"}>H2H Match ${sources.play.available ? "(Live)" : "(None)"}</option>
+          <option value="campaign-a" ${activeSource === "campaign-a" ? "selected" : ""} ${sources["campaign-a"].available ? "" : "disabled"}>Campaign A ${sources["campaign-a"].available ? "(Live)" : "(None)"}</option>
+          <option value="campaign-b" ${activeSource === "campaign-b" ? "selected" : ""} ${sources["campaign-b"].available ? "" : "disabled"}>Campaign B ${sources["campaign-b"].available ? "(Live)" : "(None)"}</option>
+          <option value="campaign-c" ${activeSource === "campaign-c" ? "selected" : ""} ${sources["campaign-c"].available ? "" : "disabled"}>Campaign C ${sources["campaign-c"].available ? "(Live)" : "(None)"}</option>
+        </select>
+        <button id="bmQuickBo5">New Bo5</button>
+        <button id="bmQuickBo7">New Bo7</button>
+        <button id="bmQuickSub">New Bo7 + Sub</button>
+        <button id="bmResetDraft" class="primary">Reset Draft</button>
+        <a id="bmFullscreenLink" class="bm-fullscreen-link" href="${esc(playUrl)}">Full-Screen Play ↗</a>
+      </div>
+
+      <div class="bm-toolbar-group">
+        <div class="bm-style-toggle" role="group" aria-label="Card display style">
+          <button type="button" data-bm-styled-mode="styled" class="${styled ? "is-active" : ""}">Styled Cards</button>
+          <button type="button" data-bm-styled-mode="plain" class="${!styled ? "is-active" : ""}">Plain UI</button>
+        </div>
+        <button type="button" id="bmToggleCodesDrawer" class="${mobileTabState.codesDrawerOpen ? "primary" : ""}">
+          Card Codes ${mobileTabState.codesDrawerOpen ? "▴" : "▾"}
+        </button>
+      </div>
+
+      <div class="bm-toolbar-group">
+        <label>Draft:
+          <select id="bmOfferSizeSelect">
+            <option value="3" ${mobileTabState.standaloneOfferSize === 3 ? "selected" : ""}>1 of 3</option>
+            <option value="2" ${mobileTabState.standaloneOfferSize === 2 ? "selected" : ""}>1 of 2</option>
+          </select>
+        </label>
+        <label>Pool:
+          <select id="bmPoolSelect">
+            <option value="Mixed" ${mobileTabState.standalonePool === "Mixed" ? "selected" : ""}>Mixed</option>
+            <option value="Open" ${mobileTabState.standalonePool === "Open" ? "selected" : ""}>Open</option>
+            <option value="Female" ${mobileTabState.standalonePool === "Female" ? "selected" : ""}>Female</option>
+          </select>
+        </label>
+        <label>AI:
+          <select id="bmAiSelect">
+            <option value="club_knowledge" ${mobileTabState.standaloneAi === "club_knowledge" ? "selected" : ""}>Club Knowledge</option>
+            <option value="random" ${mobileTabState.standaloneAi === "random" ? "selected" : ""}>Random</option>
+            <option value="optimal" ${mobileTabState.standaloneAi === "optimal" ? "selected" : ""}>Optimal</option>
+          </select>
+        </label>
+        <label>Phone:
+          <select id="bmViewportSelect">
+            <option value="360x667" ${mobileTabState.viewportPreset === "360x667" ? "selected" : ""}>360×667 (Small)</option>
+            <option value="390x780" ${mobileTabState.viewportPreset === "390x780" ? "selected" : ""}>390×780 (Standard)</option>
+            <option value="430x844" ${mobileTabState.viewportPreset === "430x844" ? "selected" : ""}>430×844 (Large)</option>
+          </select>
+        </label>
+        <label><input id="bmRevealStats" type="checkbox" ${mobileTabState.revealOwnStats ? "checked" : ""} /> Dev: Reveal Own Stats</label>
+      </div>
+      <span class="muted">Frame: ${esc(w)}×${esc(h)}px (full-screen on mobile)</span>
+    </div>
+    ${renderCardCodesDrawerHtml()}
+  `;
+}
+
+function renderStandaloneDraftPhone(mountEl, ctx) {
+  const draft = mobileTabState.standaloneDraft;
+  const cfg = ctx.getRuntimeConfig();
+  const styledCards = getStyledCardsEnabled();
+  const [vw, vh] = String(mobileTabState.viewportPreset || "390x780").split("x");
+  const pickedCards = draft.pickedIds.map((id) => ctx.cardsById.get(id)).filter(Boolean);
+  const offerCards = draft.currentOffer.map((id) => ctx.cardsById.get(id)).filter(Boolean);
+
+  let offersContainerHtml = "";
+  if (styledCards) {
+    const gridCls = offerCards.length <= 2 ? "bm-draft-grid bm-draft-grid-2" : "bm-draft-grid bm-draft-grid-3";
+    const cardsHtml = offerCards.map((raw) => {
+      const card = sanitizeCard(raw, { revealStats: mobileTabState.revealOwnStats });
+      const ov = getCardChemistryOverview(raw, [...pickedCards, raw], ctx.statMeta, ctx.chemistryData, cfg);
+      const atk = ov.attack;
+      const def = ov.defence;
+      const bestTier = Math.max(atk.tier || 0, def.tier || 0);
+      const atkTxt = atk.tier > 0 ? `A+${Math.round(atk.pct * 100)}%` : "A0";
+      const defTxt = def.tier > 0 ? `D+${Math.round(def.pct * 100)}%` : "D0";
+      const chemTxt = bestTier > 0 ? `${atkTxt} ${defTxt}` : "Chem 0";
+      const footerHtml = formatBattleFooterHtml(card, chemTxt, bestTier);
+      const cardMarkup = renderCardHtml(card, getCardDesignOpts(card), {
+        compact: true,
+        hideStats: !mobileTabState.revealOwnStats,
+        footerHtml,
+        cardClass: "bm-draft-cl-card",
+      });
+      return `
+        <button type="button" class="bm-draft-styled-btn" data-draft-pick="${esc(card.id)}" title="Tap to pick ${esc(card.name)}">
+          ${cardMarkup}
+        </button>
+      `;
+    }).join("");
+    offersContainerHtml = `<div class="${gridCls}">${cardsHtml}</div>`;
+  } else {
+    const offersHtml = offerCards.map((raw) => {
+      const card = sanitizeCard(raw, { revealStats: mobileTabState.revealOwnStats });
+      const ov = getCardChemistryOverview(raw, [...pickedCards, raw], ctx.statMeta, ctx.chemistryData, cfg);
+      const atk = ov.attack;
+      const def = ov.defence;
+      const atkTxt = atk.tier > 0 ? `ATK T${atk.tier} (+${Math.round(atk.pct * 100)}% via ${esc(atk.partnerName)})` : "ATK T0";
+      const defTxt = def.tier > 0 ? `DEF T${def.tier} (+${Math.round(def.pct * 100)}% via ${esc(def.partnerName)})` : "DEF T0";
+      const statsPreview = mobileTabState.revealOwnStats && card.stats
+        ? `<div class="muted" style="font-size:11px;">GPG ${fmtStat(card.stats.gpg)} · WR ${fmtStat(card.stats.winRate)}% · Conc ${fmtStat(card.stats.concededPerGame)}</div>`
+        : "";
+      return `
+        <button type="button" class="bm-draft-card" data-draft-pick="${esc(card.id)}">
+          <div class="bm-draft-card-head">
+            <span class="bm-draft-card-name">${esc(card.name)}</span>
+            <span class="muted" style="font-size:11px;">Tap to pick</span>
+          </div>
+          <div class="bm-badge-row">${formatRoleBadges(card)}</div>
+          <div class="muted" style="font-size:11px;">With hand: ${atkTxt} | ${defTxt}</div>
+          ${statsPreview}
+        </button>
+      `;
+    }).join("");
+    offersContainerHtml = offersHtml;
+  }
+
+  let bottomHtml = "";
+  if (pickedCards.length === 0) {
+    bottomHtml = `
+      <div class="bm-hand-dock">
+        <div class="bm-hand-collapsed">
+          <span><strong>Drafted:</strong> 0 / ${draft.deckSize} cards</span>
+          <span class="muted">${esc(draft.pool)} Pool</span>
+        </div>
+      </div>
+    `;
+  } else if (styledCards) {
+    bottomHtml = `
+      <div class="bm-hand-dock bm-hand-dock-styled">
+        <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${pickedCards.length};">
+          ${pickedCards.map((c) => {
+            const ov = getCardChemistryOverview(c, pickedCards, ctx.statMeta, ctx.chemistryData, cfg);
+            const best = (ov.attack?.tier || 0) >= (ov.defence?.tier || 0) ? ov.attack : ov.defence;
+            return renderMiniCardTopHtml(c, getCardDesignOpts(c), {
+              selected: false,
+              isStatic: true,
+              chemTier: best?.tier || 0,
+              chemPct: best?.pct || 0,
+            });
+          }).join("")}
+        </div>
+      </div>
+    `;
+  } else {
+    bottomHtml = `
+      <div class="bm-hand-dock">
+        <div class="bm-hand-grid" style="--bm-hand-count:${pickedCards.length};">
+          ${pickedCards.map((c) => `
+            <div class="bm-hand-card bm-hand-card-static" title="${esc(c.name)}">
+              <span class="bm-hand-vname">${esc(c.name)}</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  const formatLabel = `Bo${draft.deckSize}${mobileTabState.standaloneWithBench ? "+Sub" : ""}`;
+  mountEl.innerHTML = `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="bm-hud">
+          <span class="bm-hud-score">Draft (1 of ${draft.offerSize})</span>
+          <span class="bm-hud-round">Pick ${pickedCards.length + 1} / ${draft.deckSize}</span>
+          <span class="bm-hud-pill">${esc(formatLabel)}</span>
+        </div>
+        <div class="bm-arena" style="justify-content:flex-start;">
+          <div class="bm-draft-list">
+            ${offersContainerHtml}
+            <div class="bm-draft-actions">
+              <button type="button" id="bmAutoFinishDraft">Auto-Finish Draft</button>
+              <button type="button" id="bmPhoneResetDraft">Reset Draft</button>
+            </div>
+          </div>
+        </div>
+        ${bottomHtml}
+      </div>
+    </div>
+  `;
+
+  mountEl.querySelectorAll("[data-draft-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = pickDraftCandidate(
+        mobileTabState.standaloneDraft,
+        btn.dataset.draftPick,
+        ctx.cardsData.cards,
+        cfg
+      );
+      if (next.complete) {
+        finalizeStandaloneDraft(ctx, next.pickedIds);
+      } else {
+        mobileTabState.standaloneDraft = next;
+      }
+      ctx.onRender();
+    });
+  });
+
+  mountEl.querySelector("#bmAutoFinishDraft")?.addEventListener("click", () => {
+    let d = mobileTabState.standaloneDraft;
+    while (d && !d.complete) {
+      d = pickDraftCandidate(d, d.currentOffer[0], ctx.cardsData.cards, cfg);
+    }
+    if (d?.complete) {
+      finalizeStandaloneDraft(ctx, d.pickedIds);
+    }
+    ctx.onRender();
+  });
+
+  mountEl.querySelector("#bmPhoneResetDraft")?.addEventListener("click", () => {
+    startStandaloneDraft(ctx, {
+      deckSize: mobileTabState.standaloneDeckSize,
+      withBench: mobileTabState.standaloneWithBench,
+      offerSize: mobileTabState.standaloneOfferSize,
+    });
+    ctx.onRender();
+  });
+}
+
+export function renderBattleMobileTab(container, ctx) {
+  if (!mobileTabState.standaloneMatch && !mobileTabState.standaloneDraft) {
+    const launch = ctx.playLaunchOpts;
+    if (launch?.draft) {
+      startStandaloneDraft(ctx, {
+        deckSize: launch.deckSize || 5,
+        withBench: Boolean(launch.withBench),
+        offerSize: launch.offerSize || 3,
+      });
+    } else {
+      startQuickStandaloneMatch(ctx, {
+        deckSize: launch?.deckSize || 5,
+        withBench: Boolean(launch?.withBench),
+      });
+    }
+  }
+
+  const fullscreenPlay = Boolean(ctx.fullscreenPlay);
+  const { sources, activeSource, match, canSpin } = resolveStandaloneTabContext(ctx);
+  container.innerHTML = `
+    <div class="bm-root${fullscreenPlay ? " bm-root-fullscreen" : ""}">
+      ${fullscreenPlay ? "" : renderToolbarHtml(sources, activeSource)}
+      <div id="bmStandaloneMount"></div>
+    </div>
+  `;
+
+  const mountEl = document.getElementById("bmStandaloneMount");
+  if (activeSource === "standalone" && mobileTabState.standaloneDraft && !mobileTabState.standaloneDraft.complete) {
+    renderStandaloneDraftPhone(mountEl, ctx);
+  } else {
+    const finishedFooterHtml = activeSource === "standalone"
+      ? `<button type="button" data-bm-action="play-again" class="primary bm-next-btn">Play New Bo${match.deckSize} Match</button>`
+      : `<div class="muted" style="text-align:center;">Live ${esc(activeSource)} match complete — switch tab to continue campaign progression.</div>`;
+
+    mountEmbeddedMobileBattle(mountEl, {
+      scopeKey: activeSource,
+      match,
+      cardsData: ctx.cardsData,
+      chemistryData: ctx.chemistryData,
+      statMeta: ctx.statMeta,
+      revealOwnStats: mobileTabState.revealOwnStats,
+      viewportPreset: mobileTabState.viewportPreset,
+      canSpin,
+      finishedFooterHtml,
+    onChooseCategory: (statKey) => {
+      if (activeSource === "standalone") {
+        let next = chooseCategory(mobileTabState.standaloneMatch, "A", statKey);
+        next = advanceStandaloneAi(next, ctx.cardsData, ctx.chemistryData, mobileTabState.standaloneAi);
+        mobileTabState.standaloneMatch = next;
+      } else if (activeSource === "play") {
+        let next = chooseCategory(ctx.appState.matchState, "A", statKey);
+        next = advanceStandaloneAi(next, ctx.cardsData, ctx.chemistryData, ctx.setup.aiDifficulty);
+        ctx.appState.matchState = next;
+      } else if (activeSource === "campaign-a") {
+        ctx.campaignState.runA = chooseCampaignACategory(
+          ctx.campaignState.runA,
+          statKey,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+      } else if (activeSource === "campaign-b") {
+        ctx.campaignState.runB = chooseCampaignBCategory(
+          ctx.campaignState.runB,
+          statKey,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+      } else if (activeSource === "campaign-c") {
+        const res = chooseDailyCategory(
+          ctx.campaignState.runC,
+          statKey,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+        ctx.campaignState.runC = res.run;
+      }
+    },
+    onPlayCard: (cardId) => {
+      if (activeSource === "standalone") {
+        let next = playCard(mobileTabState.standaloneMatch, "A", cardId, ctx.cardsData, ctx.chemistryData);
+        next = advanceStandaloneAi(next, ctx.cardsData, ctx.chemistryData, mobileTabState.standaloneAi);
+        mobileTabState.standaloneMatch = next;
+        return next;
+      }
+      if (activeSource === "play") {
+        let next = playCard(ctx.appState.matchState, "A", cardId, ctx.cardsData, ctx.chemistryData);
+        next = advanceStandaloneAi(next, ctx.cardsData, ctx.chemistryData, ctx.setup.aiDifficulty);
+        ctx.appState.matchState = next;
+        return next;
+      }
+      if (activeSource === "campaign-a") {
+        const prevWins = ctx.campaignState.runA.wins;
+        ctx.campaignState.runA = playCampaignACard(
+          ctx.campaignState.runA,
+          cardId,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+        if (ctx.campaignState.runA.wins > prevWins && ctx.campaignState.runA.lastRewardDelta) {
+          ctx.applyRewardDelta(`Campaign A Match ${ctx.campaignState.runA.wins}`, ctx.campaignState.runA.lastRewardDelta);
+        }
+        return ctx.campaignState.runA.activeMatch;
+      }
+      if (activeSource === "campaign-b") {
+        const prevStatus = ctx.campaignState.runB.status;
+        ctx.campaignState.runB = playCampaignBCard(
+          ctx.campaignState.runB,
+          cardId,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+        if (prevStatus !== "won" && ctx.campaignState.runB.status === "won" && ctx.campaignState.runB.lastRewardDelta) {
+          ctx.applyRewardDelta("Campaign B Cleared (6/6)", ctx.campaignState.runB.lastRewardDelta);
+        }
+        return ctx.campaignState.runB.activeMatch;
+      }
+      if (activeSource === "campaign-c") {
+        const res = playDailyCard(
+          ctx.campaignState.runC,
+          cardId,
+          ctx.cardsData,
+          ctx.chemistryData
+        );
+        ctx.campaignState.runC = res.run;
+        if (res.claimRecord) {
+          ctx.devState.dailyClaims[res.claimRecord.dayKey] = res.claimRecord;
+          if (res.claimRecord.reward) {
+            ctx.applyRewardDelta(`Daily Challenge (${res.claimRecord.dayKey})`, res.claimRecord.reward);
+          }
+        }
+        return ctx.campaignState.runC.activeMatch;
+      }
+      return null;
+    },
+    onTacticalSub: (outId, inId) => {
+      if (activeSource === "standalone") {
+        mobileTabState.standaloneMatch = applyTacticalSub(
+          mobileTabState.standaloneMatch,
+          outId,
+          inId,
+          ctx.cardsData
+        );
+      } else if (activeSource === "play") {
+        ctx.appState.matchState = applyTacticalSub(ctx.appState.matchState, outId, inId, ctx.cardsData);
+      } else if (activeSource === "campaign-a") {
+        ctx.campaignState.runA = useCampaignATacticalSub(
+          ctx.campaignState.runA,
+          outId,
+          inId,
+          ctx.cardsData
+        );
+      }
+    },
+    onPlayAgain: () => {
+      startQuickStandaloneMatch(ctx, {
+        deckSize: match.deckSize,
+        withBench: (match.maxTacticalSubsA || 0) > 0,
+      });
+    },
+    onRender: ctx.onRender,
+  });
+  }
+
+  // Toolbar listeners
+  document.getElementById("bmSourceSelect")?.addEventListener("change", (e) => {
+    mobileTabState.source = e.target.value;
+    clearMobileScopeState(mobileTabState.source);
+    ctx.onRender();
+  });
+  document.getElementById("bmQuickBo5")?.addEventListener("click", () => {
+    startQuickStandaloneMatch(ctx, { deckSize: 5, withBench: false });
+    ctx.onRender();
+  });
+  document.getElementById("bmQuickBo7")?.addEventListener("click", () => {
+    startQuickStandaloneMatch(ctx, { deckSize: 7, withBench: false });
+    ctx.onRender();
+  });
+  document.getElementById("bmQuickSub")?.addEventListener("click", () => {
+    startQuickStandaloneMatch(ctx, { deckSize: 7, withBench: true });
+    ctx.onRender();
+  });
+  document.getElementById("bmResetDraft")?.addEventListener("click", () => {
+    startStandaloneDraft(ctx, {
+      deckSize: mobileTabState.standaloneDeckSize,
+      withBench: mobileTabState.standaloneWithBench,
+      offerSize: mobileTabState.standaloneOfferSize,
+    });
+    ctx.onRender();
+  });
+  document.getElementById("bmOfferSizeSelect")?.addEventListener("change", (e) => {
+    mobileTabState.standaloneOfferSize = Number(e.target.value) === 2 ? 2 : 3;
+    if (mobileTabState.source === "standalone" && mobileTabState.standaloneDraft) {
+      startStandaloneDraft(ctx, {
+        deckSize: mobileTabState.standaloneDeckSize,
+        withBench: mobileTabState.standaloneWithBench,
+        offerSize: mobileTabState.standaloneOfferSize,
+      });
+    }
+    ctx.onRender();
+  });
+  document.getElementById("bmPoolSelect")?.addEventListener("change", (e) => {
+    mobileTabState.standalonePool = e.target.value;
+    if (mobileTabState.source === "standalone" && mobileTabState.standaloneDraft) {
+      startStandaloneDraft(ctx, {
+        deckSize: mobileTabState.standaloneDeckSize,
+        withBench: mobileTabState.standaloneWithBench,
+        offerSize: mobileTabState.standaloneOfferSize,
+      });
+    } else {
+      startQuickStandaloneMatch(ctx, {
+        deckSize: mobileTabState.standaloneDeckSize,
+        withBench: mobileTabState.standaloneWithBench,
+      });
+    }
+    ctx.onRender();
+  });
+  document.getElementById("bmAiSelect")?.addEventListener("change", (e) => {
+    mobileTabState.standaloneAi = e.target.value;
+    ctx.onRender();
+  });
+  document.getElementById("bmViewportSelect")?.addEventListener("change", (e) => {
+    mobileTabState.viewportPreset = e.target.value;
+    ctx.onRender();
+  });
+  document.getElementById("bmRevealStats")?.addEventListener("change", (e) => {
+    mobileTabState.revealOwnStats = e.target.checked;
+    ctx.onRender();
+  });
+
+  // Styled Cards / Plain UI toggle
+  container.querySelectorAll("[data-bm-styled-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setStyledCardsEnabled(btn.dataset.bmStyledMode === "styled");
+      ctx.onRender();
+    });
+  });
+
+  // Collapsible Card Codes drawer
+  document.getElementById("bmToggleCodesDrawer")?.addEventListener("click", () => {
+    mobileTabState.codesDrawerOpen = !mobileTabState.codesDrawerOpen;
+    mobileTabState.codesMessage = "";
+    ctx.onRender();
+  });
+
+  const applyDrawerCodes = () => {
+    const map = {};
+    container.querySelectorAll("[data-bm-tier-code]").forEach((inp) => {
+      map[inp.dataset.bmTierCode] = inp.value;
+    });
+    const res = applyTierDesignCodes(map);
+    if (!res.ok) {
+      mobileTabState.codesMessage = res.errors.join(" | ");
+      mobileTabState.codesIsError = true;
+    } else {
+      const grp = getActiveSilhouetteGroup();
+      mobileTabState.codesMessage = `Applied Card Codes (Silhouette Group: ${grp === "ret" ? "Retro Pixel" : "Modern Shaded"}).`;
+      mobileTabState.codesIsError = false;
+    }
+    ctx.onRender();
+  };
+
+  document.getElementById("bmApplyCodesBtn")?.addEventListener("click", applyDrawerCodes);
+  container.querySelectorAll("[data-bm-tier-code]").forEach((inp) => {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyDrawerCodes();
+      }
+    });
+  });
+
+  document.getElementById("bmResetCodesBtn")?.addEventListener("click", () => {
+    resetTierDesignCodes();
+    mobileTabState.codesMessage = "Reset all 5 tier codes to defaults.";
+    mobileTabState.codesIsError = false;
+    ctx.onRender();
+  });
+}

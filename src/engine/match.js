@@ -3,7 +3,7 @@
  * question-before-card async turn flow, dynamic chemistry, tiebreakers, and Deck Spin).
  */
 
-import { SNAKE_SCHEDULES, mergeConfig } from "./config.js";
+import { SNAKE_SCHEDULES, mergeConfig, configForSide } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import {
   getBestCardChemistry,
@@ -146,6 +146,9 @@ export function createMatch({
   pool = "Mixed",
   deckA,
   deckB,
+  benchA = [],
+  maxTacticalSubsA = 0,
+  lockedHandCardIdsA = [],
   cardsData,
   chemistry,
   seed,
@@ -159,6 +162,24 @@ export function createMatch({
   const { cardsById, statMeta } = indexCards(cardsData);
   assertUniqueDeck(deckA, "A", cardsById, deckSize);
   assertUniqueDeck(deckB, "B", cardsById, deckSize);
+
+  const normalizedBenchA = Array.isArray(benchA) ? [...benchA] : [];
+  if (normalizedBenchA.length > 0) {
+    const deckAPlayers = new Set(deckA.map((id) => getCardOrThrow(cardsById, id).playerId));
+    const benchSeenCards = new Set();
+    const benchSeenPlayers = new Set();
+    for (const bid of normalizedBenchA) {
+      if (benchSeenCards.has(bid) || deckA.includes(bid)) {
+        throw new Error(`Duplicate card ${bid} across deckA and benchA`);
+      }
+      benchSeenCards.add(bid);
+      const bCard = getCardOrThrow(cardsById, bid);
+      if (deckAPlayers.has(bCard.playerId) || benchSeenPlayers.has(bCard.playerId)) {
+        throw new Error(`Duplicate player ${bCard.playerId} across deckA and benchA`);
+      }
+      benchSeenPlayers.add(bCard.playerId);
+    }
+  }
 
   const snakeSchedule = [...SNAKE_SCHEDULES[deckSize]];
   const handACards = deckA.map((id) => getCardOrThrow(cardsById, id));
@@ -192,6 +213,11 @@ export function createMatch({
     initialDeckB: [...deckB],
     handA: [...deckA],
     handB: [...deckB],
+    benchA: normalizedBenchA,
+    maxTacticalSubsA: Number(maxTacticalSubsA) || 0,
+    lockedHandCardIdsA: Array.isArray(lockedHandCardIdsA) ? [...lockedHandCardIdsA] : [],
+    tacticalSubsUsedA: 0,
+    tacticalSubLog: [],
     discardA: [],
     discardB: [],
     resolvedRoundNumber: 1,
@@ -245,12 +271,14 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
   const cardA = getCardOrThrow(cardsById, picks.A);
   const cardB = getCardOrThrow(cardsById, picks.B);
+  const cfgA = configForSide(state.config, "A");
+  const cfgB = configForSide(state.config, "B");
 
-  const chemA = getBestCardChemistry(cardA, handACards, category, statMeta, chemistry, state.config);
-  const chemB = getBestCardChemistry(cardB, handBCards, category, statMeta, chemistry, state.config);
+  const chemA = getBestCardChemistry(cardA, handACards, category, statMeta, chemistry, cfgA);
+  const chemB = getBestCardChemistry(cardB, handBCards, category, statMeta, chemistry, cfgB);
 
-  const scoreObjA = computeBattleScore(cardA.stats?.[category], category, statMeta, chemA.pct, state.config);
-  const scoreObjB = computeBattleScore(cardB.stats?.[category], category, statMeta, chemB.pct, state.config);
+  const scoreObjA = computeBattleScore(cardA.stats?.[category], category, statMeta, chemA.pct, cfgA);
+  const scoreObjB = computeBattleScore(cardB.stats?.[category], category, statMeta, chemB.pct, cfgB);
 
   let winner = compareBattleScores(scoreObjA.battleScore, scoreObjB.battleScore, meta.direction);
   let antiStallTiebreakStat = null;
@@ -259,10 +287,10 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   if (winner === "tie" && state.currentRound.guaranteedWinnerMode) {
     for (const secStat of SECONDARY_TIEBREAK_STATS) {
       if (!statMeta[secStat]) continue;
-      const cA = getBestCardChemistry(cardA, handACards, secStat, statMeta, chemistry, state.config);
-      const cB = getBestCardChemistry(cardB, handBCards, secStat, statMeta, chemistry, state.config);
-      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, cA.pct, state.config);
-      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, cB.pct, state.config);
+      const cA = getBestCardChemistry(cardA, handACards, secStat, statMeta, chemistry, cfgA);
+      const cB = getBestCardChemistry(cardB, handBCards, secStat, statMeta, chemistry, cfgB);
+      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, cA.pct, cfgA);
+      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, cB.pct, cfgB);
       const res = compareBattleScores(bA.battleScore, bB.battleScore, statMeta[secStat].direction);
       if (res !== "tie") {
         winner = res;
@@ -489,6 +517,59 @@ export function chooseCategoryAndPlayCard(state, player, statKey, cardId, cardsD
 }
 
 /**
+ * Mid-match tactical sub for Player A after seeing the active round's stat question.
+ */
+export function applyTacticalSub(state, outCardId, inCardId, cardsData) {
+  if (state.phase !== "select_cards" || !state.currentRound) {
+    throw new Error("Tactical sub can only be used after the round question is revealed");
+  }
+  if (state.currentRound.picks?.A !== null) {
+    throw new Error("Cannot use tactical sub after locking your card for this round");
+  }
+  if ((state.tacticalSubsUsedA || 0) >= (state.maxTacticalSubsA || 0)) {
+    throw new Error("No mid-match tactical subs remaining");
+  }
+  if ((state.lockedHandCardIdsA || []).includes(outCardId)) {
+    throw new Error("Goalkeeper cannot be subbed out");
+  }
+  const outIdx = (state.handA || []).indexOf(outCardId);
+  if (outIdx < 0) {
+    throw new Error(`Card ${outCardId} is not in your remaining hand`);
+  }
+  const inIdx = (state.benchA || []).indexOf(inCardId);
+  if (inIdx < 0) {
+    throw new Error(`Card ${inCardId} is not on your bench`);
+  }
+  if (cardsData) {
+    const { cardsById } = indexCards(cardsData);
+    getCardOrThrow(cardsById, outCardId);
+    getCardOrThrow(cardsById, inCardId);
+  }
+
+  const nextHandA = [...state.handA];
+  nextHandA[outIdx] = inCardId;
+  const nextBenchA = [...state.benchA];
+  nextBenchA[inIdx] = outCardId;
+
+  return {
+    ...state,
+    handA: nextHandA,
+    benchA: nextBenchA,
+    tacticalSubsUsedA: (state.tacticalSubsUsedA || 0) + 1,
+    tacticalSubLog: [
+      ...(state.tacticalSubLog || []),
+      {
+        roundNumber: state.currentRound.roundNumber,
+        attemptNumber: state.currentRound.attemptNumber,
+        category: state.currentRound.category,
+        outCardId,
+        inCardId,
+      },
+    ],
+  };
+}
+
+/**
  * Build a safe UI view for `viewer` ("A" or "B"), keeping stats/opponent hidden unless revealed.
  */
 export function getPublicMatchView(
@@ -505,18 +586,21 @@ export function getPublicMatchView(
 
   const ownCards = ownIds.map((id) => getCardOrThrow(cardsById, id));
   const oppCards = oppIds.map((id) => getCardOrThrow(cardsById, id));
+  const benchCards = viewerIsA ? (state.benchA || []).map((id) => getCardOrThrow(cardsById, id)) : [];
   const activeCat = state.currentRound?.category || null;
   const showAll = revealOpponent || state.phase === "finished";
+  const ownCfg = configForSide(state.config, viewer);
+  const oppCfg = configForSide(state.config, viewerIsA ? "B" : "A");
 
-  const formatHand = (handCards, revealStatsFlag) =>
+  const formatHand = (handCards, revealStatsFlag, sideCfg, linkContextCards = handCards) =>
     handCards.map((card) => {
-      const overview = getCardChemistryOverview(card, handCards, statMeta, chemistry, state.config);
+      const overview = getCardChemistryOverview(card, linkContextCards, statMeta, chemistry, sideCfg);
       const activeChem = activeCat
-        ? getBestCardChemistry(card, handCards, activeCat, statMeta, chemistry, state.config)
+        ? getBestCardChemistry(card, linkContextCards, activeCat, statMeta, chemistry, sideCfg)
         : null;
       const activeBattle =
         revealStatsFlag && activeCat && activeChem
-          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, activeChem.pct, state.config)
+          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, activeChem.pct, sideCfg)
           : null;
 
       return {
@@ -526,6 +610,18 @@ export function getPublicMatchView(
         activeBattle,
       };
     });
+
+  const maxSubs = state.maxTacticalSubsA || 0;
+  const subsUsed = state.tacticalSubsUsedA || 0;
+  const lockedSetA = new Set(state.lockedHandCardIdsA || []);
+  const hasMovableCardA = (state.handA || []).some((id) => !lockedSetA.has(id));
+  const canTacticalSub =
+    viewerIsA &&
+    state.phase === "select_cards" &&
+    state.currentRound?.picks?.A === null &&
+    subsUsed < maxSubs &&
+    benchCards.length > 0 &&
+    hasMovableCardA;
 
   return {
     mode: state.mode,
@@ -549,9 +645,16 @@ export function getPublicMatchView(
           },
         }
       : null,
-    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished"),
+    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished", ownCfg),
+    benchA: viewerIsA ? formatHand(benchCards, revealOwnStats || state.phase === "finished", ownCfg, ownCards) : [],
+    maxTacticalSubsA: maxSubs,
+    lockedHandCardIdsA: viewerIsA ? [...(state.lockedHandCardIdsA || [])] : [],
+    tacticalSubsUsedA: subsUsed,
+    tacticalSubsRemainingA: Math.max(0, maxSubs - subsUsed),
+    canTacticalSub,
+    tacticalSubLog: viewerIsA ? [...(state.tacticalSubLog || [])] : [],
     opponentHandCount: oppCards.length,
-    opponentHand: showAll ? formatHand(oppCards, true) : null,
+    opponentHand: showAll ? formatHand(oppCards, true, oppCfg) : null,
     history: state.history,
   };
 }
