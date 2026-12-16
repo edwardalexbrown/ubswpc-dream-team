@@ -2,36 +2,155 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>UBSWPC Dream Team</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.4;
+      background: #fafafa;
+      color: #1b1f23;
+      max-width: 440px;
+      margin-inline: auto;
+    }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    h2 { font-size: 14px; margin: 16px 0 8px; color: #555e68; text-transform: uppercase; letter-spacing: 0.04em; }
+    form, .card {
+      background: #fff;
+      border: 1px solid #c8cdd3;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .field { margin-bottom: 10px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    select, button, a.btn {
+      width: 100%;
+      font: inherit;
+      padding: 10px 12px;
+      border: 1px solid #c8cdd3;
+      background: #fff;
+      color: #1b1f23;
+      display: block;
+      text-align: center;
+      text-decoration: none;
+    }
+    button.primary, a.btn.primary {
+      background: #0f4c81;
+      border-color: #0f4c81;
+      color: #fff;
+      font-weight: 600;
+    }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 10px 0; }
+    .check input { width: 18px; height: 18px; margin: 0; }
+    .stack { display: flex; flex-direction: column; gap: 8px; }
+    .hidden { display: none; }
+    details { margin-top: 12px; }
+    summary { font-size: 13px; color: #555e68; cursor: pointer; padding: 6px 0; }
+    ul { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+    li { margin-bottom: 6px; }
+  </style>
 </head>
 <body>
   <h1>UBSWPC Dream Team</h1>
 
-  <h2>Full-Screen Mobile Game</h2>
-  <ul>
-    <li><a href="./src/ui/sandbox.html?play=1">Quick Match (Bo5)</a></li>
-    <li><a href="./src/ui/sandbox.html?play=1&amp;deck=7">Quick Match (Bo7)</a></li>
-    <li><a href="./src/ui/sandbox.html?play=1&amp;deck=7&amp;sub=1">Quick Match (Bo7 + Tactical Sub)</a></li>
-    <li><a href="./src/ui/sandbox.html?play=1&amp;draft=1">Blind Draft (1 of 3, Bo5)</a></li>
-    <li><a href="./src/ui/sandbox.html?play=1&amp;draft=1&amp;offer=2">Blind Draft (1 of 2, Bo5)</a></li>
-  </ul>
+  <form id="playForm" action="./src/ui/sandbox.html" method="get">
+    <input type="hidden" name="play" value="1" />
+
+    <div class="field">
+      <label for="modeSelect">Mode</label>
+      <select id="modeSelect">
+        <option value="quick">Quick Match</option>
+        <option value="draft">Blind Draft</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="deckSelect">Deck Size</label>
+        <select id="deckSelect" name="deck">
+          <option value="5">Bo5 (5 cards)</option>
+          <option value="7">Bo7 (7 cards)</option>
+        </select>
+      </div>
+      <div class="field hidden" id="offerWrap">
+        <label for="offerSelect">Draft Offer</label>
+        <select id="offerSelect" name="offer" disabled>
+          <option value="3">1 of 3</option>
+          <option value="2">1 of 2</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="poolSelect">Player Pool</label>
+        <select id="poolSelect" name="pool">
+          <option value="Mixed">Mixed</option>
+          <option value="Open">Open</option>
+          <option value="Female">Female</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="aiSelect">AI</label>
+        <select id="aiSelect" name="ai">
+          <option value="club_knowledge">Club Knowledge</option>
+          <option value="random">Random</option>
+          <option value="optimal">Optimal</option>
+        </select>
+      </div>
+    </div>
+
+    <label class="check">
+      <input type="checkbox" name="sub" value="1" />
+      Enable Tactical Sub (+1 bench)
+    </label>
+
+    <input type="hidden" id="draftInput" name="draft" value="1" disabled />
+    <button type="submit" class="primary">Start Match</button>
+  </form>
 
   <h2>Campaigns</h2>
-  <ul>
-    <li><a href="./src/ui/sandbox.html?tab=campaign-a">Campaign A: Monthly Calendar</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=campaign-b">Campaign B: Collection</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=campaign-c">Campaign C: Daily Challenge</a></li>
-  </ul>
+  <div class="card stack">
+    <a class="btn" href="./src/ui/sandbox.html?tab=campaign-a">Campaign A: Monthly Calendar</a>
+    <a class="btn" href="./src/ui/sandbox.html?tab=campaign-b">Campaign B: Collection</a>
+    <a class="btn" href="./src/ui/sandbox.html?tab=campaign-c">Campaign C: Daily Challenge</a>
+  </div>
 
-  <h2>Sandbox &amp; Tools</h2>
-  <ul>
-    <li><a href="./src/ui/sandbox.html?tab=battle-mobile">Battle UI (Mobile + Dev Settings)</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=card-lab">Card Lab</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=starting7">Starting 7</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=inspector">Card Inspector</a></li>
-    <li><a href="./src/ui/sandbox.html?tab=play">Play vs AI (Desktop H2H)</a></li>
-    <li><a href="./src/ui/sandbox.html?autorun=tests">Engine Self-Tests</a></li>
-  </ul>
+  <details>
+    <summary>Dev &amp; Sandbox Tools</summary>
+    <ul>
+      <li><a href="./src/ui/sandbox.html?tab=battle-mobile">Battle UI (Mobile + Dev Settings)</a></li>
+      <li><a href="./src/ui/sandbox.html?tab=card-lab">Card Lab</a></li>
+      <li><a href="./src/ui/sandbox.html?tab=starting7">Starting 7</a></li>
+      <li><a href="./src/ui/sandbox.html?tab=inspector">Card Inspector</a></li>
+      <li><a href="./src/ui/sandbox.html?tab=play">Play vs AI (Desktop H2H)</a></li>
+      <li><a href="./src/ui/sandbox.html?autorun=tests">Engine Self-Tests</a></li>
+    </ul>
+  </details>
+
+  <script>
+    const modeSelect = document.getElementById("modeSelect");
+    const offerWrap = document.getElementById("offerWrap");
+    const offerSelect = document.getElementById("offerSelect");
+    const draftInput = document.getElementById("draftInput");
+    const submitBtn = document.querySelector("#playForm button[type='submit']");
+
+    function syncMode() {
+      const isDraft = modeSelect.value === "draft";
+      offerWrap.classList.toggle("hidden", !isDraft);
+      offerSelect.disabled = !isDraft;
+      draftInput.disabled = !isDraft;
+      submitBtn.textContent = isDraft ? "Start Blind Draft" : "Start Match";
+    }
+
+    modeSelect.addEventListener("change", syncMode);
+    syncMode();
+  </script>
 </body>
 </html>

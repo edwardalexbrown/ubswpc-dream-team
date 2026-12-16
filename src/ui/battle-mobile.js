@@ -1409,6 +1409,8 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
 export function renderBattleMobileTab(container, ctx) {
   if (!mobileTabState.standaloneMatch && !mobileTabState.standaloneDraft) {
     const launch = ctx.playLaunchOpts;
+    if (launch?.pool) mobileTabState.standalonePool = launch.pool;
+    if (launch?.ai) mobileTabState.standaloneAi = launch.ai;
     if (launch?.draft) {
       startStandaloneDraft(ctx, {
         deckSize: launch.deckSize || 5,

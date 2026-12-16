@@ -1221,6 +1221,8 @@ async function init() {
       deckSize: params.get("deck") === "7" ? 7 : 5,
       withBench: params.get("sub") === "1",
       offerSize: params.get("offer") === "2" ? 2 : 3,
+      pool: ["Mixed", "Open", "Female"].includes(params.get("pool")) ? params.get("pool") : "Mixed",
+      ai: ["club_knowledge", "random", "optimal"].includes(params.get("ai")) ? params.get("ai") : "club_knowledge",
     };
     document.documentElement.classList.add("bm-fullscreen-play");
     document.body.classList.add("bm-fullscreen-play");
