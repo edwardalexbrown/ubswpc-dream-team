@@ -51,6 +51,7 @@ import {
   startCampaignAMatch,
   setCampaignADeckOrder,
   lockCampaignADeckOrder,
+  swapCampaignAArrangeBench,
   chooseCampaignACategory,
   useCampaignATacticalSub,
   playCampaignACard,
@@ -1610,6 +1611,45 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(optSyn.totalTier === 13, `Expected exact chain optimum 13/15, got ${optSyn.totalTier}`);
 
       return `arrange_deck locked pre-Round 1, 7-card opt=${opt7.totalTier}/21 (was ${baseEval7.totalTier}), synthetic 5-card opt=${optSyn.totalTier}/15`;
+    })
+  );
+
+  // 27. Campaign A free pre-battle bench swap during arrange_deck (GK locked)
+  results.push(
+    runTestCase("Campaign A in-arrange bench swap (GK locked, preserves tactical sub)", () => {
+      let run = createCampaignARun({ pool: "Mixed", cardsData, chemistryData, seed: 808 });
+      run = autoDraftCampaignA(run, cardsData);
+      run = startCampaignAMatch(run, cardsData, chemistryData);
+      assert(run.activeMatch.phase === "arrange_deck", "Must enter arrange_deck");
+
+      const gkId = run.starterIds[0];
+      const outId = run.starterIds[2];
+      const inId = run.benchIds[1];
+
+      let gkBlocked = false;
+      try {
+        swapCampaignAArrangeBench(run, gkId, inId, cardsData);
+      } catch (_e) {
+        gkBlocked = true;
+      }
+      assert(gkBlocked, "In-arrange bench swap must reject subbing out GK");
+
+      run = swapCampaignAArrangeBench(run, outId, inId, cardsData);
+      assert(run.activeMatch.handA[2] === inId, "In-arrange swap must place bench card at exact starter slot");
+      assert(run.activeMatch.benchA[1] === outId, "In-arrange swap must move starter to exact bench slot");
+      assert(run.starterIds[2] === inId && run.benchIds[1] === outId, "In-arrange swap must sync run.starterIds and run.benchIds");
+      assert(run.activeMatch.tacticalSubsUsedA === 0, "In-arrange swap must not consume mid-match tactical sub");
+
+      run = lockCampaignADeckOrder(run, cardsData, chemistryData);
+      let afterLockBlocked = false;
+      try {
+        swapCampaignAArrangeBench(run, run.starterIds[1], run.benchIds[0], cardsData);
+      } catch (_e) {
+        afterLockBlocked = true;
+      }
+      assert(afterLockBlocked, "In-arrange bench swap must reject after locking deck order");
+
+      return `Swapped ${outId} <-> ${inId} in-place, GK locked, 0 tactical subs consumed`;
     })
   );
 

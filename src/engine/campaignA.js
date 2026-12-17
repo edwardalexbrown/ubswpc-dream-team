@@ -12,6 +12,7 @@ import {
   createMatch,
   setDeckOrder,
   lockDeckOrder,
+  swapArrangeBenchCard,
   chooseCategory,
   playCard,
   applyTacticalSub,
@@ -543,6 +544,25 @@ export function lockCampaignADeckOrder(run, cardsData, chemistryData) {
   nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
   return {
     ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Free pre-battle bench swap during Campaign A's `arrange_deck` phase (GK locked).
+ * Syncs both `activeMatch` and `run.starterIds` / `run.benchIds`.
+ */
+export function swapCampaignAArrangeBench(run, outCardId, inCardId, cardsData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const nextMatch = swapArrangeBenchCard(run.activeMatch, outCardId, inCardId, cardsData);
+  const starterIds = run.starterIds.map((id) => (id === outCardId ? inCardId : id));
+  const benchIds = run.benchIds.map((id) => (id === inCardId ? outCardId : id));
+  return {
+    ...run,
+    starterIds,
+    benchIds,
     activeMatch: nextMatch,
   };
 }

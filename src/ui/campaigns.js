@@ -22,6 +22,7 @@ import {
   startCampaignAMatch,
   setCampaignADeckOrder,
   lockCampaignADeckOrder,
+  swapCampaignAArrangeBench,
   chooseCampaignACategory,
   useCampaignATacticalSub,
   playCampaignACard,
@@ -1335,6 +1336,9 @@ export function renderCampaignATab(container, ctx) {
         },
         onLockDeckOrder: () => {
           cs.runA = lockCampaignADeckOrder(cs.runA, ctx.cardsData, chemistryData);
+        },
+        onArrangeBenchSwap: (outId, inId) => {
+          cs.runA = swapCampaignAArrangeBench(cs.runA, outId, inId, ctx.cardsData);
         },
         onChooseCategory: (statKey) => {
           cs.runA = chooseCampaignACategory(cs.runA, statKey, ctx.cardsData, chemistryData);

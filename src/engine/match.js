@@ -608,6 +608,49 @@ export function chooseCategoryAndPlayCard(state, player, statKey, cardId, cardsD
 }
 
 /**
+ * Swap an outfield hand card with a bench sub during pre-battle `arrange_deck` (free, GK locked).
+ */
+export function swapArrangeBenchCard(state, outCardId, inCardId, cardsData) {
+  if (state.phase !== "arrange_deck") {
+    throw new Error(`Cannot swap bench card in phase "${state.phase}"`);
+  }
+  if (state.arrangeLocks?.A) {
+    throw new Error("Cannot swap bench card after locking deck order");
+  }
+  if ((state.lockedHandCardIdsA || []).includes(outCardId)) {
+    throw new Error("Goalkeeper cannot be subbed out");
+  }
+  const outIdx = (state.handA || []).indexOf(outCardId);
+  if (outIdx < 0) {
+    throw new Error(`Card ${outCardId} is not in your starting hand`);
+  }
+  const inIdx = (state.benchA || []).indexOf(inCardId);
+  if (inIdx < 0) {
+    throw new Error(`Card ${inCardId} is not on your bench`);
+  }
+  if (cardsData) {
+    const { cardsById } = indexCards(cardsData);
+    getCardOrThrow(cardsById, outCardId);
+    getCardOrThrow(cardsById, inCardId);
+  }
+
+  const nextHandA = [...state.handA];
+  nextHandA[outIdx] = inCardId;
+  const nextInitialDeckA = (state.initialDeckA || state.handA).map((id) =>
+    id === outCardId ? inCardId : id
+  );
+  const nextBenchA = [...state.benchA];
+  nextBenchA[inIdx] = outCardId;
+
+  return {
+    ...state,
+    initialDeckA: nextInitialDeckA,
+    handA: nextHandA,
+    benchA: nextBenchA,
+  };
+}
+
+/**
  * Mid-match tactical sub for Player A after seeing the active round's stat question.
  */
 export function applyTacticalSub(state, outCardId, inCardId, cardsData) {
@@ -717,6 +760,12 @@ export function getPublicMatchView(
     subsUsed < maxSubs &&
     benchCards.length > 0 &&
     hasMovableCardA;
+  const canArrangeBenchSwap =
+    viewerIsA &&
+    state.phase === "arrange_deck" &&
+    !state.arrangeLocks?.A &&
+    benchCards.length > 0 &&
+    hasMovableCardA;
 
   return {
     mode: state.mode,
@@ -755,6 +804,7 @@ export function getPublicMatchView(
     tacticalSubsUsedA: subsUsed,
     tacticalSubsRemainingA: Math.max(0, maxSubs - subsUsed),
     canTacticalSub,
+    canArrangeBenchSwap,
     tacticalSubLog: viewerIsA ? [...(state.tacticalSubLog || [])] : [],
     opponentHandCount: oppCards.length,
     opponentHand: showAll ? formatHand(oppCards, true, oppCfg, oppEval) : null,

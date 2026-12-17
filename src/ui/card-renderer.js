@@ -1318,15 +1318,13 @@ export function renderClashCardHtml(card, opts, {
 
 /**
  * Dedicated Mini Card Top variant for the 5-7 card mobile bottom hand dock.
- * Tier colours/pattern/frame + tiny tinted silhouette + short surname (no stats) + subtle GK/chem indicator.
+ * Tier colours/pattern/frame + tiny tinted silhouette + short surname (no stats) + centered silhouette-colored chemistry dots.
  */
 export function renderMiniCardTopHtml(card, opts, {
   selected = false,
   isStatic = false,
   chemTier = 0,
   chemPct = 0,
-  talismanBoosted = false,
-  isTalisman = false,
   dataAttr = "",
 } = {}) {
   const {
@@ -1349,30 +1347,14 @@ export function renderMiniCardTopHtml(card, opts, {
   const surname = shortSurname(card.name);
   const tag = isStatic ? "div" : "button";
   const typeAttr = isStatic ? "" : 'type="button"';
-  const pipsHtml = [1, 2, 3]
-    .map((p) => {
-      const filled = chemTier >= p;
-      const fillCls = filled
-        ? chemTier === 3
-          ? "bm-mini-pip-gold"
-          : chemTier === 2
-            ? "bm-mini-pip-ok"
-            : "bm-mini-pip-dim"
-        : "bm-mini-pip-off";
-      return `<span class="bm-mini-pip ${fillCls}"></span>`;
-    })
-    .join("");
-  const talFlag = card.isCaptainCard || isTalisman
-    ? `<span class="bm-mini-tal" title="Talisman (Team Aura)">★</span>`
-    : talismanBoosted
-      ? `<span class="bm-mini-aura" title="Talisman Aura +1">+★</span>`
-      : "";
-  const leftTag = card.isGK
-    ? `<span class="bm-mini-gk">GK</span>${talFlag}`
-    : talFlag || `<span class="bm-mini-spacer"></span>`;
+  const tierCount = Math.max(0, Math.min(3, Number(chemTier) || 0));
+  const dotColor = resolveSilhouetteColor(silhouetteColor, colors?.text);
+  const pipsHtml = Array.from({ length: tierCount }, () =>
+    `<span class="bm-mini-pip" style="background:${esc(dotColor)};"></span>`
+  ).join("");
 
   return `
-    <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""} ${talismanBoosted ? "is-talisman-boosted" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")}) · Chem ${chemTier}/3" data-card-tier="${esc(card.tier || "")}">
+    <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")}) · Chem ${tierCount}/3" data-card-tier="${esc(card.tier || "")}">
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-mini-shell" style="${colorStyle}">
         <div
           class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass}"
@@ -1380,8 +1362,7 @@ export function renderMiniCardTopHtml(card, opts, {
         >
           ${renderFrameSvg(pts, frame)}
           <div class="bm-mini-indicators">
-            <span class="bm-mini-left">${leftTag}</span>
-            <span class="bm-mini-pips" title="Chem ${chemTier}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
+            <span class="bm-mini-pips" title="Chem ${tierCount}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
           </div>
           <div class="bm-mini-sil">
             ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg")}
