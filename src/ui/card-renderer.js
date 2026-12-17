@@ -1362,7 +1362,7 @@ export function renderMiniCardTopHtml(card, opts, {
         >
           ${renderFrameSvg(pts, frame)}
           <div class="bm-mini-indicators">
-            <span class="bm-mini-pips" title="Chem ${tierCount}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
+            <span class="bm-mini-pips" data-dot-color="${esc(dotColor)}" title="Chem ${tierCount}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
           </div>
           <div class="bm-mini-sil">
             ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg")}

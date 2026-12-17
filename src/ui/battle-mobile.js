@@ -10,6 +10,8 @@ import {
   filterPool,
   sanitizeCard,
   getCardChemistryOverview,
+  evaluateHandChemistry,
+  configForSide,
   createBlindDraftState,
   pickDraftCandidate,
   autoDraftDeck,
@@ -1150,6 +1152,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     if (isArrange && onSetDeckOrder) {
       btn.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
         const cardId = btn.dataset.handCard;
         const startX = e.clientX;
         let dragging = false;
@@ -1159,10 +1162,10 @@ export function mountEmbeddedMobileBattle(mountEl, {
           if (!dragging && Math.abs(ev.clientX - startX) > 8) {
             dragging = true;
             scope.draggingCardId = cardId;
-            mountEl.querySelector(`[data-hand-card="${CSS.escape(cardId)}"]`)?.classList.add("is-dragging");
+            btn.classList.add("is-dragging");
           }
           if (!dragging) return;
-          const grid = mountEl.querySelector(".bm-hand-grid");
+          const grid = btn.closest(".bm-hand-grid") || mountEl.querySelector(".bm-hand-grid");
           if (!grid) return;
           const rect = grid.getBoundingClientRect();
           if (rect.width <= 0) return;
@@ -1173,12 +1176,57 @@ export function mountEmbeddedMobileBattle(mountEl, {
           );
           const currentIdx = currentOrder.indexOf(cardId);
           if (currentIdx >= 0 && targetIdx !== currentIdx) {
+            const refNode = currentIdx < targetIdx
+              ? (grid.children[targetIdx + 1] || null)
+              : (grid.children[targetIdx] || null);
+            grid.insertBefore(btn, refNode);
+
             const nextOrder = [...currentOrder];
             nextOrder.splice(currentIdx, 1);
             nextOrder.splice(targetIdx, 0, cardId);
             currentOrder = nextOrder;
             onSetDeckOrder(nextOrder);
-            onRender();
+
+            const orderedCards = currentOrder.map((id) => cardsById.get(id)).filter(Boolean);
+            const chemEval = evaluateHandChemistry(
+              orderedCards,
+              chemistryData,
+              configForSide(match.config, "A")
+            );
+            for (const el of grid.children) {
+              const cId = el.dataset.handCard;
+              const chem = chemEval.byCardId?.[cId] || { tier: 0, pct: 0 };
+              const tierCount = Math.max(0, Math.min(3, Number(chem.tier) || 0));
+              const cardObj = cardsById.get(cId);
+              if (cardObj) {
+                el.title = `${cardObj.name}${cardObj.tier ? ` (${cardObj.tier})` : ""} · Chem ${tierCount}/3`;
+              }
+              const miniPips = el.querySelector(".bm-mini-pips");
+              if (miniPips) {
+                const dotColor = miniPips.dataset.dotColor || "currentColor";
+                miniPips.title = `Chem ${tierCount}/3 (+${Math.round((chem.pct || 0) * 100)}%)`;
+                miniPips.innerHTML = Array.from({ length: tierCount }, () =>
+                  `<span class="bm-mini-pip" style="background:${esc(dotColor)};"></span>`
+                ).join("");
+              } else {
+                const plainPips = el.querySelector(".bm-plain-pips");
+                if (plainPips) {
+                  plainPips.innerHTML = Array.from({ length: tierCount }, () =>
+                    `<span class="bm-plain-pip"></span>`
+                  ).join("");
+                }
+              }
+            }
+            const maxTier = currentOrder.length * 3;
+            const hudPill = mountEl.querySelector(".bm-hud .bm-hud-pill");
+            if (hudPill) {
+              hudPill.className = chemEval.totalTier > 0 ? "bm-hud-pill bm-hud-pill-ok" : "bm-hud-pill";
+              hudPill.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
+            }
+            const railChem = mountEl.querySelector(".bm-action-left > span");
+            if (railChem && railChem.textContent.startsWith("Chem ")) {
+              railChem.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
+            }
           }
         };
 
@@ -1186,6 +1234,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onEnd);
           window.removeEventListener("pointercancel", onEnd);
+          btn.classList.remove("is-dragging");
           scope.draggingCardId = null;
           if (dragging) {
             scope.suppressClickUntil = Date.now() + 80;
