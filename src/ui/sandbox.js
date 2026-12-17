@@ -15,6 +15,8 @@ import {
   drawFromClubSquadCompDeck,
   indexCards,
   createMatch,
+  setDeckOrder,
+  lockDeckOrder,
   chooseCategory,
   playCard,
   getPublicMatchView,
@@ -53,7 +55,6 @@ const appState = {
     tier1Pct: 5,
     tier2Pct: 10,
     tier3Pct: 15,
-    gkPerfectMatches: 5,
     captainAuraTiers: 1,
     collectionSim: "full", // "full" | "25" | "15"
   },
@@ -67,6 +68,7 @@ const appState = {
     tierFilter: "All",
   },
   matchState: null,
+  arrangeSelectedId: null,
   spinResult: null,
   inspector: {
     search: "",
@@ -146,7 +148,6 @@ function getRuntimeConfig() {
     },
     chemThresholds: {
       ...DEFAULT_CONFIG.chemThresholds,
-      gkPerfectMatches: Number(appState.setup.gkPerfectMatches) || 5,
     },
     captainAuraBonusTiers: Number(appState.setup.captainAuraTiers),
   });
@@ -173,12 +174,11 @@ function formatStatVal(val) {
 }
 
 function formatChemSummary(overview) {
-  if (!overview) return "No link";
-  const atk = overview.attack;
-  const def = overview.defence;
-  const atkTxt = atk.tier > 0 ? `ATK T${atk.tier} (+${Math.round(atk.pct * 100)}% via ${esc(atk.partnerName)})` : "ATK T0";
-  const defTxt = def.tier > 0 ? `DEF T${def.tier} (+${Math.round(def.pct * 100)}% via ${esc(def.partnerName)})` : "DEF T0";
-  return `${atkTxt} | ${defTxt}`;
+  if (!overview) return "Chem 0/3 (+0%)";
+  const pct = Math.round((overview.pct || 0) * 100);
+  if ((overview.tier || 0) <= 0) return "Chem 0/3 (+0%)";
+  const via = overview.partnerName ? ` · ${esc(overview.partnerName)}` : "";
+  return `Chem ${overview.tier}/3 (+${pct}%${via})`;
 }
 
 function renderCardStatsBlock(card) {
@@ -312,6 +312,10 @@ function advanceAiIfNeeded(state) {
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
+      continue;
+    }
     if (next.phase === "choose_category" && next.currentRound.picker === "B") {
       next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
       continue;
@@ -340,6 +344,7 @@ function startMatchWithDecks(deckA, deckB) {
   });
   match = advanceAiIfNeeded(match);
   appState.matchState = match;
+  appState.arrangeSelectedId = null;
   appState.spinResult = null;
   appState.phase = "match";
   render();
@@ -424,13 +429,12 @@ function renderSetupPanel() {
       </div>
 
       <details>
-        <summary>Chemistry Balance Tuning (Stage 1 Playtest Knobs)</summary>
+        <summary>Chemistry Balance Tuning (Playtest Knobs)</summary>
         <div class="row" style="margin-top:8px;">
           <label>Tier 1 %: <input id="cfgT1" type="number" step="1" min="0" max="50" value="${esc(s.tier1Pct)}" style="width:65px;" /></label>
           <label>Tier 2 %: <input id="cfgT2" type="number" step="1" min="0" max="50" value="${esc(s.tier2Pct)}" style="width:65px;" /></label>
           <label>Tier 3 %: <input id="cfgT3" type="number" step="1" min="0" max="50" value="${esc(s.tier3Pct)}" style="width:65px;" /></label>
-          <label>GK Perfect Link Matches: <input id="cfgGkPerfect" type="number" min="1" max="20" value="${esc(s.gkPerfectMatches)}" style="width:65px;" /></label>
-          <label>Captain Aura (+Tiers): <input id="cfgCapAura" type="number" min="0" max="3" value="${esc(s.captainAuraTiers)}" style="width:65px;" /></label>
+          <label>Talisman Aura (+Pts): <input id="cfgCapAura" type="number" min="0" max="3" value="${esc(s.captainAuraTiers)}" style="width:65px;" /></label>
         </div>
       </details>
     </div>
@@ -591,6 +595,68 @@ function renderMatchView() {
     })
     .join("");
 
+  if (view.phase === "arrange_deck") {
+    const hand = view.ownHand || [];
+    const edges = view.ownHandEdges || [];
+    const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: hand.length * 3 };
+    const selId = appState.arrangeSelectedId && hand.some((c) => c.id === appState.arrangeSelectedId)
+      ? appState.arrangeSelectedId
+      : null;
+    appState.arrangeSelectedId = selId;
+
+    const rowHtml = hand
+      .map((card, idx) => {
+        const chem = card.chemistry || card.chemistryOverview || { tier: 0, pct: 0, talismanBonusPts: 0 };
+        const pct = Math.round((chem.pct || 0) * 100);
+        const isSel = card.id === selId;
+        const connHtml =
+          idx < hand.length - 1
+            ? (() => {
+                const e = edges[idx];
+                const pts = e?.pts || 0;
+                const cls = pts >= 2 ? "badge-ok" : pts === 1 ? "badge-warn" : "";
+                return `<div style="align-self:center;padding:0 2px;"><span class="badge ${cls}" title="${esc(e?.reason || "No link")}">+${pts}</span></div>`;
+              })()
+            : "";
+
+        return `
+          <div class="panel ${isSel ? "selected-row" : ""}" style="flex:1 1 0;min-width:135px;margin:0;border-color:${isSel ? "var(--accent)" : "var(--border)"};">
+            <div><strong>${idx + 1}. ${esc(card.name)}</strong></div>
+            <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+            <div>
+              <span class="badge ${chem.tier >= 2 ? "badge-ok" : chem.tier === 1 ? "badge-warn" : ""}">Chem ${chem.tier}/3 (+${pct}%)</span>
+              ${chem.talismanBonusPts > 0 ? `<span class="badge badge-cap">★ +${chem.talismanBonusPts}</span>` : ""}
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:4px;">${esc(chem.reason)}</div>
+            <div class="row" style="margin-top:6px;">
+              <button class="btn-arrange-move" data-card-id="${esc(card.id)}" data-delta="-1" ${idx === 0 ? "disabled" : ""}>◀</button>
+              <button class="btn-arrange-swap ${isSel ? "primary" : ""}" data-card-id="${esc(card.id)}">${isSel ? "Selected" : selId ? "Swap Here" : "Select"}</button>
+              <button class="btn-arrange-move" data-card-id="${esc(card.id)}" data-delta="1" ${idx === hand.length - 1 ? "disabled" : ""}>▶</button>
+            </div>
+          </div>
+          ${connHtml}
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Pre-Battle Arrange (${esc(view.mode)} · Bo${view.deckSize} · ${esc(view.pool)})</strong>
+            <span class="badge badge-ok">Total Chem: ${summary.totalTier}/${summary.maxPossibleTier}</span>
+            <span class="badge">${view.arrangeLocks?.B ? "AI Ready" : "AI Arranging"}</span>
+          </div>
+          <button id="btnLockDeckOrder" class="primary">Lock Order &amp; Start Battle</button>
+        </div>
+        <div class="muted" style="margin-top:4px;">Arrange your straight-row hand before Round 1's category is drawn (stats stay hidden). Playing a card collapses left &amp; right neighbours together.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch;">
+          ${rowHtml}
+        </div>
+      </div>
+    `;
+  }
+
   let roundBannerHtml = "";
   if (view.phase === "finished") {
     const outcomeText =
@@ -657,13 +723,22 @@ function renderMatchView() {
   }
 
   const activeCat = view.currentRound?.category;
+  const ownEdges = view.ownHandEdges || [];
+  const rowLinksSummary = ownEdges.length > 0
+    ? ownEdges
+        .map((e, i) => {
+          const cls = e.pts >= 2 ? "badge-ok" : e.pts === 1 ? "badge-warn" : "";
+          return `<span>${esc(view.ownHand[i]?.name)}</span> <span class="badge ${cls}" title="${esc(e.reason)}">+${e.pts}</span>`;
+        })
+        .join(" ") + ` <span>${esc(view.ownHand[view.ownHand.length - 1]?.name)}</span>`
+    : "";
+
   const ownHandHtml = view.ownHand
     .map((card) => {
-      const activeChem = card.activeChemistry;
+      const chem = card.activeChemistry || card.chemistry || card.chemistryOverview;
       const canPlay = view.phase === "select_cards" && view.currentRound?.picks.A === null;
-      const chemLine = activeCat && activeChem
-        ? `<strong>Active Round Chem:</strong> Tier ${activeChem.tier} (+${Math.round(activeChem.pct * 100)}%) ${activeChem.partnerName ? `via <em>${esc(activeChem.partnerName)}</em> (${esc(activeChem.reason)})` : "(No active link)"}`
-        : `<strong>Hand Chem:</strong> ${formatChemSummary(card.chemistryOverview)}`;
+      const pct = Math.round((chem?.pct || 0) * 100);
+      const chemLine = `<strong>Adjacency Chem:</strong> ${chem?.tier || 0}/3 (+${pct}%) ${chem?.partnerName ? `via <em>${esc(chem.partnerName)}</em>` : ""} <span class="muted">(${esc(chem?.reason || "No active link")})</span>`;
 
       const activeScoreLine =
         card.activeBattle && activeCat
@@ -674,7 +749,8 @@ function renderMatchView() {
         <div class="panel" style="margin-bottom:8px;">
           <div class="row" style="justify-content:space-between;">
             <div>
-              <strong>${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              <strong>${card.handIndex + 1}. ${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              ${chem?.talismanBonusPts > 0 ? `<span class="badge badge-cap">Talisman +${chem.talismanBonusPts}</span>` : ""}
               <div class="muted" style="margin-top:4px;">${chemLine}${activeScoreLine}</div>
               ${renderCardStatsBlock(card)}
             </div>
@@ -765,7 +841,8 @@ function renderMatchView() {
     ${lastRoundHtml}
 
     <div class="panel">
-      <h4>Your Remaining Hand (${view.ownHand.length} cards)</h4>
+      <h4>Your Remaining Hand (${view.ownHand.length} cards · Total Chem ${view.ownHandChemistrySummary?.totalTier || 0}/${view.ownHand.length * 3})</h4>
+      ${rowLinksSummary ? `<div style="margin-bottom:8px;font-size:12px;"><strong>Straight Row:</strong> ${rowLinksSummary}</div>` : ""}
       ${ownHandHtml || '<div class="muted">No cards remaining.</div>'}
     </div>
 
@@ -808,7 +885,6 @@ function bindPlayEvents() {
   mapVal("cfgT1", (t) => { appState.setup.tier1Pct = Number(t.value); });
   mapVal("cfgT2", (t) => { appState.setup.tier2Pct = Number(t.value); });
   mapVal("cfgT3", (t) => { appState.setup.tier3Pct = Number(t.value); });
-  mapVal("cfgGkPerfect", (t) => { appState.setup.gkPerfectMatches = Number(t.value); });
   mapVal("cfgCapAura", (t) => { appState.setup.captainAuraTiers = Number(t.value); });
   mapVal("cfgRevealOwn", (t) => { appState.setup.revealOwnStats = t.checked; renderPlayTab(); });
   mapVal("cfgPeekAi", (t) => { appState.setup.peekAiHand = t.checked; renderPlayTab(); });
@@ -852,6 +928,58 @@ function bindPlayEvents() {
 
   document.querySelectorAll(".btn-play-card").forEach((btn) => {
     btn.addEventListener("click", () => handlePlayCard(btn.dataset.cardId));
+  });
+
+  document.querySelectorAll(".btn-arrange-swap").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.cardId;
+      if (!appState.arrangeSelectedId) {
+        appState.arrangeSelectedId = cid;
+        renderPlayTab();
+        return;
+      }
+      if (appState.arrangeSelectedId === cid) {
+        appState.arrangeSelectedId = null;
+        renderPlayTab();
+        return;
+      }
+      const hand = appState.matchState.handA;
+      const i1 = hand.indexOf(appState.arrangeSelectedId);
+      const i2 = hand.indexOf(cid);
+      if (i1 >= 0 && i2 >= 0) {
+        const nextOrder = [...hand];
+        nextOrder[i1] = hand[i2];
+        nextOrder[i2] = hand[i1];
+        appState.matchState = setDeckOrder(appState.matchState, "A", nextOrder);
+        appState.arrangeSelectedId = null;
+        renderPlayTab();
+      }
+    });
+  });
+
+  document.querySelectorAll(".btn-arrange-move").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.cardId;
+      const delta = Number(btn.dataset.delta);
+      const hand = appState.matchState.handA;
+      const idx = hand.indexOf(cid);
+      const targetIdx = idx + delta;
+      if (idx >= 0 && targetIdx >= 0 && targetIdx < hand.length) {
+        const nextOrder = [...hand];
+        nextOrder[idx] = hand[targetIdx];
+        nextOrder[targetIdx] = hand[idx];
+        appState.matchState = setDeckOrder(appState.matchState, "A", nextOrder);
+        renderPlayTab();
+      }
+    });
+  });
+
+  document.getElementById("btnLockDeckOrder")?.addEventListener("click", () => {
+    appState.arrangeSelectedId = null;
+    let next = lockDeckOrder(appState.matchState, "A", appState.cardsData, appState.chemistryData);
+    next = advanceAiIfNeeded(next);
+    appState.matchState = next;
+    renderPlayTab();
   });
 }
 
@@ -957,50 +1085,48 @@ function renderInspectorTab() {
     for (const { pair, editions } of cardsByPlayer.values()) {
       let bestPick = null;
       for (const other of editions) {
-        const atk = evaluatePairLink(selCard, other, "attack", appState.chemistryData, cfg);
-        const def = evaluatePairLink(selCard, other, "defence", appState.chemistryData, cfg);
-        const score = (atk.tier + def.tier) * 1000 + atk.sharedMatches * 10 + (other.tier === "Career" ? 1 : 0);
+        const edge = evaluatePairLink(selCard, other, null, appState.chemistryData, cfg);
+        const score = edge.pts * 1000 + edge.bothScoredGames * 50 + edge.sharedMatches * 10 + (other.tier === "Career" ? 1 : 0);
         if (!bestPick || score > bestPick.score) {
-          bestPick = { other, atk, def, score };
+          bestPick = { other, edge, score };
         }
       }
-      const { other, atk, def } = bestPick;
+      const { other, edge } = bestPick;
       partners.push({
         name: other.name,
         edition: `${other.tier} (${other.season})`,
         isGK: other.isGK,
-        scopedM: atk.sharedMatches,
+        edgePts: edge.pts,
+        bothScored: edge.bothScoredGames,
+        scopedM: edge.sharedMatches,
         careerM: pair.m,
         seasons: pair.s.join(", "),
         teams: pair.t.join(", "),
-        atkTier: atk.tier,
-        defTier: def.tier,
-        defReason: def.reason,
+        reason: edge.reason,
       });
     }
-    partners.sort((a, b) => b.scopedM - a.scopedM || b.careerM - a.careerM || a.name.localeCompare(b.name));
+    partners.sort((a, b) => b.edgePts - a.edgePts || b.scopedM - a.scopedM || b.careerM - a.careerM || a.name.localeCompare(b.name));
 
     partnerPanelHtml = `
       <div class="panel">
-        <h4>Chemistry Partners for ${esc(selCard.name)} (${roleBadgesHtml(selCard)}) — ${partners.length} teammates (showing strongest partner edition)</h4>
+        <h4>Adjacency Partners for ${esc(selCard.name)} (${roleBadgesHtml(selCard)}) — ${partners.length} teammates (strongest partner edition)</h4>
         <div class="scroll-table" style="max-height:240px;margin-top:8px;">
           <table>
-            <thead><tr><th>Partner</th><th>Best Edition</th><th>Era / Career M</th><th>Seasons</th><th>Teams</th><th>ATK Tier</th><th>DEF Tier</th><th>Notes</th></tr></thead>
+            <thead><tr><th>Partner</th><th>Best Edition</th><th>Edge</th><th>Era M / Both Scored</th><th>Seasons</th><th>Teams</th><th>Notes</th></tr></thead>
             <tbody>
               ${partners
                 .map(
                   (p) => `<tr>
                     <td><strong>${esc(p.name)}</strong>${p.isGK ? ' <span class="badge badge-gk">GK</span>' : ""}</td>
                     <td>${esc(p.edition)}</td>
-                    <td>${p.scopedM} / ${p.careerM}</td>
+                    <td><span class="badge ${p.edgePts >= 2 ? "badge-ok" : p.edgePts === 1 ? "badge-warn" : ""}">+${p.edgePts}</span></td>
+                    <td>${p.scopedM}m / ${p.bothScored}g (Career ${p.careerM}m)</td>
                     <td>${esc(p.seasons)}</td>
                     <td>${esc(p.teams)}</td>
-                    <td>T${p.atkTier}</td>
-                    <td>T${p.defTier}</td>
-                    <td class="muted">${esc(p.defReason)}</td>
+                    <td class="muted">${esc(p.reason)}</td>
                   </tr>`
                 )
-                .join("") || '<tr><td colspan="8" class="muted">No shared BUCS matches logged.</td></tr>'}
+                .join("") || '<tr><td colspan="7" class="muted">No shared BUCS matches logged.</td></tr>'}
             </tbody>
           </table>
         </div>

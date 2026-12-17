@@ -39,7 +39,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   campaign: Object.freeze({
     bucsPointsPerWin: 3,
     socialSkipCost: 2,
-    chemistryDrillTier: 3,
+    chemistryDrillTier: 2,
     shopCosts: Object.freeze({
       respinPlayer: 2,
       buyRarityPrime: 4,

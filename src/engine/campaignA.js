@@ -10,6 +10,8 @@ import { createBlindDraftState, pickDraftCandidate } from "./draft.js";
 import {
   indexCards,
   createMatch,
+  setDeckOrder,
+  lockDeckOrder,
   chooseCategory,
   playCard,
   applyTacticalSub,
@@ -139,6 +141,10 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
     if (next.phase === "choose_category" && next.currentRound?.picker === "B") {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -155,7 +161,8 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
 function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
   const fixture = run.ladder[run.matchIndex];
   const won = finishedMatch.winner === "A";
-  const starterIds = [...finishedMatch.initialDeckA];
+  // Keep run.starterIds[0] as the GK slot even if the player reordered cards during arrange_deck
+  const starterIds = [...run.starterIds];
   const benchIds = [...run.benchIds];
 
   // Reconcile any mid-match tactical sub permanently into the active 7/3 split
@@ -512,6 +519,35 @@ export function startCampaignAMatch(run, cardsData, chemistryData) {
 }
 
 /**
+ * Reorder Player A's straight-row hand during pre-battle `arrange_deck` in Campaign A.
+ */
+export function setCampaignADeckOrder(run, orderedCardIds) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  return {
+    ...run,
+    activeMatch: setDeckOrder(run.activeMatch, "A", orderedCardIds),
+  };
+}
+
+/**
+ * Lock Player A's deck order during `arrange_deck` in Campaign A and advance AI/Round 1.
+ */
+export function lockCampaignADeckOrder(run, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const fixture = run.ladder[run.matchIndex];
+  let nextMatch = lockDeckOrder(run.activeMatch, "A", cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
  * Choose round category during Campaign A match.
  */
 export function chooseCampaignACategory(run, statKey, cardsData, chemistryData) {
@@ -646,7 +682,7 @@ export function getCampaignAShopState(run, cardsData) {
       },
       {
         id: "chemistry_drill",
-        name: "Chemistry Drill (Permanent Run Link)",
+        name: "Chemistry Drill (+2 Run Adjacency Link)",
         cost: costs.chemistryDrill,
         linkTier: run.config.campaign.chemistryDrillTier,
         available: getAllSquadCardIds(run).length >= 2,
@@ -1055,6 +1091,10 @@ export function devAutoWinCampaignAMatch(run, cardsData, chemistryData) {
   const fixture = curr.ladder[curr.matchIndex];
   const { statMeta } = indexCards(cardsData);
   let m = curr.activeMatch;
+  if (m.phase === "arrange_deck") {
+    m = lockDeckOrder(m, "A", cardsData, chemistryData);
+    m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
+  }
   let guard = 0;
   while (m.phase !== "finished" && guard < 40) {
     guard += 1;

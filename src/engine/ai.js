@@ -5,8 +5,13 @@
 
 import { configForSide } from "./config.js";
 import { pickRandom, nextRandom } from "./rng.js";
-import { getBestCardChemistry, computeBattleScore, compareBattleScores } from "./chemistry.js";
-import { indexCards, chooseCategory, playCard } from "./match.js";
+import {
+  evaluateHandChemistry,
+  optimizeDeckOrder,
+  computeBattleScore,
+  compareBattleScores,
+} from "./chemistry.js";
+import { indexCards, setDeckOrder, lockDeckOrder, chooseCategory, playCard } from "./match.js";
 
 function computePercentileScore(val, statKey, cards, direction) {
   if (val === null || val === undefined || Number.isNaN(val)) return -0.15;
@@ -26,13 +31,17 @@ function computePercentileScore(val, statKey, cards, direction) {
   return worseOrEqual / poolVals.length;
 }
 
-function getCardRoundScore(card, handCards, statKey, statMeta, chemistry, config) {
-  const chem = getBestCardChemistry(card, handCards, statKey, statMeta, chemistry, config);
-  const bs = computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, config);
-  return {
-    chem,
-    battleScore: bs.battleScore,
-  };
+function getHandScoresForCategory(handCards, statKey, statMeta, chemistry, config) {
+  const handEval = evaluateHandChemistry(handCards, chemistry, config);
+  return handCards.map((card, idx) => {
+    const chem = handEval.cards[idx];
+    const bs = computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem?.pct || 0, config);
+    return {
+      card,
+      chem,
+      battleScore: bs.battleScore,
+    };
+  });
 }
 
 /**
@@ -70,15 +79,15 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
   for (const cat of options) {
     const direction = statMeta[cat]?.direction || "higher";
     let score = 0;
+    const aiScored = getHandScoresForCategory(aiHand, cat, statMeta, chemistry, aiCfg);
 
     if (difficulty === "optimal") {
-      const oppScores = oppHand.map(
-        (c) => getCardRoundScore(c, oppHand, cat, statMeta, chemistry, oppCfg).battleScore
-      );
+      const oppScored = getHandScoresForCategory(oppHand, cat, statMeta, chemistry, oppCfg);
+      const oppScores = oppScored.map((s) => s.battleScore);
       let bestCardWinRate = 0;
       let totalWinRate = 0;
-      for (const aiCard of aiHand) {
-        const aiScore = getCardRoundScore(aiCard, aiHand, cat, statMeta, chemistry, aiCfg).battleScore;
+      for (const aiItem of aiScored) {
+        const aiScore = aiItem.battleScore;
         let wins = 0;
         for (const os of oppScores) {
           const cmp = compareBattleScores(aiScore, os, direction);
@@ -92,10 +101,9 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
       score = bestCardWinRate * 0.65 + (totalWinRate / Math.max(1, aiHand.length)) * 0.35;
     } else {
       // "club_knowledge", "campaign_medium", "campaign_hard": evaluates ONLY AI's own hand against pool percentiles
-      const pcts = aiHand.map((c) => {
-        const { battleScore } = getCardRoundScore(c, aiHand, cat, statMeta, chemistry, aiCfg);
-        return computePercentileScore(battleScore, cat, cards, direction);
-      });
+      const pcts = aiScored.map((s) =>
+        computePercentileScore(s.battleScore, cat, cards, direction)
+      );
       const peak = Math.max(...pcts);
       const avg = pcts.reduce((a, b) => a + b, 0) / pcts.length;
       score = peak * 0.6 + avg * 0.4;
@@ -112,6 +120,8 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
 
 /**
  * Choose which card to play for `aiSide` in the active round category.
+ * Includes collapsing-row lookahead so AI prefers plays that preserve Talisman auras
+ * and keep or create strong adjacent links after the played card leaves the row.
  */
 export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "club_knowledge") {
   const aiIds = aiSide === "A" ? state.handA : state.handB;
@@ -131,20 +141,25 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
   const aiCfg = configForSide(state.config, aiSide);
   const oppCfg = configForSide(state.config, aiSide === "A" ? "B" : "A");
 
+  const aiChemBefore = evaluateHandChemistry(aiHand, chemistry, aiCfg);
+  const aiScored = getHandScoresForCategory(aiHand, category, statMeta, chemistry, aiCfg);
+  const oppScores =
+    difficulty === "optimal"
+      ? getHandScoresForCategory(oppHand, category, statMeta, chemistry, oppCfg).map((s) => s.battleScore)
+      : [];
+
   let bestCardId = aiIds[0];
   let bestUtility = -Infinity;
   let rng = ((state.rngState || 1) ^ ((state.attemptNumber || 1) * 1597334677)) >>> 0;
   const jitterScale =
     difficulty === "campaign_easy" ? 0.45 : difficulty === "campaign_medium" ? 0.18 : 0.01;
 
-  for (const card of aiHand) {
-    const { battleScore } = getCardRoundScore(card, aiHand, category, statMeta, chemistry, aiCfg);
+  for (let idx = 0; idx < aiHand.length; idx += 1) {
+    const card = aiHand[idx];
+    const { battleScore } = aiScored[idx];
     let utility;
 
     if (difficulty === "optimal") {
-      const oppScores = oppHand.map(
-        (c) => getCardRoundScore(c, oppHand, category, statMeta, chemistry, oppCfg).battleScore
-      );
       let wins = 0;
       for (const os of oppScores) {
         const cmp = compareBattleScores(battleScore, os, direction);
@@ -156,9 +171,12 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
       utility = computePercentileScore(battleScore, category, cards, direction);
     }
 
-    // Slight preservation bias for Captains & GKs when hand still has >= 3 cards
+    // Collapsing-row lookahead & Talisman/GK preservation when hand has >= 3 cards
     if (aiHand.length >= 3 && difficulty !== "campaign_easy") {
-      if (card.isCaptainCard) utility -= 0.06;
+      const remainingAfter = aiHand.filter((_, i) => i !== idx);
+      const afterChem = evaluateHandChemistry(remainingAfter, chemistry, aiCfg);
+      utility += (afterChem.avgTier - aiChemBefore.avgTier) * 0.08;
+      if (card.isCaptainCard) utility -= 0.05;
       if (card.isGK && statMeta[category]?.bucket === "attack") utility -= 0.03;
     }
 
@@ -179,7 +197,24 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
  * Advance AI's pending action(s) in the current state and return the updated state.
  */
 export function stepAiTurn(state, aiSide, cardsData, chemistry, difficulty = "club_knowledge") {
-  if (state.phase === "finished" || !state.currentRound) {
+  if (state.phase === "finished") {
+    return state;
+  }
+
+  if (state.phase === "arrange_deck" && !state.arrangeLocks?.[aiSide]) {
+    let next = state;
+    if (difficulty !== "random") {
+      const { cardsById } = indexCards(cardsData);
+      const aiIds = aiSide === "A" ? state.handA : state.handB;
+      const aiCards = aiIds.map((id) => cardsById.get(id)).filter(Boolean);
+      const aiCfg = configForSide(state.config, aiSide);
+      const optimized = optimizeDeckOrder(aiCards, chemistry, aiCfg);
+      next = setDeckOrder(next, aiSide, optimized.orderedCardIds);
+    }
+    return lockDeckOrder(next, aiSide, cardsData, chemistry);
+  }
+
+  if (!state.currentRound) {
     return state;
   }
 

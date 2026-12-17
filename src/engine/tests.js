@@ -7,6 +7,10 @@ import {
   DEFAULT_CONFIG,
   SNAKE_SCHEDULES,
   evaluatePairLink,
+  evaluateBattleEdge,
+  evaluateTalismanAura,
+  evaluateHandChemistry,
+  optimizeDeckOrder,
   evaluateStarting7,
   computeStarting7SquadStats,
   getBestCardChemistry,
@@ -22,6 +26,8 @@ import {
   drawFromClubSquadCompDeck,
   indexCards,
   createMatch,
+  setDeckOrder,
+  lockDeckOrder,
   chooseCategory,
   playCard,
   chooseCategoryAndPlayCard,
@@ -43,6 +49,8 @@ import {
   autoDraftCampaignA,
   swapCampaignAStarterAndBench,
   startCampaignAMatch,
+  setCampaignADeckOrder,
+  lockCampaignADeckOrder,
   chooseCampaignACategory,
   useCampaignATacticalSub,
   playCampaignACard,
@@ -210,9 +218,9 @@ export function runEngineTests(cardsData, chemistryData) {
     })
   );
 
-  // 2. Era-aware chemistry: Same-season thresholds (1/4/8), cross-era 0, and Career multi-era bridging
+  // 2. Adjacency edge chemistry: +0 (0 overlap), +1 (1+ overlap incl. Mixed & 1s/2s), +2 (both scored g >= 1)
   results.push(
-    runTestCase("Era-aware chemistry (same-season 1/4/8, cross-era 0, Career bridge)", () => {
+    runTestCase("Adjacency edge chemistry (+0 / +1 era / +2 both-scored, Mixed & 1s/2s)", () => {
       const benCareer = cardsById.get("career|ben-barnish");
       const charlieCareer = cardsById.get("career|charlie-shay");
       const benPrime24 = cardsById.get("prime|24-25|ben-barnish");
@@ -221,111 +229,93 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(benCareer && charlieCareer && benPrime24 && charliePrime23 && benNaishPrime22, "Expected Charlie/Ben cards missing");
 
       // Self-playerId guard across different card editions
-      const selfLink = evaluatePairLink(charlieCareer, charliePrime23, "attack", chemistryData);
-      assert(selfLink.tier === 0, `Same playerId across editions must stay Tier 0 (got T${selfLink.tier})`);
+      const selfEdge = evaluateBattleEdge(charlieCareer, charliePrime23, chemistryData);
+      assert(selfEdge.pts === 0, `Same playerId across editions must be +0 (got +${selfEdge.pts})`);
 
-      // Cross-era isolation: Ben Naish Prime 22-23 + Ben Barnish Prime 24-25 have 0 overlapping seasons
-      const crossEra = evaluatePairLink(benNaishPrime22, benPrime24, "attack", chemistryData);
-      assert(crossEra.tier === 0 && crossEra.sharedMatches === 0, `Cross-era Prime cards must be Tier 0 / 0m (got T${crossEra.tier}, ${crossEra.sharedMatches}m)`);
+      // Cross-era isolation: 0 overlapping seasons -> +0
+      const crossEra = evaluateBattleEdge(benNaishPrime22, benPrime24, chemistryData);
+      assert(crossEra.pts === 0 && crossEra.sharedMatches === 0, `Cross-era Prime cards must be +0 / 0m (got +${crossEra.pts})`);
 
-      // Same-season Tier 3 (11 matches in 23-24 >= 8)
+      // Overlapping season with g >= 1 (both scored in shared match) -> +2
       const benNaish23Cap = cardsById.get("captain|23-24|1st|ben-naish");
-      const sameT3 = evaluatePairLink(charliePrime23, benNaish23Cap, "attack", chemistryData);
-      assert(sameT3.tier === 3 && sameT3.sharedMatches >= 8, `Same-season >=8m must be Tier 3 (got T${sameT3.tier}, ${sameT3.sharedMatches}m)`);
+      const bothScoredEdge = evaluateBattleEdge(charliePrime23, benNaish23Cap, chemistryData);
+      assert(bothScoredEdge.pts === 2 && bothScoredEdge.bothScoredGames >= 1, `Both scored g>=1 must be +2 (got +${bothScoredEdge.pts}, g=${bothScoredEdge.bothScoredGames})`);
 
-      // Career bridging to a single-season Prime card (Ben Barnish Career + Charlie Prime 23-24 -> 12m in 23-24 -> Tier 3)
-      const careerBridge = evaluatePairLink(benCareer, charliePrime23, "attack", chemistryData);
-      assert(careerBridge.tier === 3 && careerBridge.sharedMatches === 12, `Career bridging to 23-24 must use 12m in 23-24 -> Tier 3 (got T${careerBridge.tier}, ${careerBridge.sharedMatches}m)`);
+      // Mixed gender / 1s-2s overlap without shared both-scored game -> +1
+      const open24 = cards.find((c) => c.gender === "Open" && !c.isGK && c.seasons.includes("24-25"));
+      const fem24 = cards.find((c) => c.gender === "Female" && !c.isGK && c.seasons.includes("24-25"));
+      assert(open24 && fem24, "Expected 24-25 Open & Female outfield cards");
+      const mixedEraEdge = evaluateBattleEdge(open24, fem24, chemistryData);
+      assert(mixedEraEdge.pts === 1, `Mixed gender 24-25 overlap must be +1 (got +${mixedEraEdge.pts})`);
 
-      // Multi-season Career + Career (39 matches across 4 overlapping seasons -> Tier 3)
-      const careerPair = evaluatePairLink(benCareer, charlieCareer, "attack", chemistryData);
-      assert(careerPair.tier === 3 && careerPair.sharedMatches === 39 && careerPair.sharedSeasons === 4, `Career+Career expected 39m/4s Tier 3 (got T${careerPair.tier}, ${careerPair.sharedMatches}m/${careerPair.sharedSeasons}s)`);
-
-      // Find real same-season Tier 1 (1..3 matches) and Tier 2 (4..7 matches) single-season pairs
-      const findSeasonPair = (minM, maxM) => {
-        for (const a of cards) {
-          if (a.type !== "prime" || a.isCaptainCard) continue;
-          for (const b of cards) {
-            if (b.type !== "prime" || b.isCaptainCard || b.playerId === a.playerId || b.season !== a.season) continue;
-            const m = pairLookup(chemistryData, a.playerId, b.playerId)?.bySeason?.[a.season]?.m || 0;
-            if (m >= minM && m <= maxM) return { a, b, m };
-          }
-        }
-        return null;
+      // Same-gender overlapping season with g = 0 and no GK -> +1
+      const synthChem = {
+        pairs: {
+          "p_a|p_b": { bySeason: { "24-25": { m: 3, g: 0, t: ["1st"] } } },
+        },
       };
+      const cA = { id: "a", playerId: "p_a", name: "A", isGK: false, seasons: ["24-25"] };
+      const cB = { id: "b", playerId: "p_b", name: "B", isGK: false, seasons: ["24-25"] };
+      const noGoalEdge = evaluateBattleEdge(cA, cB, synthChem);
+      assert(noGoalEdge.pts === 1, `Shared matches with g=0 and no GK must be +1 (got +${noGoalEdge.pts})`);
 
-      const sT1 = findSeasonPair(1, 3);
-      const sT2 = findSeasonPair(4, 7);
-      assert(sT1 && sT2, "Expected real same-season Tier 1 (1-3m) and Tier 2 (4-7m) Prime pairs");
-      const linkT1 = evaluatePairLink(sT1.a, sT1.b, "attack", chemistryData);
-      const linkT2 = evaluatePairLink(sT2.a, sT2.b, "attack", chemistryData);
-      assert(linkT1.tier === 1 && linkT1.sharedMatches === sT1.m, `Same-season ${sT1.m}m must be Tier 1 (got T${linkT1.tier})`);
-      assert(linkT2.tier === 2 && linkT2.sharedMatches === sT2.m, `Same-season ${sT2.m}m must be Tier 2 (got T${linkT2.tier})`);
-
-      return `Cross-era=T0, Same-season ${sT1.m}m=T1 / ${sT2.m}m=T2 / ${sameT3.sharedMatches}m=T3, CareerBridge=12m->T3, Career+Career=39m/4s->T3`;
+      return `Self=+0, Cross-era=+0, Mixed/g=0=+1, BothScored(${bothScoredEdge.bothScoredGames}g)=+2`;
     })
   );
 
-  // 3. GK Perfect Link (5+ overlapping-season matches on Defence) & era-scoped GK baseline
+  // 3. GK +2 shared-match rule & cross-era GK isolation
   results.push(
-    runTestCase("GK Perfect Link (5+ matches Defence) & era-scoped GK baseline", () => {
+    runTestCase("GK +2 shared-match rule & cross-era isolation", () => {
       const gkCareer = cardsById.get("career|edward-handley");
       const gkPrime23 = cardsById.get("prime|23-24|edward-handley");
-      const aaronCareer = cardsById.get("career|aaron-stevens"); // 8m in 22-23 with Handley
+      const aaronCareer = cardsById.get("career|aaron-stevens");
       assert(gkCareer?.isGK && gkPrime23?.isGK && aaronCareer, "Expected GK test cards missing");
 
-      const gkPerfect = evaluatePairLink(aaronCareer, gkCareer, "defence", chemistryData);
-      assert(gkPerfect.tier === 3 && gkPerfect.roleBonus?.includes("gk_perfect"), `Expected GK Perfect Link Tier 3, got T${gkPerfect.tier} (${gkPerfect.roleBonus})`);
+      // GK + outfield with >=1 shared match in overlapping season -> +2 even if g=0
+      const gkShared = evaluateBattleEdge(aaronCareer, gkCareer, chemistryData);
+      assert(gkShared.pts === 2 && gkShared.isGkBonus, `GK with shared match must give +2 (got +${gkShared.pts})`);
 
-      // Cross-era GK isolation: 0 overlapping seasons -> Tier 0 even on Defence
-      const crossEraOpen = cards.find(
-        (c) => c.type === "prime" && c.gender === "Open" && c.season === "25-26" && !c.isGK && !c.isCaptainCard
-      );
-      assert(crossEraOpen, "Expected 25-26 Open Prime card missing");
-      const crossEraGk = evaluatePairLink(crossEraOpen, gkPrime23, "defence", chemistryData);
-      assert(crossEraGk.tier === 0, `Cross-era GK card must give Tier 0 (got T${crossEraGk.tier})`);
+      const synthChem = {
+        pairs: {
+          "p_gk|p_out": { bySeason: { "23-24": { m: 1, g: 0, t: ["1st"] } } },
+        },
+      };
+      const synthGk = { id: "gk1", playerId: "p_gk", name: "GK", isGK: true, seasons: ["23-24"] };
+      const synthOut = { id: "o1", playerId: "p_out", name: "Out", isGK: false, seasons: ["23-24"] };
+      const synthZeroM = { id: "o2", playerId: "p_z", name: "Zero", isGK: false, seasons: ["23-24"] };
+      const synthCross = { id: "o3", playerId: "p_c", name: "Cross", isGK: false, seasons: ["25-26"] };
 
-      // Same-season 23-24 1-4m GK synergy & 0m GK Defence baseline (evaluating over 23-24 via overlap with gkPrime23)
-      const lowMatch23 = cards.find((c) => {
-        if (c.gender !== "Open" || c.playerId === gkPrime23.playerId || c.isCaptainCard || !c.seasons.includes("23-24")) return false;
-        const m = pairLookup(chemistryData, c.playerId, gkPrime23.playerId)?.bySeason?.["23-24"]?.m || 0;
-        return m >= 1 && m < 5;
-      });
-      const zeroMatch23 = cards.find((c) => {
-        if (c.gender !== "Open" || c.playerId === gkPrime23.playerId || c.isCaptainCard || !c.seasons.includes("23-24")) return false;
-        const m = pairLookup(chemistryData, c.playerId, gkPrime23.playerId)?.bySeason?.["23-24"]?.m || 0;
-        return m === 0;
-      });
-      assert(lowMatch23 && zeroMatch23, "Expected 23-24 1-4m and 0m GK test partners");
+      assert(evaluateBattleEdge(synthGk, synthOut, synthChem).pts === 2, "GK + 1m (g=0) must be +2");
+      assert(evaluateBattleEdge(synthGk, synthZeroM, synthChem).pts === 1, "GK + 0m overlapping season must be +1");
+      assert(evaluateBattleEdge(synthGk, synthCross, synthChem).pts === 0, "GK + 0 overlapping seasons must be +0");
 
-      const gkSynergy = evaluatePairLink(lowMatch23, gkPrime23, "defence", chemistryData);
-      assert(gkSynergy.tier >= 2 && gkSynergy.roleBonus?.includes("gk_synergy"), `Expected GK 1-4m synergy >= Tier 2, got T${gkSynergy.tier}`);
-
-      const gkUnit = evaluatePairLink(zeroMatch23, gkPrime23, "defence", chemistryData);
-      assert(gkUnit.tier === 1 && gkUnit.roleBonus?.includes("gk_unit"), `Expected same-season 0m GK unit Tier 1, got T${gkUnit.tier}`);
-
-      return `Perfect=T${gkPerfect.tier}, Synergy=T${gkSynergy.tier}, SameEraUnit=T${gkUnit.tier}, CrossEra=T${crossEraGk.tier}`;
+      return `Real GK+Aaron=+${gkShared.pts}, GK+1m(g=0)=+2, GK+0m(era)=+1, CrossEra=+0`;
     })
   );
 
-  // 4. Talisman global Captain Aura (+1 tier across eras) vs same-season captain_squadmate
+  // 4. Talisman team-wide +1 aura (same season & team) & removal on play
   results.push(
-    runTestCase("Talisman global Aura (+1 tier) vs same-season captain_squadmate", () => {
-      const cap = cardsById.get("captain|24-25|1st|ben-barnish");
-      const charlieCareer = cardsById.get("career|charlie-shay"); // overlaps 24-25 1st -> squadmate
-      const charliePrime23 = cardsById.get("prime|23-24|charlie-shay"); // 23-24 Prime, does NOT overlap 24-25
-      assert(cap && charlieCareer && charliePrime23, "Captain test cards missing");
+    runTestCase("Talisman team-wide +1 aura & removal when played", () => {
+      const cap = cardsById.get("captain|24-25|1st|ben-barnish"); // season 24-25, team 1st
+      const charlieCareer = cardsById.get("career|charlie-shay"); // played 24-25 1st with Ben
+      const charliePrime23 = cardsById.get("prime|23-24|charlie-shay"); // 23-24 only -> no 24-25 1st match
+      const femCard = cards.find((c) => c.gender === "Female" && c.seasons.includes("24-25"));
+      assert(cap && charlieCareer && charliePrime23 && femCard, "Talisman test cards missing");
 
-      const crossEraAuraAtk = evaluatePairLink(charliePrime23, cap, "attack", chemistryData);
-      const crossEraAuraDef = evaluatePairLink(charliePrime23, cap, "defence", chemistryData);
-      assert(crossEraAuraAtk.tier === 1 && crossEraAuraDef.tier === 1, `Cross-era Talisman Aura must be Tier 1 (got ATK T${crossEraAuraAtk.tier}/DEF T${crossEraAuraDef.tier})`);
-      assert(crossEraAuraAtk.roleBonus === "captain_aura", `Cross-era link must only have captain_aura, got ${crossEraAuraAtk.roleBonus}`);
+      const handWithCap = [charlieCareer, femCard, charliePrime23, cap]; // cap is NOT adjacent to charlieCareer!
+      const evalWithCap = evaluateHandChemistry(handWithCap, chemistryData);
+      const charlieChem = evalWithCap.byCardId[charlieCareer.id];
+      assert(charlieChem.talismanBonusPts === 1, `Same season+team non-adjacent teammate must get +1 Talisman aura (got +${charlieChem.talismanBonusPts})`);
+      assert(evalWithCap.byCardId[cap.id].talismanBonusPts === 0, "Talisman must not aura itself");
+      assert(evalWithCap.byCardId[femCard.id].talismanBonusPts === 0, "Different team card must not get Talisman aura");
+      assert(evalWithCap.byCardId[charliePrime23.id].talismanBonusPts === 0, "Different season card must not get Talisman aura");
 
-      const sameSeasonSquad = evaluatePairLink(charlieCareer, cap, "attack", chemistryData);
-      assert(sameSeasonSquad.tier === 3, `Same-season squadmate must be Tier 3 (got T${sameSeasonSquad.tier})`);
-      assert(sameSeasonSquad.roleBonus?.includes("captain_squadmate"), `Expected captain_squadmate tag, got ${sameSeasonSquad.roleBonus}`);
+      // Removing Talisman removes the +1 aura
+      const handWithoutCap = [charlieCareer, femCard, charliePrime23];
+      const evalWithoutCap = evaluateHandChemistry(handWithoutCap, chemistryData);
+      assert(evalWithoutCap.byCardId[charlieCareer.id].talismanBonusPts === 0, "Aura must vanish once Talisman leaves hand");
 
-      return `Cross-era ${charliePrime23.season}->T${crossEraAuraAtk.tier} (aura only); Same-season ${cap.season}->T${sameSeasonSquad.tier} (squadmate)`;
+      return `Non-adjacent teammate +1 aura verified (vanishes when Talisman played)`;
     })
   );
 
@@ -354,26 +344,36 @@ export function runEngineTests(cardsData, chemistryData) {
     })
   );
 
-  // 6. Hand depletion re-calculates live chemistry
+  // 6. Straight-row ends, tier cap 3/3, and collapsing row mid-match
   results.push(
-    runTestCase("Hand depletion re-selects remaining chemistry", () => {
-      const ben = cardsById.get("career|ben-barnish");
-      const charlie = cardsById.get("career|charlie-shay");
-      const unlinked = cards.find((c) => {
-        if (c.gender !== "Female" || c.isGK || c.isCaptainCard) return false;
-        return !pairLookup(chemistryData, c.playerId, ben.playerId);
-      });
-      assert(ben && charlie && unlinked, "Depletion test cards missing");
+    runTestCase("Straight-row ends, tier cap 3/3 & collapsing row mid-match", () => {
+      const synthChem = {
+        pairs: {
+          "p_a|p_b": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } }, // +2
+          "p_b|p_c": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } }, // +2
+          "p_a|p_c": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } }, // +2 when B collapses out
+        },
+      };
+      const cA = { id: "c_a", playerId: "p_a", name: "Left", isGK: false, seasons: ["24-25"] };
+      const cB = { id: "c_b", playerId: "p_b", name: "Mid", isGK: false, seasons: ["24-25"] };
+      const cC = { id: "c_c", playerId: "p_c", name: "Right", isGK: false, seasons: ["24-25"] };
+      const cD = { id: "c_d", playerId: "p_d", name: "Isolate", isGK: false, seasons: ["20-21"] };
 
-      const fullHand = [ben, charlie, unlinked];
-      const before = getBestCardChemistry(ben, fullHand, "gpg", statMeta, chemistryData);
-      assert(before.tier === 3 && before.partnerId === charlie.id, "Expected Tier 3 via Charlie");
+      const full = evaluateHandChemistry([cA, cB, cC, cD], synthChem);
+      assert(full.byCardId[cA.id].tier === 2 && full.byCardId[cA.id].leftPts === 0 && full.byCardId[cA.id].rightPts === 2, "Left end has only 1 neighbour (+2)");
+      assert(full.byCardId[cB.id].rawPts === 4 && full.byCardId[cB.id].tier === 3, "Middle card +2/+2 must cap at tier 3/3");
+      assert(full.byCardId[cD.id].tier === 0, "Zero-overlap right end must be 0/3");
 
-      const depletedHand = [ben, unlinked];
-      const after = getBestCardChemistry(ben, depletedHand, "gpg", statMeta, chemistryData);
-      assert(after.tier === 0 && after.partnerId === null, `Expected Tier 0 after Charlie left, got T${after.tier}`);
+      // Play Middle (cB) -> Left (cA) and Right (cC) slide adjacent and form +2 link!
+      const afterPlayB = evaluateHandChemistry([cA, cC, cD], synthChem);
+      assert(afterPlayB.edges[0].pts === 2, "Collapsing row must link cA and cC at +2");
+      assert(afterPlayB.byCardId[cA.id].tier === 2 && afterPlayB.byCardId[cC.id].tier === 2, "Collapsed neighbours both get +2");
 
-      return `Full hand: T${before.tier} (${before.partnerName}) -> After play: T${after.tier}`;
+      // Also verify non-adjacent A and C do not link while D separates them
+      const separated = evaluateHandChemistry([cA, cD, cC], synthChem);
+      assert(separated.byCardId[cA.id].tier === 0 && separated.byCardId[cC.id].tier === 0, "Non-adjacent cards must not form adjacency link");
+
+      return "Ends=1 neighbour, +2/+2 capped at 3/3, collapsing row forms new +2 link";
     })
   );
 
@@ -534,6 +534,7 @@ export function runEngineTests(cardsData, chemistryData) {
         pool: "Mixed",
         deckA: ["test|twin-a1", ...fillersA],
         deckB: ["test|twin-b1", ...fillersB],
+        skipArrange: true,
         cardsData: synthData,
         chemistry: chemistryData,
         seed: 77,
@@ -546,6 +547,7 @@ export function runEngineTests(cardsData, chemistryData) {
 
       assert(state.totalTies === 1 && state.consecutiveDraws === 1, "Expected 1 consecutive draw");
       assert(state.handA.length === 5 && state.handB.length === 5, "Tied cards must return to hands");
+      assert(state.handA[0] === "test|twin-a1" && state.handB[0] === "test|twin-b1", "Tied cards must keep original straight-row index (not pushed to end)");
       assert(state.currentRound.isAutoDraw && state.currentRound.isTiebreaker, "Tie must auto-draw next category");
       assert(state.currentRound.category !== cat1, "Tiebreaker must draw a different category");
 
@@ -680,7 +682,14 @@ export function runEngineTests(cardsData, chemistryData) {
           guard += 1;
           assert(guard <= 60, `Match ${i} exceeded 60 steps without finishing`);
 
-          if (match.phase === "choose_category") {
+          if (match.phase === "arrange_deck") {
+            if (!match.arrangeLocks?.A) {
+              match = stepAiTurn(match, "A", cardsData, chemistryData, "club_knowledge");
+            }
+            if (match.phase === "arrange_deck" && !match.arrangeLocks?.B) {
+              match = stepAiTurn(match, "B", cardsData, chemistryData, "random");
+            }
+          } else if (match.phase === "choose_category") {
             const picker = match.currentRound.picker;
             match = stepAiTurn(match, picker, cardsData, chemistryData, "club_knowledge");
           } else if (match.phase === "select_cards") {
@@ -725,6 +734,7 @@ export function runEngineTests(cardsData, chemistryData) {
         pool: "Mixed",
         deckA: dA.deckIds,
         deckB: dB.deckIds,
+        skipArrange: true,
         cardsData,
         chemistry: chemistryData,
         seed: 303,
@@ -1071,15 +1081,24 @@ export function runEngineTests(cardsData, chemistryData) {
       const drillKey = pA < pB ? `${pA}|${pB}` : `${pB}|${pA}`;
       run = { ...run, runLinks: { [drillKey]: 3 } };
 
-      // Verify Chemistry Drill applies to Player A's squad but never leaks to opponent B
+      // Verify Chemistry Drill applies to Player A's squad (+2 adjacency link) and never leaks to opponent B
       const cA = cardsById.get(run.starterIds[0]);
       const cB = cardsById.get(run.starterIds[1]);
-      const linkA = evaluatePairLink(cA, cB, "attack", chemistryData, { runLinks: run.runLinks });
-      assert(linkA.tier === 3 && linkA.roleBonus?.includes("chemistry_drill"), "Run link must grant Tier 3 chemistry_drill");
+      const linkA = evaluatePairLink(cA, cB, null, chemistryData, { runLinks: run.runLinks });
+      assert(linkA.pts === 2 && linkA.roleBonus?.includes("chemistry_drill"), "Run link must grant +2 chemistry_drill");
 
       run = startCampaignAMatch(run, cardsData, chemistryData);
-      assert(run.activeMatch.config.runLinks[drillKey] === 3, "Match config must carry Player A runLinks");
+      assert(run.activeMatch.config.runLinks[drillKey] === 2 || run.activeMatch.config.runLinks[drillKey] === 3, "Match config must carry Player A runLinks");
+      assert(run.activeMatch.phase === "arrange_deck", "Campaign A match must enter arrange_deck before Round 1");
       assert(run.activeMatch.lockedHandCardIdsA.includes(run.starterIds[0]), "Match must lock starter GK");
+
+      // Move GK from index 0 to index 3 during arrange_deck, lock, and confirm GK lock & tactical sub in-place slot
+      const gkId = run.starterIds[0];
+      const reordered = [...run.activeMatch.handA];
+      [reordered[0], reordered[3]] = [reordered[3], reordered[0]];
+      run = setCampaignADeckOrder(run, reordered);
+      run = lockCampaignADeckOrder(run, cardsData, chemistryData);
+      assert(run.activeMatch.handA[3] === gkId, "Reordered GK must sit at index 3");
 
       // Advance to select_cards so the round question is revealed
       if (run.activeMatch.phase === "choose_category") {
@@ -1088,7 +1107,6 @@ export function runEngineTests(cardsData, chemistryData) {
       }
       assert(run.activeMatch.phase === "select_cards", "Match must be in select_cards");
 
-      const gkId = run.starterIds[0];
       const benchIn = run.activeMatch.benchA[0];
       let gkSubBlocked = false;
       try {
@@ -1096,11 +1114,12 @@ export function runEngineTests(cardsData, chemistryData) {
       } catch (_e) {
         gkSubBlocked = true;
       }
-      assert(gkSubBlocked, "Mid-match tactical sub must reject subbing out GK");
+      assert(gkSubBlocked, "Mid-match tactical sub must reject subbing out GK even after rearranging");
 
       const handOut = run.activeMatch.handA.find((id) => id !== gkId);
+      const outIdx = run.activeMatch.handA.indexOf(handOut);
       run = useCampaignATacticalSub(run, handOut, benchIn, cardsData);
-      assert(run.activeMatch.handA.includes(benchIn) && run.activeMatch.benchA.includes(handOut), "Tactical sub must swap outfield hand & bench");
+      assert(run.activeMatch.handA[outIdx] === benchIn && run.activeMatch.benchA.includes(handOut), "Tactical sub must replace outfield card in-place at its exact index");
       assert(run.activeMatch.tacticalSubsUsedA === 1, "Tactical sub counter must increment to 1");
 
       let secondThrew = false;
@@ -1222,6 +1241,9 @@ export function runEngineTests(cardsData, chemistryData) {
       weakRun = autoDraftCampaignA(weakRun, cardsData);
       weakRun = { ...weakRun, bucsPoints: 3, matchIndex: 5 }; // Boss match 6 (campaign_hard)
       weakRun = startCampaignAMatch(weakRun, cardsData, chemistryData);
+      if (weakRun.activeMatch.phase === "arrange_deck") {
+        weakRun = lockCampaignADeckOrder(weakRun, cardsData, chemistryData);
+      }
       // Play intentionally worst cards
       let guard = 0;
       while (weakRun.phase === "in_match" && guard < 30) {
@@ -1343,6 +1365,7 @@ export function runEngineTests(cardsData, chemistryData) {
         pool: "Mixed",
         deckA: dA1.deckIds,
         deckB: dB.deckIds,
+        skipArrange: true,
         cardsData,
         chemistry: chemistryData,
         seed: 777,
@@ -1353,6 +1376,7 @@ export function runEngineTests(cardsData, chemistryData) {
         pool: "Mixed",
         deckA: dA2.deckIds,
         deckB: dB.deckIds,
+        skipArrange: true,
         cardsData,
         chemistry: chemistryData,
         seed: 777,
@@ -1381,7 +1405,10 @@ export function runEngineTests(cardsData, chemistryData) {
         while (sim.phase !== "finished") {
           guard += 1;
           assert(guard <= 60, `${diff} match exceeded 60 steps`);
-          if (sim.phase === "choose_category") {
+          if (sim.phase === "arrange_deck") {
+            if (!sim.arrangeLocks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
+            if (sim.phase === "arrange_deck" && !sim.arrangeLocks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, diff);
+          } else if (sim.phase === "choose_category") {
             sim = stepAiTurn(sim, sim.currentRound.picker, cardsData, chemistryData, diff);
           } else if (sim.phase === "select_cards") {
             if (sim.currentRound.picks.A === null) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
@@ -1478,6 +1505,9 @@ export function runEngineTests(cardsData, chemistryData) {
       };
       const playForcedLoss = (r) => {
         let cur = startCampaignAMatch(r, cardsData, chemistryData);
+        if (cur.activeMatch.phase === "arrange_deck") {
+          cur = lockCampaignADeckOrder(cur, cardsData, chemistryData);
+        }
         let guard = 0;
         while (cur.phase === "in_match" && guard < 30) {
           guard += 1;
@@ -1497,6 +1527,89 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(livesRun.status === "lost" && livesRun.phase === "finished" && livesRun.livesRemaining === 0 && livesRun.bucsPoints === 0, "2nd loss must end run and clear BUCS points");
 
       return "1s/2s weights, 1-of-2 GK + 1-of-4 outfield, 0/5 subs, career_only, and 2-lives retry verified";
+    })
+  );
+
+  // 26. Pre-battle arrange_deck phase, lock guards & AI optimizeDeckOrder
+  results.push(
+    runTestCase("Pre-battle arrange_deck lock guards & AI optimizeDeckOrder", () => {
+      const dA = autoDraftDeck({ cards, pool: "Open", deckSize: 5, seed: 401 });
+      const dB = autoDraftDeck({ cards, pool: "Open", deckSize: 5, seed: 402 });
+
+      let match = createMatch({
+        mode: "blind_draft",
+        deckSize: 5,
+        pool: "Open",
+        deckA: dA.deckIds,
+        deckB: dB.deckIds,
+        cardsData,
+        chemistry: chemistryData,
+        seed: 403,
+      });
+
+      assert(match.phase === "arrange_deck", "Live match must start in arrange_deck");
+      assert(match.currentRound === null, "Round 1 category must NOT be drawn during arrange_deck");
+      assert(!match.arrangeLocks.A && !match.arrangeLocks.B, "Both locks start false");
+
+      // Category selection / card play must be blocked before Round 1
+      let blockedPlay = false;
+      try {
+        playCard(match, "A", dA.deckIds[0], cardsData, chemistryData);
+      } catch (_e) {
+        blockedPlay = true;
+      }
+      assert(blockedPlay, "playCard must throw during arrange_deck");
+
+      // Reorder A
+      const reversedA = [...dA.deckIds].reverse();
+      match = setDeckOrder(match, "A", reversedA);
+      assert(JSON.stringify(match.handA) === JSON.stringify(reversedA), "setDeckOrder must update handA");
+      assert(JSON.stringify(match.initialDeckA) === JSON.stringify(reversedA), "setDeckOrder must update initialDeckA");
+
+      // Lock A -> still arrange_deck until B locks; A cannot reorder after locking
+      match = lockDeckOrder(match, "A", cardsData, chemistryData);
+      assert(match.phase === "arrange_deck" && match.arrangeLocks.A === true && match.arrangeLocks.B === false, "Wait for B lock before Round 1");
+      let blockedReorderAfterLock = false;
+      try {
+        setDeckOrder(match, "A", dA.deckIds);
+      } catch (_e) {
+        blockedReorderAfterLock = true;
+      }
+      assert(blockedReorderAfterLock, "Locked player cannot reorder");
+
+      // AI stepAiTurn optimizes and locks B, transitioning into Round 1
+      match = stepAiTurn(match, "B", cardsData, chemistryData, "club_knowledge");
+      assert(match.phase === "choose_category" && match.currentRound?.roundNumber === 1, "Both locks must transition to Round 1 choose_category");
+      assert(match.currentRound.categoryOptions.length === 2, "Round 1 category options drawn after both locks");
+
+      // Verify optimizeDeckOrder on a 7-card deck & synthetic 5-card exact optimum
+      const d7 = autoDraftDeck({ cards, pool: "Mixed", deckSize: 7, seed: 707 });
+      const cards7 = d7.deckIds.map((id) => cardsById.get(id));
+      const baseEval7 = evaluateHandChemistry(cards7, chemistryData);
+      const opt7 = optimizeDeckOrder(cards7, chemistryData);
+      assert(opt7.orderedCardIds.length === 7, "Optimizer must preserve all 7 cards");
+      assert(opt7.totalTier >= baseEval7.totalTier, `Optimizer 7-card totalTier (${opt7.totalTier}) must be >= initial (${baseEval7.totalTier})`);
+
+      const synChem = {
+        pairs: {
+          "p1|p2": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } },
+          "p2|p3": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } },
+          "p3|p4": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } },
+          "p4|p5": { bySeason: { "24-25": { m: 2, g: 1, t: ["1st"] } } },
+        },
+      };
+      const synCards = ["p1", "p4", "p2", "p5", "p3"].map((pid) => ({
+        id: `c_${pid}`,
+        playerId: pid,
+        name: pid,
+        isGK: false,
+        seasons: ["24-25"],
+      }));
+      const optSyn = optimizeDeckOrder(synCards, synChem);
+      // Chain p1-p2-p3-p4-p5 gives edges +2, +2, +2, +2 => tiers 2,3,3,3,2 = 13/15
+      assert(optSyn.totalTier === 13, `Expected exact chain optimum 13/15, got ${optSyn.totalTier}`);
+
+      return `arrange_deck locked pre-Round 1, 7-card opt=${opt7.totalTier}/21 (was ${baseEval7.totalTier}), synthetic 5-card opt=${optSyn.totalTier}/15`;
     })
   );
 

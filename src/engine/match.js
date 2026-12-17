@@ -6,8 +6,8 @@
 import { SNAKE_SCHEDULES, mergeConfig, configForSide } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import {
-  getBestCardChemistry,
-  getCardChemistryOverview,
+  evaluateHandChemistry,
+  getCardAdjacencyChemistry,
   computeBattleScore,
   compareBattleScores,
 } from "./chemistry.js";
@@ -149,6 +149,7 @@ export function createMatch({
   benchA = [],
   maxTacticalSubsA = 0,
   lockedHandCardIdsA = [],
+  skipArrange = false,
   cardsData,
   chemistry,
   seed,
@@ -186,19 +187,21 @@ export function createMatch({
   const handBCards = deckB.map((id) => getCardOrThrow(cardsById, id));
   const initialRng = normalizeSeed(seed);
 
-  const roundSetup = prepareNextRound({
-    resolvedRoundNumber: 1,
-    attemptNumber: 1,
-    snakeSchedule,
-    handACards,
-    handBCards,
-    statMeta,
-    chemistry,
-    usedCategories: [],
-    lastCategory: null,
-    rngState: initialRng,
-    config,
-  });
+  const roundSetup = skipArrange
+    ? prepareNextRound({
+        resolvedRoundNumber: 1,
+        attemptNumber: 1,
+        snakeSchedule,
+        handACards,
+        handBCards,
+        statMeta,
+        chemistry,
+        usedCategories: [],
+        lastCategory: null,
+        rngState: initialRng,
+        config,
+      })
+    : { phase: "arrange_deck", rngState: initialRng, currentRound: null };
 
   return {
     mode,
@@ -207,6 +210,7 @@ export function createMatch({
     targetWins: Math.ceil(deckSize / 2),
     snakeSchedule,
     phase: roundSetup.phase,
+    arrangeLocks: { A: Boolean(skipArrange), B: Boolean(skipArrange) },
     winner: null,
     score: { A: 0, B: 0 },
     initialDeckA: [...deckA],
@@ -229,6 +233,93 @@ export function createMatch({
     history: [],
     powerUps: powerUps || { A: [], B: [] },
     config,
+    rngState: roundSetup.rngState,
+    currentRound: roundSetup.currentRound,
+  };
+}
+
+/**
+ * Reorder a player's straight-row hand during `"arrange_deck"` before Round 1 is drawn.
+ */
+export function setDeckOrder(state, player, orderedCardIds) {
+  if (state.phase !== "arrange_deck") {
+    throw new Error(`Cannot reorder deck in phase "${state.phase}"`);
+  }
+  if (player !== "A" && player !== "B") {
+    throw new Error(`Invalid player "${player}"`);
+  }
+  if (state.arrangeLocks?.[player]) {
+    throw new Error(`Player ${player} has already locked their deck order`);
+  }
+  const currentHand = player === "A" ? state.handA : state.handB;
+  if (!Array.isArray(orderedCardIds) || orderedCardIds.length !== currentHand.length) {
+    throw new Error(`Ordered deck must contain all ${currentHand.length} cards`);
+  }
+  const expectedSet = new Set(currentHand);
+  const nextSet = new Set(orderedCardIds);
+  if (nextSet.size !== currentHand.length || orderedCardIds.some((id) => !expectedSet.has(id))) {
+    throw new Error("Ordered deck must be an exact permutation of the player's hand");
+  }
+
+  const nextOrder = [...orderedCardIds];
+  if (player === "A") {
+    return {
+      ...state,
+      initialDeckA: nextOrder,
+      handA: nextOrder,
+    };
+  }
+  return {
+    ...state,
+    initialDeckB: nextOrder,
+    handB: nextOrder,
+  };
+}
+
+/**
+ * Lock a player's deck order in `"arrange_deck"`. Once both A and B lock,
+ * Round 1's category options (or auto-category) are drawn and battle begins.
+ */
+export function lockDeckOrder(state, player, cardsData, chemistry) {
+  if (state.phase !== "arrange_deck") {
+    throw new Error(`Cannot lock deck order in phase "${state.phase}"`);
+  }
+  if (player !== "A" && player !== "B") {
+    throw new Error(`Invalid player "${player}"`);
+  }
+  const nextLocks = {
+    ...(state.arrangeLocks || { A: false, B: false }),
+    [player]: true,
+  };
+
+  if (!nextLocks.A || !nextLocks.B) {
+    return {
+      ...state,
+      arrangeLocks: nextLocks,
+    };
+  }
+
+  const { cardsById, statMeta } = indexCards(cardsData);
+  const handACards = state.handA.map((id) => getCardOrThrow(cardsById, id));
+  const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
+  const roundSetup = prepareNextRound({
+    resolvedRoundNumber: state.resolvedRoundNumber,
+    attemptNumber: state.attemptNumber,
+    snakeSchedule: state.snakeSchedule,
+    handACards,
+    handBCards,
+    statMeta,
+    chemistry,
+    usedCategories: state.usedCategories,
+    lastCategory: state.lastCategory,
+    rngState: state.rngState,
+    config: state.config,
+  });
+
+  return {
+    ...state,
+    arrangeLocks: nextLocks,
+    phase: roundSetup.phase,
     rngState: roundSetup.rngState,
     currentRound: roundSetup.currentRound,
   };
@@ -274,8 +365,10 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const cfgA = configForSide(state.config, "A");
   const cfgB = configForSide(state.config, "B");
 
-  const chemA = getBestCardChemistry(cardA, handACards, category, statMeta, chemistry, cfgA);
-  const chemB = getBestCardChemistry(cardB, handBCards, category, statMeta, chemistry, cfgB);
+  const handChemA = evaluateHandChemistry(handACards, chemistry, cfgA);
+  const handChemB = evaluateHandChemistry(handBCards, chemistry, cfgB);
+  const chemA = handChemA.byCardId[cardA.id] || getCardAdjacencyChemistry(cardA, handACards, chemistry, cfgA);
+  const chemB = handChemB.byCardId[cardB.id] || getCardAdjacencyChemistry(cardB, handBCards, chemistry, cfgB);
 
   const scoreObjA = computeBattleScore(cardA.stats?.[category], category, statMeta, chemA.pct, cfgA);
   const scoreObjB = computeBattleScore(cardB.stats?.[category], category, statMeta, chemB.pct, cfgB);
@@ -287,10 +380,8 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   if (winner === "tie" && state.currentRound.guaranteedWinnerMode) {
     for (const secStat of SECONDARY_TIEBREAK_STATS) {
       if (!statMeta[secStat]) continue;
-      const cA = getBestCardChemistry(cardA, handACards, secStat, statMeta, chemistry, cfgA);
-      const cB = getBestCardChemistry(cardB, handBCards, secStat, statMeta, chemistry, cfgB);
-      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, cA.pct, cfgA);
-      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, cB.pct, cfgB);
+      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, chemA.pct, cfgA);
+      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, chemB.pct, cfgB);
       const res = compareBattleScores(bA.battleScore, bB.battleScore, statMeta[secStat].direction);
       if (res !== "tie") {
         winner = res;
@@ -592,21 +683,25 @@ export function getPublicMatchView(
   const ownCfg = configForSide(state.config, viewer);
   const oppCfg = configForSide(state.config, viewerIsA ? "B" : "A");
 
-  const formatHand = (handCards, revealStatsFlag, sideCfg, linkContextCards = handCards) =>
-    handCards.map((card) => {
-      const overview = getCardChemistryOverview(card, linkContextCards, statMeta, chemistry, sideCfg);
-      const activeChem = activeCat
-        ? getBestCardChemistry(card, linkContextCards, activeCat, statMeta, chemistry, sideCfg)
-        : null;
+  const ownEval = evaluateHandChemistry(ownCards, chemistry, ownCfg);
+  const oppEval = showAll ? evaluateHandChemistry(oppCards, chemistry, oppCfg) : null;
+
+  const formatHand = (handCards, revealStatsFlag, sideCfg, handEval = null) =>
+    handCards.map((card, idx) => {
+      const chem =
+        handEval?.cards?.[idx] ||
+        getCardAdjacencyChemistry(card, handCards, chemistry, sideCfg);
       const activeBattle =
-        revealStatsFlag && activeCat && activeChem
-          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, activeChem.pct, sideCfg)
+        revealStatsFlag && activeCat
+          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, chem.pct, sideCfg)
           : null;
 
       return {
         ...sanitizeCard(card, { revealStats: revealStatsFlag }),
-        chemistryOverview: overview,
-        activeChemistry: activeChem,
+        handIndex: idx,
+        chemistry: chem,
+        chemistryOverview: chem,
+        activeChemistry: activeCat ? chem : null,
         activeBattle,
       };
     });
@@ -630,6 +725,7 @@ export function getPublicMatchView(
     targetWins: state.targetWins,
     snakeSchedule: state.snakeSchedule,
     phase: state.phase,
+    arrangeLocks: state.arrangeLocks ? { ...state.arrangeLocks } : { A: true, B: true },
     winner: state.winner,
     score: { ...state.score },
     resolvedRoundNumber: state.resolvedRoundNumber,
@@ -645,8 +741,15 @@ export function getPublicMatchView(
           },
         }
       : null,
-    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished", ownCfg),
-    benchA: viewerIsA ? formatHand(benchCards, revealOwnStats || state.phase === "finished", ownCfg, ownCards) : [],
+    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished", ownCfg, ownEval),
+    ownHandEdges: ownEval.edges,
+    ownHandChemistrySummary: {
+      totalTier: ownEval.totalTier,
+      maxPossibleTier: ownCards.length * 3,
+      totalRawPts: ownEval.totalRawPts,
+      avgTier: ownEval.avgTier,
+    },
+    benchA: viewerIsA ? formatHand(benchCards, revealOwnStats || state.phase === "finished", ownCfg) : [],
     maxTacticalSubsA: maxSubs,
     lockedHandCardIdsA: viewerIsA ? [...(state.lockedHandCardIdsA || [])] : [],
     tacticalSubsUsedA: subsUsed,
@@ -654,7 +757,8 @@ export function getPublicMatchView(
     canTacticalSub,
     tacticalSubLog: viewerIsA ? [...(state.tacticalSubLog || [])] : [],
     opponentHandCount: oppCards.length,
-    opponentHand: showAll ? formatHand(oppCards, true, oppCfg) : null,
+    opponentHand: showAll ? formatHand(oppCards, true, oppCfg, oppEval) : null,
+    opponentHandEdges: showAll && oppEval ? oppEval.edges : null,
     history: state.history,
   };
 }

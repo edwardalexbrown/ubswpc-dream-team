@@ -5,7 +5,7 @@
 
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, nextRandom, shuffleArray, pickRandom } from "./rng.js";
-import { getCardChemistryOverview, round2 } from "./chemistry.js";
+import { evaluateHandChemistry, round2 } from "./chemistry.js";
 import { indexCards } from "./match.js";
 
 export const DAILY_POOL_SIZE = 14;
@@ -83,12 +83,8 @@ export function computeSquadForecast(cardIds, cardsData, chemistryData, rawConfi
     ["Prime", "EUSA", "Talisman", "Immortal"].includes(c.tier)
   ).length;
 
-  let chemTierSum = 0;
-  for (const card of squad) {
-    const ov = getCardChemistryOverview(card, squad, statMeta, chemistryData, config);
-    chemTierSum += ov.maxTier;
-  }
-  const chemAvgTier = chemTierSum / squad.length;
+  const squadEval = evaluateHandChemistry(squad, chemistryData, config);
+  const chemAvgTier = squadEval.avgTier;
 
   // Deterministic 0..100 rating blending attack, win rate, defensive control, and chemistry
   const rawRating =

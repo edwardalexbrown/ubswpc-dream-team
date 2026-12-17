@@ -6,7 +6,7 @@
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import { createBlindDraftState, pickDraftCandidate } from "./draft.js";
-import { indexCards, createMatch, chooseCategory, playCard } from "./match.js";
+import { indexCards, createMatch, setDeckOrder, lockDeckOrder, chooseCategory, playCard } from "./match.js";
 import { stepAiTurn } from "./ai.js";
 import {
   formatDayKey,
@@ -85,6 +85,10 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
     if (next.phase === "choose_category" && next.currentRound?.picker === "B") {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -254,6 +258,34 @@ export function autoDraftDailyChallenge(run, cardsData, chemistryData) {
     );
   }
   return next;
+}
+
+/**
+ * Reorder Player A's straight-row hand during pre-battle `arrange_deck` in Campaign C Daily Challenge.
+ */
+export function setDailyDeckOrder(run, orderedCardIds) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  return {
+    ...run,
+    activeMatch: setDeckOrder(run.activeMatch, "A", orderedCardIds),
+  };
+}
+
+/**
+ * Lock Player A's deck order during `arrange_deck` in Campaign C and advance AI/Round 1.
+ */
+export function lockDailyDeckOrder(run, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  let nextMatch = lockDeckOrder(run.activeMatch, "A", cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, run.featured.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
 }
 
 /**

@@ -9,6 +9,8 @@ import {
   startDailyChallenge,
   pickDailyDraftCard,
   autoDraftDailyChallenge,
+  setDailyDeckOrder,
+  lockDailyDeckOrder,
   chooseDailyCategory,
   playDailyCard,
   devFinishDailyWithScore,
@@ -18,6 +20,8 @@ import {
   swapCampaignAStarterAndBench,
   getCampaignAScoutingForecast,
   startCampaignAMatch,
+  setCampaignADeckOrder,
+  lockCampaignADeckOrder,
   chooseCampaignACategory,
   useCampaignATacticalSub,
   playCampaignACard,
@@ -37,6 +41,8 @@ import {
   autoDraftCampaignB,
   getCampaignBScoutingForecast,
   startCampaignBMatch,
+  setCampaignBDeckOrder,
+  lockCampaignBDeckOrder,
   chooseCampaignBCategory,
   playCampaignBCard,
   advanceCampaignBFromPostMatch,
@@ -51,6 +57,7 @@ import {
 } from "./battle-mobile.js";
 
 let campaignBattleViewMode = "mobile"; // "mobile" | "table"
+const tableArrangeSel = { campA: null, campB: null, campC: null };
 
 function renderCampaignViewToggleBar(prefix, setup) {
   const isMob = campaignBattleViewMode === "mobile";
@@ -127,12 +134,11 @@ function roleBadgesHtml(card) {
 }
 
 function formatChemSummary(overview) {
-  if (!overview) return "No link";
-  const atk = overview.attack;
-  const def = overview.defence;
-  const atkTxt = atk.tier > 0 ? `ATK T${atk.tier} (+${Math.round(atk.pct * 100)}% via ${esc(atk.partnerName)})` : "ATK T0";
-  const defTxt = def.tier > 0 ? `DEF T${def.tier} (+${Math.round(def.pct * 100)}% via ${esc(def.partnerName)})` : "DEF T0";
-  return `${atkTxt} | ${defTxt}`;
+  if (!overview) return "Chem 0/3 (+0%)";
+  const pct = Math.round((overview.pct || 0) * 100);
+  if ((overview.tier || 0) <= 0) return "Chem 0/3 (+0%)";
+  const via = overview.partnerName ? ` · ${esc(overview.partnerName)}` : "";
+  return `Chem ${overview.tier}/3 (+${pct}%${via})`;
 }
 
 function renderStatsGrid(card, statMeta) {
@@ -184,6 +190,59 @@ function renderForecastComparisonHtml(title, fixture, comparison) {
       </table>
     </div>
   `;
+}
+
+function bindTableArrangeEvents(container, idPrefix, match, { onSetOrder, onLockOrder, onRender }) {
+  if (!match || match.phase !== "arrange_deck") return;
+  container.querySelectorAll(`.${idPrefix}-arr-swap`).forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.cardId;
+      if (!tableArrangeSel[idPrefix]) {
+        tableArrangeSel[idPrefix] = cid;
+        onRender();
+        return;
+      }
+      if (tableArrangeSel[idPrefix] === cid) {
+        tableArrangeSel[idPrefix] = null;
+        onRender();
+        return;
+      }
+      const hand = match.handA;
+      const i1 = hand.indexOf(tableArrangeSel[idPrefix]);
+      const i2 = hand.indexOf(cid);
+      if (i1 >= 0 && i2 >= 0) {
+        const nextOrder = [...hand];
+        nextOrder[i1] = hand[i2];
+        nextOrder[i2] = hand[i1];
+        tableArrangeSel[idPrefix] = null;
+        onSetOrder(nextOrder);
+        onRender();
+      }
+    });
+  });
+
+  container.querySelectorAll(`.${idPrefix}-arr-move`).forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.cardId;
+      const delta = Number(btn.dataset.delta);
+      const hand = match.handA;
+      const idx = hand.indexOf(cid);
+      const targetIdx = idx + delta;
+      if (idx >= 0 && targetIdx >= 0 && targetIdx < hand.length) {
+        const nextOrder = [...hand];
+        nextOrder[idx] = hand[targetIdx];
+        nextOrder[targetIdx] = hand[idx];
+        onSetOrder(nextOrder);
+        onRender();
+      }
+    });
+  });
+
+  document.getElementById(`${idPrefix}LockDeck`)?.addEventListener("click", () => {
+    tableArrangeSel[idPrefix] = null;
+    onLockOrder();
+    onRender();
+  });
 }
 
 function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
@@ -241,15 +300,81 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
     `;
   }
 
+  if (view.phase === "arrange_deck") {
+    const hand = view.ownHand || [];
+    const edges = view.ownHandEdges || [];
+    const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: hand.length * 3 };
+    const selId = tableArrangeSel[idPrefix] && hand.some((c) => c.id === tableArrangeSel[idPrefix])
+      ? tableArrangeSel[idPrefix]
+      : null;
+    tableArrangeSel[idPrefix] = selId;
+
+    const rowHtml = hand
+      .map((card, idx) => {
+        const chem = card.chemistry || card.chemistryOverview || { tier: 0, pct: 0, talismanBonusPts: 0 };
+        const pct = Math.round((chem.pct || 0) * 100);
+        const isSel = card.id === selId;
+        const connHtml =
+          idx < hand.length - 1
+            ? (() => {
+                const e = edges[idx];
+                const pts = e?.pts || 0;
+                const cls = pts >= 2 ? "badge-ok" : pts === 1 ? "badge-warn" : "";
+                return `<div style="align-self:center;padding:0 2px;"><span class="badge ${cls}" title="${esc(e?.reason || "No link")}">+${pts}</span></div>`;
+              })()
+            : "";
+        return `
+          <div class="panel ${isSel ? "selected-row" : ""}" style="flex:1 1 0;min-width:130px;margin:0;border-color:${isSel ? "var(--accent)" : "var(--border)"};">
+            <div><strong>${idx + 1}. ${esc(card.name)}</strong></div>
+            <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+            <div>
+              <span class="badge ${chem.tier >= 2 ? "badge-ok" : chem.tier === 1 ? "badge-warn" : ""}">Chem ${chem.tier}/3 (+${pct}%)</span>
+              ${chem.talismanBonusPts > 0 ? `<span class="badge badge-cap">★ +${chem.talismanBonusPts}</span>` : ""}
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:4px;">${esc(chem.reason)}</div>
+            <div class="row" style="margin-top:6px;">
+              <button class="${idPrefix}-arr-move" data-card-id="${esc(card.id)}" data-delta="-1" ${idx === 0 ? "disabled" : ""}>◀</button>
+              <button class="${idPrefix}-arr-swap ${isSel ? "primary" : ""}" data-card-id="${esc(card.id)}">${isSel ? "Selected" : selId ? "Swap Here" : "Select"}</button>
+              <button class="${idPrefix}-arr-move" data-card-id="${esc(card.id)}" data-delta="1" ${idx === hand.length - 1 ? "disabled" : ""}>▶</button>
+            </div>
+          </div>
+          ${connHtml}
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Pre-Battle Arrange (Best of ${view.deckSize} · ${esc(view.pool)})</strong>
+            <span class="badge badge-ok">Total Chem: ${summary.totalTier}/${summary.maxPossibleTier}</span>
+          </div>
+          <button id="${idPrefix}LockDeck" class="primary">Lock Order &amp; Start Battle</button>
+        </div>
+        <div class="muted" style="margin-top:4px;">Order your straight-row hand before Round 1's category is drawn (stats stay hidden).</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch;">${rowHtml}</div>
+      </div>
+    `;
+  }
+
   const activeCat = view.currentRound?.category;
   const canPlay = view.phase === "select_cards" && view.currentRound?.picks?.A === null;
+  const ownEdges = view.ownHandEdges || [];
+  const rowLinksSummary = ownEdges.length > 0
+    ? ownEdges
+        .map((e, i) => {
+          const cls = e.pts >= 2 ? "badge-ok" : e.pts === 1 ? "badge-warn" : "";
+          return `<span>${esc(view.ownHand[i]?.name)}</span> <span class="badge ${cls}" title="${esc(e.reason)}">+${e.pts}</span>`;
+        })
+        .join(" ") + ` <span>${esc(view.ownHand[view.ownHand.length - 1]?.name)}</span>`
+    : "";
+
   const handHtml = view.ownHand
     .map((card) => {
-      const activeChem = card.activeChemistry;
-      const chemLine =
-        activeCat && activeChem
-          ? `<strong>Round Chem:</strong> T${activeChem.tier} (+${Math.round(activeChem.pct * 100)}%) ${activeChem.partnerName ? `via <em>${esc(activeChem.partnerName)}</em> (${esc(activeChem.reason)})` : "(No active link)"}`
-          : `<strong>Hand Chem:</strong> ${formatChemSummary(card.chemistryOverview)}`;
+      const chem = card.activeChemistry || card.chemistry || card.chemistryOverview;
+      const pct = Math.round((chem?.pct || 0) * 100);
+      const chemLine = `<strong>Adjacency Chem:</strong> ${chem?.tier || 0}/3 (+${pct}%) ${chem?.partnerName ? `via <em>${esc(chem.partnerName)}</em>` : ""} <span class="muted">(${esc(chem?.reason || "No active link")})</span>`;
       const scoreLine =
         card.activeBattle && activeCat
           ? ` | <strong>Real:</strong> ${fmtStat(card.activeBattle.raw)} → <strong>Battle: ${fmtStat(card.activeBattle.battleScore)}</strong>`
@@ -258,7 +383,8 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
         <div class="panel" style="margin-bottom:8px;">
           <div class="row" style="justify-content:space-between;">
             <div>
-              <strong>${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              <strong>${card.handIndex + 1}. ${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              ${chem?.talismanBonusPts > 0 ? `<span class="badge badge-cap">Talisman +${chem.talismanBonusPts}</span>` : ""}
               <div class="muted" style="margin-top:4px;">${chemLine}${scoreLine}</div>
               ${renderStatsGrid(card, statMeta)}
             </div>
@@ -341,7 +467,8 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
     ${tacticalSubPanelHtml}
     ${lastRoundHtml}
     <div class="panel">
-      <h4>Your Remaining Hand (${view.ownHand.length})</h4>
+      <h4>Your Remaining Hand (${view.ownHand.length} · Total Chem ${view.ownHandChemistrySummary?.totalTier || 0}/${view.ownHand.length * 3})</h4>
+      ${rowLinksSummary ? `<div style="margin-bottom:8px;font-size:12px;"><strong>Straight Row:</strong> ${rowLinksSummary}</div>` : ""}
       ${handHtml || '<div class="muted">No cards remaining.</div>'}
     </div>
     ${aiPeekHtml}
@@ -1127,7 +1254,7 @@ export function renderCampaignATab(container, ctx) {
           </div>
 
           <div class="panel">
-            <h4>3. Chemistry Drill — Run-Only Tier 3 Link (${costs.chemistryDrill} BUCS Pts)</h4>
+            <h4>3. Chemistry Drill — +2 Run Adjacency Link (${costs.chemistryDrill} BUCS Pts)</h4>
             <div class="row">
               <select id="shopDrillA">
                 ${allSquad.map((c) => `<option value="${esc(c.playerId)}" ${cs.shopDrillPlayerA === c.playerId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
@@ -1203,6 +1330,12 @@ export function renderCampaignATab(container, ctx) {
         statMeta,
         revealOwnStats: setup.revealOwnStats,
         viewportPreset: getMobileViewportPreset(),
+        onSetDeckOrder: (orderedCardIds) => {
+          cs.runA = setCampaignADeckOrder(cs.runA, orderedCardIds);
+        },
+        onLockDeckOrder: () => {
+          cs.runA = lockCampaignADeckOrder(cs.runA, ctx.cardsData, chemistryData);
+        },
         onChooseCategory: (statKey) => {
           cs.runA = chooseCampaignACategory(cs.runA, statKey, ctx.cardsData, chemistryData);
         },
@@ -1286,6 +1419,18 @@ export function renderCampaignATab(container, ctx) {
       ctx.onRender();
     }
   });
+
+  if (showMatchA && campaignBattleViewMode !== "mobile") {
+    bindTableArrangeEvents(container, "campA", cs.runA?.activeMatch, {
+      onSetOrder: (orderedCardIds) => {
+        cs.runA = setCampaignADeckOrder(cs.runA, orderedCardIds);
+      },
+      onLockOrder: () => {
+        cs.runA = lockCampaignADeckOrder(cs.runA, ctx.cardsData, chemistryData);
+      },
+      onRender: ctx.onRender,
+    });
+  }
 
   container.querySelectorAll(".campA-choose-cat").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1547,6 +1692,12 @@ export function renderCampaignBTab(container, ctx) {
         statMeta,
         revealOwnStats: setup.revealOwnStats,
         viewportPreset: getMobileViewportPreset(),
+        onSetDeckOrder: (orderedCardIds) => {
+          cs.runB = setCampaignBDeckOrder(cs.runB, orderedCardIds);
+        },
+        onLockDeckOrder: () => {
+          cs.runB = lockCampaignBDeckOrder(cs.runB, ctx.cardsData, chemistryData);
+        },
         onChooseCategory: (statKey) => {
           cs.runB = chooseCampaignBCategory(cs.runB, statKey, ctx.cardsData, chemistryData);
         },
@@ -1602,6 +1753,18 @@ export function renderCampaignBTab(container, ctx) {
     cs.runB = startCampaignBMatch(cs.runB, ctx.cardsData, chemistryData);
     ctx.onRender();
   });
+  if (showMatchB && campaignBattleViewMode !== "mobile") {
+    bindTableArrangeEvents(container, "campB", cs.runB?.activeMatch, {
+      onSetOrder: (orderedCardIds) => {
+        cs.runB = setCampaignBDeckOrder(cs.runB, orderedCardIds);
+      },
+      onLockOrder: () => {
+        cs.runB = lockCampaignBDeckOrder(cs.runB, ctx.cardsData, chemistryData);
+      },
+      onRender: ctx.onRender,
+    });
+  }
+
   container.querySelectorAll(".campB-choose-cat").forEach((btn) => {
     btn.addEventListener("click", () => {
       cs.runB = chooseCampaignBCategory(cs.runB, btn.dataset.stat, ctx.cardsData, chemistryData);
@@ -1783,6 +1946,12 @@ export function renderCampaignCTab(container, ctx) {
         statMeta,
         revealOwnStats: setup.revealOwnStats,
         viewportPreset: getMobileViewportPreset(),
+        onSetDeckOrder: (orderedCardIds) => {
+          cs.runC = setDailyDeckOrder(cs.runC, orderedCardIds);
+        },
+        onLockDeckOrder: () => {
+          cs.runC = lockDailyDeckOrder(cs.runC, ctx.cardsData, chemistryData);
+        },
         onChooseCategory: (statKey) => {
           applyDailyClaim(chooseDailyCategory(cs.runC, statKey, ctx.cardsData, chemistryData));
         },
@@ -1843,6 +2012,18 @@ export function renderCampaignCTab(container, ctx) {
     }
     ctx.onRender();
   };
+
+  if (showMatchC && campaignBattleViewMode !== "mobile") {
+    bindTableArrangeEvents(container, "campC", cs.runC?.activeMatch, {
+      onSetOrder: (orderedCardIds) => {
+        cs.runC = setDailyDeckOrder(cs.runC, orderedCardIds);
+      },
+      onLockOrder: () => {
+        cs.runC = lockDailyDeckOrder(cs.runC, ctx.cardsData, chemistryData);
+      },
+      onRender: ctx.onRender,
+    });
+  }
 
   container.querySelectorAll(".campC-choose-cat").forEach((btn) => {
     btn.addEventListener("click", () => {

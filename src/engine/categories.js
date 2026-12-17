@@ -5,7 +5,7 @@
 import { mergeConfig, configForSide } from "./config.js";
 import { pickRandom } from "./rng.js";
 import {
-  getBestCardChemistry,
+  evaluateHandChemistry,
   computeBattleScore,
   compareBattleScores,
 } from "./chemistry.js";
@@ -36,14 +36,17 @@ export function evaluateCategoryMatchup(statKey, handA, handB, statMeta, chemist
     };
   }
 
-  const scoresA = handA.map((card) => {
-    const chem = getBestCardChemistry(card, handA, statKey, statMeta, chemistry, cfgA);
-    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, cfgA).battleScore;
+  const evalA = evaluateHandChemistry(handA, chemistry, cfgA);
+  const evalB = evaluateHandChemistry(handB, chemistry, cfgB);
+
+  const scoresA = handA.map((card, idx) => {
+    const chem = evalA.cards[idx];
+    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem?.pct || 0, cfgA).battleScore;
   });
 
-  const scoresB = handB.map((card) => {
-    const chem = getBestCardChemistry(card, handB, statKey, statMeta, chemistry, cfgB);
-    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem.pct, cfgB).battleScore;
+  const scoresB = handB.map((card, idx) => {
+    const chem = evalB.cards[idx];
+    return computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem?.pct || 0, cfgB).battleScore;
   });
 
   const nonNullA = scoresA.filter((s) => s !== null).length;

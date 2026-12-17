@@ -6,7 +6,7 @@
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import { filterPool, createBlindDraftState, pickDraftCandidate } from "./draft.js";
-import { indexCards, createMatch, chooseCategory, playCard } from "./match.js";
+import { indexCards, createMatch, setDeckOrder, lockDeckOrder, chooseCategory, playCard } from "./match.js";
 import { stepAiTurn } from "./ai.js";
 import {
   buildHistoricLadder,
@@ -86,6 +86,10 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
     if (next.phase === "choose_category" && next.currentRound?.picker === "B") {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -317,6 +321,35 @@ export function startCampaignBMatch(run, cardsData, chemistryData) {
 }
 
 /**
+ * Reorder Player A's straight-row hand during pre-battle `arrange_deck` in Campaign B.
+ */
+export function setCampaignBDeckOrder(run, orderedCardIds) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  return {
+    ...run,
+    activeMatch: setDeckOrder(run.activeMatch, "A", orderedCardIds),
+  };
+}
+
+/**
+ * Lock Player A's deck order during `arrange_deck` in Campaign B and advance AI/Round 1.
+ */
+export function lockCampaignBDeckOrder(run, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  const fixture = run.ladder[run.matchIndex];
+  let nextMatch = lockDeckOrder(run.activeMatch, "A", cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
  * Choose round category in Campaign B match.
  */
 export function chooseCampaignBCategory(run, statKey, cardsData, chemistryData) {
@@ -421,6 +454,10 @@ export function devAutoWinCampaignBMatch(run, cardsData, chemistryData) {
   const fixture = curr.ladder[curr.matchIndex];
   const { cardsById, statMeta } = indexCards(cardsData);
   let m = curr.activeMatch;
+  if (m.phase === "arrange_deck") {
+    m = lockDeckOrder(m, "A", cardsData, chemistryData);
+    m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
+  }
   let guard = 0;
   while (m.phase !== "finished" && guard < 30) {
     guard += 1;

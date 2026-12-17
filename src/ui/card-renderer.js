@@ -19,6 +19,15 @@ export const BODY_SHAPES = [
   { id: "tpr", label: "Tapered Crest" },
   { id: "pix", label: "8-Bit Pixel Corners" },
   { id: "tkt", label: "Arcade Ticket" },
+  { id: "px2", label: "[1] 8-Bit Deep Stepped Corners" },
+  { id: "pxc", label: "[1] 8-Bit Cartridge Grip" },
+  { id: "pxh", label: "[1] 8-Bit Pixel Shield" },
+  { id: "pxk", label: "[1] Arcade Token Ticket" },
+  { id: "pxm", label: "[1] Arcade Cabinet Side-Cut" },
+  { id: "pxg", label: "[1] Boss Trophy Pedestal" },
+  { id: "pxd", label: "[1] 8-Bit Double-Notch Frame" },
+  { id: "pxb", label: "[1] 8-Bit Battlement Base" },
+  { id: "pxp", label: "[1] Arcade Bevel Chevron" },
 ];
 
 export const TOP_SHAPES = [
@@ -31,6 +40,15 @@ export const TOP_SHAPES = [
   { id: "chv", label: "V-Chevron Peak" },
   { id: "twn", label: "Twin-Peak / Battlement" },
   { id: "pxs", label: "8-Bit Pixel Stepped Top" },
+  { id: "pxk", label: "[1] 8-Bit Pixel Crown" },
+  { id: "pxb", label: "[1] 8-Bit Pixel Battlement" },
+  { id: "pxm", label: "[1] Arcade Marquee Arch" },
+  { id: "pxw", label: "[1] 8-Bit Pixel Wings" },
+  { id: "pxn", label: "[1] Cartridge Tab Notch" },
+  { id: "pxv", label: "[1] 8-Bit Stepped Pyramid" },
+  { id: "pxu", label: "[1] 8-Bit Pixel Wave" },
+  { id: "pxd", label: "[1] Arcade Double-Peak" },
+  { id: "pxc", label: "[1] RPG Corner Ears" },
 ];
 
 export const TOPPERS = [
@@ -44,6 +62,16 @@ export const TOPPERS = [
   { id: "wav", label: "Wave Crest" },
   { id: "crn", label: "Mini Crown & Stars" },
   { id: "mrq", label: "Arcade Marquee Bar" },
+  { id: "pxb", label: "[1] Pixel Box Plaque" },
+  { id: "pxi", label: "[1] 8-Bit Inverted Tag" },
+  { id: "pxm", label: "[1] Arcade Marquee Lights" },
+  { id: "pxs", label: "[1] Pixel Scoreboard Bar" },
+  { id: "pxc", label: "[1] Pixel Crown & Tier" },
+  { id: "pxt", label: "[1] Pixel Stars & Tier" },
+  { id: "pxr", label: "[1] 8-Bit Pixel Ribbon" },
+  { id: "pxk", label: "[1] RPG Brackets [TIER]" },
+  { id: "pxw", label: "[1] Pixel Winged Crest" },
+  { id: "pxg", label: "[1] Boss HP-Bar Header" },
 ];
 
 export const PATTERNS = [
@@ -65,6 +93,15 @@ export const FRAMES = [
   { id: "dsh", label: "Dashed / Retro Stitch" },
   { id: "neo", label: "Neon Outer Glow" },
   { id: "pix", label: "8-Bit Chunky Pixel Frame" },
+  { id: "px2", label: "[1] 8-Bit Double Pixel" },
+  { id: "pxr", label: "[1] RPG Window Bevel" },
+  { id: "pxs", label: "[1] 8-Bit Pixel Studs" },
+  { id: "pxc", label: "[1] Arcade Dual-Tone Trim" },
+  { id: "pxd", label: "[1] 8-Bit Checker Pixel" },
+  { id: "pxk", label: "[1] Pixel Corner Clamps" },
+  { id: "pxn", label: "[1] Arcade CRT Neon Double" },
+  { id: "pxg", label: "[1] Boss Triple Championship" },
+  { id: "pxh", label: "[1] 8-Bit Hazard / Stripe Trim" },
 ];
 
 export const TYPOGRAPHY = [
@@ -72,6 +109,7 @@ export const TYPOGRAPHY = [
   { id: "spt", label: "Sports Condensed" },
   { id: "16b", label: "16-Bit Retro" },
   { id: "8bt", label: "8-Bit Arcade" },
+  { id: "p2p", label: "Press Start 2P (Pixel)" },
   { id: "srf", label: "Classic Serif" },
 ];
 
@@ -343,6 +381,60 @@ export function getCardPolygonPoints(topShape, bodyShape) {
         [68, 0], [68, 3], [86, 3], [86, 6], [100, 6],
       ];
       break;
+    case "pxk":
+      topPts = [
+        [0, 7], [12, 7], [12, 3], [22, 3], [22, 6], [38, 6], [38, 3], [44, 3], [44, 0],
+        [56, 0], [56, 3], [62, 3], [62, 6], [78, 6], [78, 3], [88, 3], [88, 7], [100, 7],
+      ];
+      break;
+    case "pxb":
+      topPts = [
+        [0, 6], [8, 6], [8, 0], [26, 0], [26, 5], [40, 5], [40, 0],
+        [60, 0], [60, 5], [74, 5], [74, 0], [92, 0], [92, 6], [100, 6],
+      ];
+      break;
+    case "pxm":
+      topPts = [
+        [0, 7], [10, 7], [10, 2], [18, 2], [18, 0],
+        [82, 0], [82, 2], [90, 2], [90, 7], [100, 7],
+      ];
+      break;
+    case "pxw":
+      topPts = [
+        [0, 0], [22, 0], [22, 3], [32, 3], [32, 6],
+        [68, 6], [68, 3], [78, 3], [78, 0], [100, 0],
+      ];
+      break;
+    case "pxn":
+      topPts = [
+        [0, 4], [12, 4], [12, 0], [24, 0], [24, 4], [34, 4], [34, 0],
+        [66, 0], [66, 4], [76, 4], [76, 0], [88, 0], [88, 4], [100, 4],
+      ];
+      break;
+    case "pxv":
+      topPts = [
+        [0, 7], [16, 7], [16, 5], [30, 5], [30, 3], [42, 3], [42, 0],
+        [58, 0], [58, 3], [70, 3], [70, 5], [84, 5], [84, 7], [100, 7],
+      ];
+      break;
+    case "pxu":
+      topPts = [
+        [0, 6], [10, 6], [10, 3], [22, 3], [22, 6], [36, 6], [36, 2], [46, 2], [46, 0],
+        [54, 0], [54, 2], [64, 2], [64, 6], [78, 6], [78, 3], [90, 3], [90, 6], [100, 6],
+      ];
+      break;
+    case "pxd":
+      topPts = [
+        [0, 6], [8, 6], [8, 2], [16, 2], [16, 0], [34, 0], [34, 3], [42, 3], [42, 6],
+        [58, 6], [58, 3], [66, 3], [66, 0], [84, 0], [84, 2], [92, 2], [92, 6], [100, 6],
+      ];
+      break;
+    case "pxc":
+      topPts = [
+        [0, 2], [6, 2], [6, 0], [18, 0], [18, 4],
+        [82, 4], [82, 0], [94, 0], [94, 2], [100, 2],
+      ];
+      break;
     case "flt":
     default:
       topPts = [[0, 0], [100, 0]];
@@ -372,6 +464,61 @@ export function getCardPolygonPoints(topShape, bodyShape) {
         [7, 100], [0, 94], [0, 58], [4, 55], [4, 45], [0, 42],
       ];
       break;
+    case "px2":
+      bodyPts = [
+        [100, 90], [96, 90], [96, 94], [92, 94], [92, 97], [87, 97], [87, 100],
+        [13, 100], [13, 97], [8, 97], [8, 94], [4, 94], [4, 90], [0, 90],
+      ];
+      break;
+    case "pxc":
+      bodyPts = [
+        [100, 34], [96, 34], [96, 40], [100, 40], [100, 46], [96, 46], [96, 52], [100, 52],
+        [100, 95], [94, 95], [94, 100], [6, 100], [6, 95], [0, 95],
+        [0, 52], [4, 52], [4, 46], [0, 46], [0, 40], [4, 40], [4, 34], [0, 34],
+      ];
+      break;
+    case "pxh":
+      bodyPts = [
+        [100, 82], [92, 82], [92, 88], [80, 88], [80, 93], [66, 93], [66, 97], [56, 97], [56, 100],
+        [44, 100], [44, 97], [34, 97], [34, 93], [20, 93], [20, 88], [8, 88], [8, 82], [0, 82],
+      ];
+      break;
+    case "pxk":
+      bodyPts = [
+        [100, 42], [94, 42], [94, 56], [100, 56], [100, 94], [94, 94], [94, 100],
+        [6, 100], [6, 94], [0, 94], [0, 56], [6, 56], [6, 42], [0, 42],
+      ];
+      break;
+    case "pxm":
+      bodyPts = [
+        [100, 22], [95, 22], [95, 68], [100, 74], [100, 96], [95, 96], [95, 100],
+        [5, 100], [5, 96], [0, 96], [0, 74], [5, 68], [5, 22], [0, 22],
+      ];
+      break;
+    case "pxg":
+      bodyPts = [
+        [100, 66], [95, 66], [95, 86], [86, 86], [86, 94], [76, 94], [76, 100],
+        [24, 100], [24, 94], [14, 94], [14, 86], [5, 86], [5, 66], [0, 66],
+      ];
+      break;
+    case "pxd":
+      bodyPts = [
+        [100, 26], [95, 26], [95, 34], [100, 34], [100, 72], [95, 72], [95, 80], [100, 80],
+        [100, 95], [93, 95], [93, 100], [7, 100], [7, 95], [0, 95],
+        [0, 80], [5, 80], [5, 72], [0, 72], [0, 34], [5, 34], [5, 26], [0, 26],
+      ];
+      break;
+    case "pxb":
+      bodyPts = [
+        [100, 96], [88, 96], [88, 100], [66, 100], [66, 96], [58, 96], [58, 100],
+        [42, 100], [42, 96], [34, 96], [34, 100], [12, 100], [12, 96], [0, 96],
+      ];
+      break;
+    case "pxp":
+      bodyPts = [
+        [100, 86], [90, 94], [62, 94], [50, 100], [38, 94], [10, 94], [0, 86],
+      ];
+      break;
     case "rect":
     default:
       bodyPts = [[100, 100], [0, 100]];
@@ -385,10 +532,25 @@ export function getCardPolygonPoints(topShape, bodyShape) {
       [0, 6], [5, 6], [5, 3], [10, 3], [10, 0],
       [90, 0], [90, 3], [95, 3], [95, 6], [100, 6],
     ];
+  } else if (topShape === "flt" && bodyShape === "px2") {
+    topPts = [
+      [0, 9], [4, 9], [4, 6], [8, 6], [8, 3], [13, 3], [13, 0],
+      [87, 0], [87, 3], [92, 3], [92, 6], [96, 6], [96, 9], [100, 9],
+    ];
+  } else if (topShape === "flt" && (bodyShape === "pxc" || bodyShape === "pxk")) {
+    topPts = [[0, 5], [6, 5], [6, 0], [94, 0], [94, 5], [100, 5]];
+  } else if (topShape === "flt" && bodyShape === "pxd") {
+    topPts = [[0, 5], [7, 5], [7, 0], [93, 0], [93, 5], [100, 5]];
+  } else if (topShape === "flt" && (bodyShape === "pxh" || bodyShape === "pxm" || bodyShape === "pxg" || bodyShape === "pxb")) {
+    topPts = [[0, 4], [5, 4], [5, 0], [95, 0], [95, 4], [100, 4]];
+  } else if (topShape === "flt" && bodyShape === "pxp") {
+    topPts = [[0, 5], [8, 0], [92, 0], [100, 5]];
   }
 
   return [...topPts, ...bodyPts];
 }
+
+const DEEP_BOTTOM_SHAPES = new Set(["shd", "tpr", "pxh", "pxg", "pxp"]);
 
 export function polygonToClipPath(pts) {
   return `polygon(${pts.map(([x, y]) => `${x}% ${y}%`).join(", ")})`;
@@ -416,7 +578,10 @@ export function ptsToSvgPoints(pts, w = 230, h = 330, insetPx = 0) {
 
 export function renderFrameSvg(pts, frameStyle) {
   const outer = ptsToSvgPoints(pts, 230, 330, 1.5);
+  const mid = ptsToSvgPoints(pts, 230, 330, 4.8);
   const inner = ptsToSvgPoints(pts, 230, 330, 7);
+  const inner8 = ptsToSvgPoints(pts, 230, 330, 8);
+  const innerDeep = ptsToSvgPoints(pts, 230, 330, 10.5);
   const bevel = ptsToSvgPoints(pts, 230, 330, 5);
 
   let layers = "";
@@ -460,6 +625,95 @@ export function renderFrameSvg(pts, frameStyle) {
         <polygon points="${inner}" fill="none" stroke="var(--cl-fg)" stroke-width="2" stroke-opacity="0.45" stroke-dasharray="4 4" />
       `;
       break;
+    case "px2":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="4" stroke-linejoin="miter" />
+          <polygon points="${inner8}" fill="none" stroke="var(--cl-border)" stroke-width="2" stroke-linejoin="miter" />
+        </g>
+      `;
+      break;
+    case "pxr":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="5" stroke-linejoin="miter" />
+          <polygon points="${mid}" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.78" stroke-linejoin="miter" />
+          <polygon points="${inner8}" fill="none" stroke="var(--cl-accent)" stroke-width="1.5" stroke-opacity="0.85" stroke-linejoin="miter" />
+        </g>
+      `;
+      break;
+    case "pxs":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="4.5" stroke-linejoin="miter" />
+          <polygon points="${inner8}" fill="none" stroke="var(--cl-border)" stroke-width="1.5" stroke-dasharray="4 4" stroke-opacity="0.75" />
+          <rect x="10" y="16" width="4" height="4" fill="var(--cl-fg)" opacity="0.88" />
+          <rect x="216" y="16" width="4" height="4" fill="var(--cl-fg)" opacity="0.88" />
+          <rect x="10" y="163" width="4" height="4" fill="var(--cl-accent)" opacity="0.92" />
+          <rect x="216" y="163" width="4" height="4" fill="var(--cl-accent)" opacity="0.92" />
+          <rect x="10" y="308" width="4" height="4" fill="var(--cl-fg)" opacity="0.88" />
+          <rect x="216" y="308" width="4" height="4" fill="var(--cl-fg)" opacity="0.88" />
+        </g>
+      `;
+      break;
+    case "pxc":
+      layers = `
+        <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="5" stroke-linejoin="miter" />
+        <polygon points="${mid}" fill="none" stroke="var(--cl-accent)" stroke-width="2.6" stroke-linejoin="miter" />
+        <polygon points="${inner8}" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="miter" />
+      `;
+      break;
+    case "pxd":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="4" stroke-linejoin="miter" />
+          <polygon points="${mid}" fill="none" stroke="var(--cl-accent)" stroke-width="3.2" stroke-dasharray="5 5" stroke-linejoin="miter" />
+          <polygon points="${mid}" fill="none" stroke="var(--cl-fg)" stroke-width="3.2" stroke-dasharray="5 5" stroke-dashoffset="5" stroke-opacity="0.72" stroke-linejoin="miter" />
+          <polygon points="${inner8}" fill="none" stroke="var(--cl-border)" stroke-width="1.2" stroke-linejoin="miter" />
+        </g>
+      `;
+      break;
+    case "pxk":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="2.2" stroke-opacity="0.55" stroke-linejoin="miter" />
+          <polygon points="${inner8}" fill="none" stroke="var(--cl-border)" stroke-width="1" stroke-opacity="0.35" stroke-linejoin="miter" />
+          <path d="M9,38 L9,16 L31,16 M199,16 L221,16 L221,38 M9,290 L9,312 L31,312 M199,312 L221,312 L221,290" fill="none" stroke="var(--cl-border)" stroke-width="4.5" stroke-linecap="square" />
+          <rect x="13" y="20" width="4" height="4" fill="var(--cl-accent)" />
+          <rect x="213" y="20" width="4" height="4" fill="var(--cl-accent)" />
+          <rect x="13" y="304" width="4" height="4" fill="var(--cl-accent)" />
+          <rect x="213" y="304" width="4" height="4" fill="var(--cl-accent)" />
+          <rect x="8" y="160" width="4" height="10" fill="var(--cl-border)" />
+          <rect x="218" y="160" width="4" height="10" fill="var(--cl-border)" />
+        </g>
+      `;
+      break;
+    case "pxn":
+      layers = `
+        <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="7" stroke-opacity="0.32" stroke-linejoin="miter" />
+        <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="2.6" stroke-linejoin="miter" />
+        <polygon points="${inner8}" fill="none" stroke="var(--cl-accent)" stroke-width="2" stroke-linejoin="miter" />
+        <polygon points="${innerDeep}" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.45" stroke-linejoin="miter" />
+      `;
+      break;
+    case "pxg":
+      layers = `
+        <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="5" stroke-linejoin="miter" />
+        <polygon points="${mid}" fill="none" stroke="var(--cl-accent)" stroke-width="2.5" stroke-linejoin="miter" />
+        <polygon points="${inner8}" fill="none" stroke="var(--cl-fg)" stroke-width="1.5" stroke-dasharray="6 3" stroke-opacity="0.85" stroke-linejoin="miter" />
+        <polygon points="11,160 15,165 11,170 7,165" fill="var(--cl-fg)" stroke="var(--cl-border)" stroke-width="1" />
+        <polygon points="219,160 223,165 219,170 215,165" fill="var(--cl-fg)" stroke="var(--cl-border)" stroke-width="1" />
+      `;
+      break;
+    case "pxh":
+      layers = `
+        <g shape-rendering="crispEdges">
+          <polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="3.5" stroke-linejoin="miter" />
+          <polygon points="${mid}" fill="none" stroke="var(--cl-accent)" stroke-width="3.6" stroke-dasharray="8 4" stroke-opacity="0.9" stroke-linejoin="miter" />
+          <polygon points="${innerDeep}" fill="none" stroke="var(--cl-border)" stroke-width="1.4" stroke-opacity="0.8" stroke-linejoin="miter" />
+        </g>
+      `;
+      break;
     case "sld":
     default:
       layers = `<polygon points="${outer}" fill="none" stroke="var(--cl-border)" stroke-width="3.5" stroke-linejoin="round" />`;
@@ -474,6 +728,13 @@ export function renderFrameSvg(pts, frameStyle) {
 // =========================================================
 
 export function topperSvg(topperId, tierLabel = "") {
+  const label = String(tierLabel || "CARD").toUpperCase();
+  const halfW = Math.min(56, Math.max(26, label.length * 4.7 + 9));
+  const lx = +(100 - halfW).toFixed(1);
+  const rx = +(100 + halfW).toFixed(1);
+  const boxW = +(halfW * 2).toFixed(1);
+  const textEl = `<text x="100" y="13.2" text-anchor="middle" fill="currentColor" font-size="9.2" font-weight="800" letter-spacing="1">${esc(label)}</text>`;
+
   switch (topperId) {
     case "gol":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20" preserveAspectRatio="none"><path d="M16,18 L16,4 L184,4 L184,18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16,9 L184,9 M44,4 L44,18 M72,4 L72,18 M100,4 L100,18 M128,4 L128,18 M156,4 L156,18" stroke="currentColor" stroke-width="0.9" opacity="0.45"/></svg></div>`;
@@ -482,10 +743,9 @@ export function topperSvg(topperId, tierLabel = "") {
     case "bal":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><line x1="22" y1="10" x2="82" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/><line x1="118" y1="10" x2="178" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/><circle cx="100" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.85"/><path d="M94,5 Q100,10 94,15 M106,5 Q100,10 106,15 M93,10 L107,10" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.7"/></svg></div>`;
     case "typ": {
-      const label = String(tierLabel || "CARD").toUpperCase();
-      const halfW = Math.min(50, Math.max(20, label.length * 4.4 + 6));
-      const lx2 = (100 - halfW).toFixed(1);
-      const rx1 = (100 + halfW).toFixed(1);
+      const typHalfW = Math.min(50, Math.max(20, label.length * 4.4 + 6));
+      const lx2 = (100 - typHalfW).toFixed(1);
+      const rx1 = (100 + typHalfW).toFixed(1);
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><line x1="20" y1="10" x2="${lx2}" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><line x1="${rx1}" y1="10" x2="180" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><text x="100" y="13.5" text-anchor="middle" fill="currentColor" font-size="9.5" font-weight="800" letter-spacing="1.1">${esc(label)}</text></svg></div>`;
     }
     case "lrl":
@@ -498,6 +758,66 @@ export function topperSvg(topperId, tierLabel = "") {
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><polygon points="82,16 86,5 94,11 100,3 106,11 114,5 118,16" fill="currentColor" opacity="0.8"/><circle cx="70" cy="11" r="2" fill="currentColor" opacity="0.65"/><circle cx="130" cy="11" r="2" fill="currentColor" opacity="0.65"/></svg></div>`;
     case "mrq":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20" preserveAspectRatio="none"><rect x="14" y="3" width="172" height="14" rx="2" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="1.4"/><circle cx="24" cy="10" r="2" fill="currentColor"/><circle cx="44" cy="10" r="2" fill="currentColor"/><circle cx="156" cy="10" r="2" fill="currentColor"/><circle cx="176" cy="10" r="2" fill="currentColor"/><rect x="64" y="7" width="72" height="6" rx="1" fill="currentColor" opacity="0.7"/></svg></div>`;
+    case "pxb": {
+      const ix = +(lx + 2).toFixed(1);
+      const irx = +(rx - 2).toFixed(1);
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><line x1="12" y1="10" x2="${lx}" y2="10" stroke="currentColor" stroke-width="1.8" opacity="0.55"/><line x1="${rx}" y1="10" x2="188" y2="10" stroke="currentColor" stroke-width="1.8" opacity="0.55"/><rect x="12" y="8" width="4" height="4" fill="currentColor" opacity="0.7"/><rect x="184" y="8" width="4" height="4" fill="currentColor" opacity="0.7"/><polygon points="${ix},3 ${irx},3 ${irx},5 ${rx},5 ${rx},15 ${irx},15 ${irx},17 ${ix},17 ${ix},15 ${lx},15 ${lx},5 ${ix},5" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6"/></g>${textEl}</svg></div>`;
+    }
+    case "pxi": {
+      const sqL1 = +(lx - 9).toFixed(1);
+      const sqL2 = +(lx - 16).toFixed(1);
+      const sqR1 = +(rx + 6).toFixed(1);
+      const sqR2 = +(rx + 13).toFixed(1);
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="${lx}" y="3" width="${boxW}" height="14" fill="currentColor"/><rect x="${lx + 2}" y="2" width="${boxW - 4}" height="16" fill="currentColor"/><rect x="${sqL1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqL2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/><rect x="${sqR1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqR2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/></g><text x="100" y="13.2" text-anchor="middle" fill="var(--cl-bg2, #111827)" font-size="9.2" font-weight="800" letter-spacing="1">${esc(label)}</text></svg></div>`;
+    }
+    case "pxm":
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="10" y="2" width="180" height="16" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.6"/><rect x="15" y="5" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="15" y="12" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="24" y="5" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="24" y="12" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="173" y="5" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="173" y="12" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="182" y="5" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="182" y="12" width="3" height="3" fill="currentColor" opacity="0.95"/></g>${textEl}</svg></div>`;
+    case "pxs": {
+      const cLx = +(lx - 6).toFixed(1);
+      const cRx = +(rx + 6).toFixed(1);
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="14" y="2" width="172" height="16" fill="currentColor" fill-opacity="0.12"/><line x1="14" y1="2.5" x2="186" y2="2.5" stroke="currentColor" stroke-width="2"/><line x1="14" y1="17.5" x2="186" y2="17.5" stroke="currentColor" stroke-width="2"/><rect x="14" y="4" width="3" height="12" fill="currentColor" opacity="0.7"/><rect x="183" y="4" width="3" height="12" fill="currentColor" opacity="0.7"/><path d="M${cLx - 5},6 L${cLx - 2},6 L${cLx + 1},10 L${cLx - 2},14 L${cLx - 5},14 L${cLx - 2},10 Z M${cLx - 11},6 L${cLx - 8},6 L${cLx - 5},10 L${cLx - 8},14 L${cLx - 11},14 L${cLx - 8},10 Z" fill="currentColor" opacity="0.75"/><path d="M${cRx + 5},6 L${cRx + 2},6 L${cRx - 1},10 L${cRx + 2},14 L${cRx + 5},14 L${cRx + 2},10 Z M${cRx + 11},6 L${cRx + 8},6 L${cRx + 5},10 L${cRx + 8},14 L${cRx + 11},14 L${cRx + 8},10 Z" fill="currentColor" opacity="0.75"/></g>${textEl}</svg></div>`;
+    }
+    case "pxc": {
+      const cxL = +(lx - 14).toFixed(1);
+      const cxR = +(rx + 2).toFixed(1);
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><line x1="14" y1="16" x2="186" y2="16" stroke="currentColor" stroke-width="1.4" opacity="0.48"/><rect x="${lx}" y="14.5" width="${boxW}" height="2.5" fill="currentColor" opacity="0.85"/><polygon points="${cxL},13 ${cxL},5 ${cxL + 3},8 ${cxL + 6},4 ${cxL + 9},8 ${cxL + 12},5 ${cxL + 12},13" fill="currentColor" opacity="0.88"/><polygon points="${cxR},13 ${cxR},5 ${cxR + 3},8 ${cxR + 6},4 ${cxR + 9},8 ${cxR + 12},5 ${cxR + 12},13" fill="currentColor" opacity="0.88"/><rect x="14" y="8" width="3" height="3" fill="currentColor" opacity="0.55"/><rect x="183" y="8" width="3" height="3" fill="currentColor" opacity="0.55"/></g>${textEl}</svg></div>`;
+    }
+    case "pxt": {
+      const sxL = +(lx - 9).toFixed(1);
+      const sxR = +(rx + 9).toFixed(1);
+      const lineLx = Math.max(18, lx - 18);
+      const lineRx = Math.min(182, rx + 18);
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><line x1="14" y1="10" x2="${lineLx}" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.45"/><line x1="${lineRx}" y1="10" x2="186" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.45"/><rect x="${sxL - 1.5}" y="4.5" width="3" height="11" fill="currentColor" opacity="0.88"/><rect x="${sxL - 5.5}" y="8.5" width="11" height="3" fill="currentColor" opacity="0.88"/><rect x="${sxR - 1.5}" y="4.5" width="3" height="11" fill="currentColor" opacity="0.88"/><rect x="${sxR - 5.5}" y="8.5" width="11" height="3" fill="currentColor" opacity="0.88"/><rect x="14" y="8.5" width="3" height="3" fill="currentColor" opacity="0.65"/><rect x="183" y="8.5" width="3" height="3" fill="currentColor" opacity="0.65"/></g>${textEl}</svg></div>`;
+    }
+    case "pxr": {
+      const tailL = Math.max(10, +(lx - 18).toFixed(1));
+      const tailR = Math.min(190, +(rx + 18).toFixed(1));
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><polygon points="${tailL},5 ${lx},5 ${lx},15 ${tailL},15 ${tailL + 5},10" fill="currentColor" opacity="0.28"/><polygon points="${rx},5 ${tailR},5 ${tailR - 5},10 ${tailR},15 ${rx},15" fill="currentColor" opacity="0.28"/><rect x="${lx}" y="3" width="${boxW}" height="14" fill="currentColor" fill-opacity="0.22"/><line x1="${lx}" y1="3" x2="${rx}" y2="3" stroke="currentColor" stroke-width="1.8"/><line x1="${lx}" y1="17" x2="${rx}" y2="17" stroke="currentColor" stroke-width="1.8"/></g>${textEl}</svg></div>`;
+    }
+    case "pxk":
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><line x1="14" y1="10" x2="${lx - 6}" y2="10" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.52"/><line x1="${rx + 6}" y1="10" x2="186" y2="10" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.52"/><path d="M${lx + 4},3 L${lx - 2},3 L${lx - 2},17 L${lx + 4},17" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M${rx - 4},3 L${rx + 2},3 L${rx + 2},17 L${rx - 4},17" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="14" y="8" width="4" height="4" fill="currentColor" opacity="0.72"/><rect x="182" y="8" width="4" height="4" fill="currentColor" opacity="0.72"/></g>${textEl}</svg></div>`;
+    case "pxw": {
+      const wL = +(lx - 3).toFixed(1);
+      const wR = +(rx + 3).toFixed(1);
+      const bar1 = Math.max(12, +(wL - 26).toFixed(1));
+      const bar2 = Math.max(18, +(wL - 18).toFixed(1));
+      const bar3 = Math.max(24, +(wL - 10).toFixed(1));
+      const rBar1 = Math.min(188, +(wR + 26).toFixed(1));
+      const rBar2 = Math.min(182, +(wR + 18).toFixed(1));
+      const rBar3 = Math.min(176, +(wR + 10).toFixed(1));
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="${bar1}" y="4" width="${+(wL - bar1).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.85"/><rect x="${bar2}" y="8.7" width="${+(wL - bar2).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.65"/><rect x="${bar3}" y="13.4" width="${+(wL - bar3).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.45"/><rect x="${wR}" y="4" width="${+(rBar1 - wR).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.85"/><rect x="${wR}" y="8.7" width="${+(rBar2 - wR).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.65"/><rect x="${wR}" y="13.4" width="${+(rBar3 - wR).toFixed(1)}" height="2.6" fill="currentColor" opacity="0.45"/><line x1="${lx}" y1="16.5" x2="${rx}" y2="16.5" stroke="currentColor" stroke-width="1.5" opacity="0.55"/></g>${textEl}</svg></div>`;
+    }
+    case "pxg": {
+      const segs = [];
+      for (let i = 0; i < 5; i += 1) {
+        const sxL = +(lx - 9 - i * 6.5).toFixed(1);
+        const sxR = +(rx + 5 + i * 6.5).toFixed(1);
+        const op = +(0.9 - i * 0.14).toFixed(2);
+        if (sxL >= 10) segs.push(`<rect x="${sxL}" y="7.5" width="4.5" height="5" fill="currentColor" opacity="${op}"/>`);
+        if (sxR + 4.5 <= 190) segs.push(`<rect x="${sxR}" y="7.5" width="4.5" height="5" fill="currentColor" opacity="${op}"/>`);
+      }
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="10" y="5" width="180" height="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.4"/><rect x="${lx}" y="2.5" width="${boxW}" height="15" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6"/>${segs.join("")}</g>${textEl}</svg></div>`;
+    }
     case "non":
     default:
       return "";
@@ -802,7 +1122,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
       silhouette: true,
       season: true,
       team: true,
-      captain: true,
+      captain: false,
       waterAccent: false,
       headlineStats: true,
     },
@@ -814,7 +1134,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
   const { colorStyle, banner } = buildShellStyle(opts);
 
   const padTopCut = topShape !== "flt" ? "cl-pad-top-cut" : "";
-  const padBotCut = bodyShape === "shd" || bodyShape === "tpr" ? "cl-pad-bot-cut" : "";
+  const padBotCut = DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
   const fxClass = effect && effect !== "non" ? `cl-fx-${effect}` : "";
   const patClass = pattern && pattern !== "non" ? `cl-pat-${pattern}` : "";
   const compactClass = compact ? "cl-card--compact" : "";
@@ -928,7 +1248,7 @@ export function renderClashCardHtml(card, opts, {
     silhouetteColor = "auto",
     colors = COLOR_PRESETS[0].colors,
     customSilhouette = null,
-    elements = { silhouette: true, captain: true },
+    elements = { silhouette: true, captain: false },
   } = opts || {};
 
   const pts = getCardPolygonPoints(topShape, bodyShape);
@@ -938,7 +1258,7 @@ export function renderClashCardHtml(card, opts, {
   const fxClass = effect && effect !== "non" ? `cl-fx-${effect}` : "";
   const patClass = pattern && pattern !== "non" ? `cl-pat-${pattern}` : "";
   const padTopCut = topShape !== "flt" ? "cl-pad-top-cut" : "";
-  const padBotCut = bodyShape === "shd" || bodyShape === "tpr" ? "cl-pad-bot-cut" : "";
+  const padBotCut = DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
   const outcomeCls =
     outcome === "win"
       ? "bm-clash-win"
@@ -1005,6 +1325,8 @@ export function renderMiniCardTopHtml(card, opts, {
   isStatic = false,
   chemTier = 0,
   chemPct = 0,
+  talismanBoosted = false,
+  isTalisman = false,
   dataAttr = "",
 } = {}) {
   const {
@@ -1027,10 +1349,30 @@ export function renderMiniCardTopHtml(card, opts, {
   const surname = shortSurname(card.name);
   const tag = isStatic ? "div" : "button";
   const typeAttr = isStatic ? "" : 'type="button"';
-  const chemClass = chemTier >= 3 ? "bm-mini-pip-gold" : chemTier >= 2 ? "bm-mini-pip-ok" : chemTier >= 1 ? "bm-mini-pip-dim" : "";
+  const pipsHtml = [1, 2, 3]
+    .map((p) => {
+      const filled = chemTier >= p;
+      const fillCls = filled
+        ? chemTier === 3
+          ? "bm-mini-pip-gold"
+          : chemTier === 2
+            ? "bm-mini-pip-ok"
+            : "bm-mini-pip-dim"
+        : "bm-mini-pip-off";
+      return `<span class="bm-mini-pip ${fillCls}"></span>`;
+    })
+    .join("");
+  const talFlag = card.isCaptainCard || isTalisman
+    ? `<span class="bm-mini-tal" title="Talisman (Team Aura)">★</span>`
+    : talismanBoosted
+      ? `<span class="bm-mini-aura" title="Talisman Aura +1">+★</span>`
+      : "";
+  const leftTag = card.isGK
+    ? `<span class="bm-mini-gk">GK</span>${talFlag}`
+    : talFlag || `<span class="bm-mini-spacer"></span>`;
 
   return `
-    <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")})" data-card-tier="${esc(card.tier || "")}">
+    <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""} ${talismanBoosted ? "is-talisman-boosted" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")}) · Chem ${chemTier}/3" data-card-tier="${esc(card.tier || "")}">
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-mini-shell" style="${colorStyle}">
         <div
           class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass}"
@@ -1038,8 +1380,8 @@ export function renderMiniCardTopHtml(card, opts, {
         >
           ${renderFrameSvg(pts, frame)}
           <div class="bm-mini-indicators">
-            ${card.isGK ? `<span class="bm-mini-gk">GK</span>` : `<span class="bm-mini-spacer"></span>`}
-            ${chemTier > 0 ? `<span class="bm-mini-pip ${chemClass}" title="Chem +${Math.round(chemPct * 100)}%"></span>` : ""}
+            <span class="bm-mini-left">${leftTag}</span>
+            <span class="bm-mini-pips" title="Chem ${chemTier}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
           </div>
           <div class="bm-mini-sil">
             ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg")}

@@ -13,27 +13,31 @@
 
 ## Round Flow & Tactical Hand Play
 1. Draft/select deck **without seeing card stats** (rewards club knowledge).
-2. Choose Power-Ups after picking decks.
-3. **1-of-2 Category Selection (Snake + Neutral Decider):** Instead of pure random categories every round, players take turns choosing 1 of 2 cross-bucket categories (1 Attack/Scoring vs 1 Defence/Team/Longevity, both passing anti-dud rules) in balanced snake order with an auto-drawn final decider:
+2. **Pre-Battle Arrange (`arrange_deck`):** After drafting/selecting your deck and before Round 1's category options or auto-category are drawn/revealed, arrange your cards into a straight horizontal row (`5` or `7` slots) with live adjacency link indicators (`+1` / `+2`) and Talisman `+1` aura badges visible while stats remain hidden. Once both sides lock their order, Round 1 begins.
+3. Choose Power-Ups after picking decks.
+4. **1-of-2 Category Selection (Snake + Neutral Decider):** Instead of pure random categories every round, players take turns choosing 1 of 2 cross-bucket categories (1 Attack/Scoring vs 1 Defence/Team/Longevity, both passing anti-dud rules) in balanced snake order with an auto-drawn final decider:
    - **Best of 5:** `A, B, B, A, Auto` (2 picks each; Round 5 auto-drawn).
    - **Best of 7:** `A, B, B, A, B, A, Auto` (3 picks each; Round 7 auto-drawn).
    - Keeping the 1-card-left final round auto-drawn eliminates unfair last-round ambushes.
-4. **Question-before-card & WhatsApp async flow:** Once the round's category is set, each player picks any remaining card from their hand. In async turn-based play, the category picker chooses the category **and** locks their card in one visit; the opponent then locks their card to resolve the round immediately and, if it is their turn to pick next, picks the next category + card in the same visit (zero extra round-trips).
+5. **Question-before-card & WhatsApp async flow:** Once the round's category is set, each player picks any remaining card from their hand. In async turn-based play, the category picker chooses the category **and** locks their card in one visit; the opponent then locks their card to resolve the round immediately and, if it is their turn to pick next, picks the next category + card in the same visit (zero extra round-trips).
 
-## Dynamic Hand Chemistry & Captain Boosts
-- **Era-aware chemistry scoping & triggers:** Links evaluate strictly across the two cards' overlapping `activeSeasons` (`Prime` / `EUSA` / `Talisman` / single-season `Immortal` = single card season; `Career` = all played seasons) using per-season match counts from `chemistry.json` *(existing `1/4/8` single-season and `1/5/12` multi-season thresholds are intentionally kept as-is for now and will be tuned after playtesting the new `Career`/`Prime` pool)*:
-  - **Same-season scoped link (`1` overlapping season):** Tier 1 = `1+` match, Tier 2 = `4+` matches, Tier 3 = `8+` matches in that season (or GK Perfect `5+` matches on Defence, or same-season Talisman squadmate).
-  - **Multi-season scoped link (`Career + Career`, `2+` overlapping seasons):** Tier 1 = `1+` match, Tier 2 = `5+` matches or `2` overlapping seasons, Tier 3 = `12+` matches or `3+` overlapping seasons or (`10+` matches & `2` seasons).
-  - **Zero overlapping seasons:** `0` regular/GK chemistry (a Talisman's global Captain Aura `+1 tier` still applies across eras, while Tier 3 `captain_squadmate` requires same-season squadmate overlap).
-- **Auto-selection & re-selection:** For each stat bonus (goals, wins, etc.), the engine automatically picks the **strongest chemistry link available with another card currently left in your hand**.
-- **Hand depletion rule:** Once a card is played, it **no longer grants chemistry bonuses** to the cards left in your hand, and remaining cards automatically re-select their next-best active partner.
-- **Role bonuses:** Specific chemistry bonuses are tied to **Goalkeeper cards** (incentivising drafting a GK), and **Captain cards** boost other players in hand.
-- **UI indicator:** Shown either as chemistry points (`1/2/3`) or by hovering/tapping a chemistry icon on each card.
-- **Stat authenticity & boost formula:** Always display the card's real BUCS stat untouched, showing chemistry separately as a round modifier (`Real Stat (+X% Chem) -> Battle Score`). Uniform percentage boost by tier (initial baseline `+5% / +10% / +15%` for Tiers 1/2/3, tunable in Stage 1): higher-is-better stats use `base * (1 + pct)` (so `0` stays `0` — never invents fake goals); lower-is-better stats (`Conceded/game`, `Cleanest game`) use `base * (1 - pct)`; signed stats (`Goal Difference/game`) use `base + Math.abs(base) * pct`; `Win Rate` is capped at `100%`.
+## Straight-Row Adjacency Chemistry & Talisman Aura
+- **Unified `0/3–3/3` card tier (replaces Attack/Defence split):** Each card in your current remaining hand gets a single chemistry tier (`0` to `3`, capped at `3/3`) equal to `min(3, leftEdgePts + rightEdgePts + talismanBonusPts)` based on its immediate neighbours in the straight row (`index - 1` and `index + 1`; row ends have `1` neighbour).
+- **Adjacency edge points (`+0 / +1 / +2`):** Evaluated strictly between adjacent remaining cards across their overlapping `activeSeasons` (`Prime` / `EUSA` / `Talisman` = single card season; `Career` = all played seasons):
+  - **`+0`:** Zero overlapping `activeSeasons`.
+  - **`+1`:** `1+` overlapping `activeSeasons` (works across `1s`/`2s` and Men's/Women's in Mixed mode).
+  - **`+2`:** `1+` shared game where **both scored** (`bySeason[sk].g >= 1` across overlapping seasons), **OR** either card is a Goalkeeper (`isGK === true`) with `1+` shared match (`bySeason[sk].m >= 1` across overlapping seasons), **OR** an active Campaign A run-only **Chemistry Drill** link (`config.runLinks`).
+- **Talisman (`isCaptainCard`) team-wide aura (`+1`):** While a Talisman remains in the hand, every other remaining card in the same hand that played in that Talisman's `season` and `team` (`bySeason[talisman.season].m >= 1` and `.t` includes `talisman.team`) gains `+1` chemistry point regardless of position; once the Talisman is played, its aura leaves the hand.
+- **Collapsing row & slot preservation:**
+  - Playing a card in a decisive round removes it from the row so its left and right neighbours slide adjacent and immediately form a new link.
+  - **Ties** return cards at their **original row index** (never reordered to the end).
+  - **Campaign A mid-match Tactical Subs** replace the subbed-out card **in-place** at its current row index.
+- **UI indicator:** Shown as `0/3–3/3` pips/tiers on each card plus live `+1`/`+2` connectors between adjacent cards and Talisman `★` / `+★` aura badges.
+- **Stat authenticity & boost formula:** Always display the card's real BUCS stat untouched, showing chemistry separately as a round modifier (`Real Stat (+X% Chem) -> Battle Score`). Uniform percentage boost by tier (baseline `+0% / +5% / +10% / +15%` for Tiers `0/1/2/3`): higher-is-better stats use `base * (1 + pct)` (so `0` stays `0` — never invents fake goals); lower-is-better stats (`Conceded/game`, `Cleanest game`) use `base * (1 - pct)`; signed stats (`Goal Difference/game`) use `base + Math.abs(base) * pct`; `Win Rate` is capped at `100%`.
 
 ## Tiebreakers
 - Applies to **all ties**:
-  1. Tied cards are **returned to each player's remaining deck** (stay in play).
+  1. Tied cards are **returned to each player's remaining deck at their original straight-row index** (stay in play).
   2. A **new stat category is auto-drawn** immediately for the next round (not re-picked, preventing pick-farming on ties).
   3. **1v1 anti-stall rule:** If **2 draws happen in a row**, the next question is **guaranteed to have a definite winner**.
 
