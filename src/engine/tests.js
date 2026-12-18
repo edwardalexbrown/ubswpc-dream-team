@@ -56,6 +56,8 @@ import {
   useCampaignATacticalSub,
   playCampaignACard,
   advanceCampaignAFromPostMatch,
+  spinCampaignAPostWinRoster,
+  resolveCampaignAPostWinSpin,
   getCampaignAShopState,
   buyCampaignAShopRespin,
   buyCampaignAShopRarity,
@@ -199,7 +201,7 @@ export function runEngineTests(cardsData, chemistryData) {
 
       for (const c of cards) {
         assert(Array.isArray(c.seasons) && c.seasons.length >= 1, `Card ${c.id} missing seasons array`);
-        if (c.type === "prime" || c.type === "eusa" || c.type === "captain") {
+        if (c.type === "prime" || c.type === "captain") {
           assert(c.seasons.length === 1 && c.seasons[0] === c.season, `Single-season card ${c.id} seasons mismatch`);
         }
       }
@@ -1650,6 +1652,178 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(afterLockBlocked, "In-arrange bench swap must reject after locking deck order");
 
       return `Swapped ${outId} <-> ${inId} in-place, GK locked, 0 tactical subs consumed`;
+    })
+  );
+
+  // 28. Campaign A Post-Win Roster Spin (full beaten match sheet, GK-lock, swap/skip, mode isolation)
+  results.push(
+    runTestCase("Campaign A Post-Win Roster Spin (beaten match sheet, GK-lock, mode isolation)", () => {
+      const matchById = new Map((cardsData.campaignMatches || []).map((m) => [m.id, m]));
+      let run = createCampaignARun({ pool: "Mixed", cardsData, chemistryData, seed: 909 });
+      run = autoDraftCampaignA(run, cardsData);
+
+      // Verify ladder fixtures carry full rosterPlayerIds matching campaignMatches
+      const fx1 = run.ladder[0];
+      const rawFx1 = matchById.get(fx1.matchId);
+      assert(Array.isArray(fx1.rosterPlayerIds) && fx1.rosterPlayerIds.length === rawFx1.playerIds.length, "Fixture must retain full match-sheet rosterPlayerIds");
+
+      // Win Match 1 -> post_match with pendingPostWinSpin.status === "ready"
+      run = devAutoWinCampaignAMatch(run, cardsData, chemistryData);
+      assert(run.phase === "post_match" && run.pendingPostWinSpin?.status === "ready", "Winning Match 1 must prepare Post-Win Roster Spin");
+
+      const spin1 = run.pendingPostWinSpin;
+      const squadPids1 = new Set([...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id).playerId));
+      const handPids1 = new Set(fx1.deckIds.map((id) => cardsById.get(id).playerId));
+      const rosterPidSet1 = new Set(fx1.rosterPlayerIds);
+      let hasNonHandEligible = false;
+      for (const cid of spin1.eligibleCardIds) {
+        const c = cardsById.get(cid);
+        assert(rosterPidSet1.has(c.playerId), `Eligible spin card ${cid} must come from beaten match sheet`);
+        assert(!squadPids1.has(c.playerId), `Eligible spin card ${cid} must exclude duplicate squad playerId`);
+        if (!handPids1.has(c.playerId)) hasNonHandEligible = true;
+      }
+      assert(hasNonHandEligible || fx1.rosterPlayerIds.length === 7, "Full beaten roster must include non-hand match-sheet players when sheet > 7");
+
+      // Spin Match 1 beaten roster
+      run = spinCampaignAPostWinRoster(run, cardsData);
+      assert(run.pendingPostWinSpin.status === "spun", "Spin must enter spun state");
+      const spunId = run.pendingPostWinSpin.spunCardId;
+      assert(spin1.eligibleCardIds.includes(spunId), "Spun card must belong to eligibleCardIds");
+
+      let advanceBlocked = false;
+      try {
+        advanceCampaignAFromPostMatch(run);
+      } catch (_e) {
+        advanceBlocked = true;
+      }
+      assert(advanceBlocked, "Must not advance past post_match while spun card is unresolved");
+
+      // Verify GK-lock on swap
+      if (!run.pendingPostWinSpin.spunIsGk) {
+        let gkSwapBlocked = false;
+        try {
+          resolveCampaignAPostWinSpin(run, { replaceCardId: run.starterIds[0] });
+        } catch (_e) {
+          gkSwapBlocked = true;
+        }
+        assert(gkSwapBlocked, "Non-GK spun card must not replace locked GK slot");
+        const targetSub = run.benchIds[0];
+        run = resolveCampaignAPostWinSpin(run, { replaceCardId: targetSub });
+        assert(run.benchIds[0] === spunId && run.lastPostWinSpinOutcome?.decision === "swap", "Swapping spun outfield card into bench must update squad");
+      } else if (run.pendingPostWinSpin.spunIsPureGk) {
+        let outSwapBlocked = false;
+        try {
+          resolveCampaignAPostWinSpin(run, { replaceCardId: run.starterIds[1] });
+        } catch (_e) {
+          outSwapBlocked = true;
+        }
+        assert(outSwapBlocked, "Pure GK spun card must not replace outfield slot");
+        run = resolveCampaignAPostWinSpin(run, { replaceCardId: run.starterIds[0] });
+        assert(run.starterIds[0] === spunId && run.lastPostWinSpinOutcome?.decision === "swap", "Pure GK spun card must replace GK slot");
+      } else {
+        const targetStarter = run.starterIds[1];
+        run = resolveCampaignAPostWinSpin(run, { replaceCardId: targetStarter });
+        assert(run.starterIds[1] === spunId, "Hybrid GK spun card must swap into starter slot");
+      }
+
+      const uniqueAfterSwap = new Set([...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id).playerId));
+      assert(uniqueAfterSwap.size === 10, "Squad must preserve 10 unique playerIds after post-win swap");
+
+      // Advance to Match 2, win, then test Skip
+      run = advanceCampaignAFromPostMatch(run);
+      assert(run.pendingPostWinSpin === null && run.phase === "pre_match", "Advancing must clear pendingPostWinSpin");
+      run = devAutoWinCampaignAMatch(run, cardsData, chemistryData);
+      run = spinCampaignAPostWinRoster(run, cardsData);
+      const beforeSkip = JSON.stringify([...run.starterIds, ...run.benchIds]);
+      run = resolveCampaignAPostWinSpin(run, { skip: true });
+      assert(run.lastPostWinSpinOutcome?.decision === "skip", "Skip must record skip outcome");
+      assert(JSON.stringify([...run.starterIds, ...run.benchIds]) === beforeSkip, "Skip must leave squad unchanged");
+
+      // Win through Match 6 Final -> finished with no pendingPostWinSpin
+      let finalGuard = 0;
+      while (run.phase !== "finished" && finalGuard < 12) {
+        finalGuard += 1;
+        run = devAutoWinCampaignAMatch(run, cardsData, chemistryData);
+      }
+      assert(run.phase === "finished" && run.status === "won" && run.pendingPostWinSpin === null, `Match 6 Final win must finish with null pendingPostWinSpin (phase=${run.phase}, status=${run.status}, wins=${run.wins})`);
+
+      // Mode restriction: Campaign B & Campaign C must never expose pendingPostWinSpin
+      const owned = [];
+      const seenPids = new Set();
+      for (const c of cards) {
+        if (seenPids.has(c.playerId)) continue;
+        seenPids.add(c.playerId);
+        owned.push(c.id);
+        if (owned.length >= 24) break;
+      }
+      let runB = createCampaignBRun({ pool: "Mixed", ownedCardIds: owned, cardsData, chemistryData, seed: 910 });
+      runB = autoDraftCampaignB(runB, cardsData);
+      runB = devAutoWinCampaignBMatch(runB, cardsData, chemistryData);
+      assert(runB.pendingPostWinSpin === undefined, "Campaign B must not trigger Post-Win Roster Spin");
+
+      const startedC = startDailyChallenge({ dayKey: "2026-12-17", dailyClaims: {}, cardsData, chemistryData, seed: 911 });
+      const resC = devFinishDailyWithScore(startedC.run, 4, 1, cardsData, chemistryData);
+      assert(resC.run.pendingPostWinSpin === undefined, "Campaign C must not trigger Post-Win Roster Spin");
+
+      return "Post-win beaten-sheet spin, GK-lock, swap/skip, Match 6 finish & Campaign B/C isolation verified";
+    })
+  );
+
+  results.push(
+    runTestCase("Hattrick Hero gpg=3, Debut/Iron Man round boosts, Talisman & career_all", () => {
+      // 1. Hattrick Hero gpg=3, Debut R1 & Iron Man final round
+      const hattrickCard = { id: "t|hattrick", playerId: "p1", name: "Hattrick", tier: "Hattrick Hero", season: "24-25", seasons: ["24-25"], stats: { gpg: 1.5, winRate: 50 } };
+      const debutCard = { id: "t|debut", playerId: "p2", name: "Debut", tier: "Debut", season: "24-25", seasons: ["24-25"], stats: { gpg: 2.0, winRate: 60 } };
+      const ironCard = { id: "t|iron", playerId: "p3", name: "Iron", tier: "Iron Man", season: "24-25", seasons: ["24-25"], stats: { gpg: 2.0, winRate: 60 } };
+      const normalCard = { id: "t|norm", playerId: "p4", name: "Norm", tier: "Career", season: "24-25", seasons: ["24-25"], stats: { gpg: 2.5, winRate: 70 } };
+      const pad = (p, i) => ({ id: `t|pad${p}${i}`, playerId: `pad${p}${i}`, name: `Pad${p}${i}`, tier: "Career", season: "20-21", seasons: ["20-21"], stats: { gpg: 1, winRate: 50 } });
+      const synthCards = {
+        statMeta: { gpg: cardsData.statMeta.gpg },
+        cards: [
+          hattrickCard, debutCard, ironCard, normalCard,
+          pad("a", 1), pad("a", 2),
+          pad("b", 1), pad("b", 2), pad("b", 3), pad("b", 4),
+        ],
+      };
+      const deckA = [hattrickCard.id, debutCard.id, ironCard.id, "t|pada1", "t|pada2"];
+      const deckB = [normalCard.id, "t|padb1", "t|padb2", "t|padb3", "t|padb4"];
+
+      // Round 1: Debut doubles stat (or half-to-100 for winRate/awayWinRate) vs Normal -> A wins
+      let m = createMatch({ deckA, deckB, deckSize: 5, cardsData: synthCards, chemistry: {}, firstPicker: "A", seed: 1 });
+      m = lockDeckOrder(m, "A", synthCards, {});
+      m = lockDeckOrder(m, "B", synthCards, {});
+      const cat1 = Object.values(m.currentRound).find((v) => Array.isArray(v))[0];
+      m = chooseCategoryAndPlayCard(m, "A", cat1, debutCard.id, synthCards, {});
+      m = playCard(m, "B", normalCard.id, synthCards, {});
+      assert(m.history[0].winner === "A", `Debut R1 should beat Normal on ${cat1} (got ${m.history[0].winner})`);
+
+      // Round 2: Hattrick Hero gpg=3.0 vs padb1 gpg=1.0 -> A wins
+      const offered2 = Object.values(m.currentRound).find((v) => Array.isArray(v));
+      const cat2 = offered2.includes("gpg") ? "gpg" : offered2[0];
+      m = chooseCategoryAndPlayCard(m, "B", cat2, "t|padb1", synthCards, {});
+      m = playCard(m, "A", hattrickCard.id, synthCards, {});
+      assert(m.history[1].winner === "A", `Hattrick Hero should beat padb1 on ${cat2}`);
+
+      // 2. Talisman adjacent=3, non-adjacent=+1 (by season) & career_all mode
+      const tal = { id: "t|tal", playerId: "ptal", name: "Tal", tier: "Talisman", isCaptainCard: true, season: "23-24", team: "1s", seasons: ["23-24"] };
+      const adj = { id: "t|adj", playerId: "padj", name: "Adj", tier: "Career", season: "23-24", seasons: ["23-24"] };
+      const nonAdj = { id: "t|non", playerId: "pnon", name: "NonAdj", tier: "Career", season: "23-24", seasons: ["23-24"] };
+      const otherEra = { id: "t|era", playerId: "pera", name: "Era", tier: "Season", season: "21-22", seasons: ["21-22"] };
+      const chemMock = {
+        pairs: {
+          "padj|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["2s"] } } },
+          "pnon|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["2s"] } } },
+          "padj|pera": { m: 1, bySeason: { "20-21": { m: 1, g: 0, t: ["1s"] } } },
+        },
+      };
+      const evalCurrent = evaluateHandChemistry([tal, adj, nonAdj], chemMock, { chemistryMode: "current" });
+      assert(evalCurrent.byCardId[adj.id].tier === 3, `Adjacent Talisman should boost to tier 3 (got ${evalCurrent.byCardId[adj.id].tier})`);
+      assert(evalCurrent.byCardId[nonAdj.id].tier >= 1, `Non-adjacent Talisman should grant +1 (got ${evalCurrent.byCardId[nonAdj.id].tier})`);
+
+      const evalCareerAll = evaluateHandChemistry([adj, otherEra], chemMock, { chemistryMode: "career_all" });
+      assert(evalCareerAll.byCardId[adj.id].tier >= 1, "career_all mode should link across card seasons via pair.bySeason");
+
+      return "Hattrick Hero gpg=3, Debut/Iron Man round boosts, Talisman & career_all verified";
     })
   );
 

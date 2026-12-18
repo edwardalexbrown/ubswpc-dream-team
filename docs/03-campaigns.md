@@ -20,6 +20,16 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - **Wednesday Social (before Match 6):** The Wednesday immediately before the final match is a **Social**: you may **pay BUCS Points** (default `2` pts, tunable) to **skip the Social**, or attend — attending removes **1 random squad player and automatically re-spins them into a replacement** (preserving Global Max 1 copy/`playerId`).
   - **Pacing:** `2 games -> Training Shop -> 2 games -> Training Shop -> Game 5 -> Wednesday Social (skip for BUCS Pts or lose + re-spin 1 random player) -> Game 6 (Final)`.
 - **Run-exclusive currency:** Wins earn **`+3` BUCS Points** (exclusive to that run and lost when the run ends) to spend inside Training Shops (default shop item costs `2–5` pts, tunable).
+- **Post-Win Roster Spin (Campaign A / Draft Campaign only):**
+  - After winning **Matches 1–5** (before advancing to the next calendar node; not triggered after the Match 6 Final since the run ends), the player may click **"Spin Beaten Roster"** for **1 free spin** from the **beaten team's full match-day roster** (all players on that historic match sheet, not limited to the 7 cards drawn into the opponent's hand).
+  - **Card edition:** Resolved using that match's stage tier priority (Stages 1–2: `Career`; Stages 3–4: matching-season `Prime` / `Career`; Stages 5–6: `EUSA` / `Talisman` / `Prime` / `Career`).
+  - **Duplicate protection:** Any `playerId` already in the player's Campaign A squad (starters or bench) is excluded from the spin pool (if no eligible players remain on the beaten roster, the spin is skipped automatically).
+  - **Swap or Skip:** The player may **swap the spun card into their active Campaign A squad** (replacing any eligible starter or bench slot) or **skip** and keep their current squad.
+  - **GK-Lock compatibility:**
+    - Non-GK spun cards may replace any outfield starter (`#2–#7`) or bench sub (cannot replace the locked GK slot `#1`).
+    - Pure GK spun cards may only replace the locked GK slot (`#1`).
+    - Hybrid GK spun cards may replace either the locked GK slot (`#1`) or any outfield starter/bench sub.
+  - **Mode restriction:** Strictly exclusive to **Campaign A (Monthly Calendar / Draft Campaign)** — never triggered in Campaign B (Collection) or Campaign C (Daily Challenge).
 - **Training Shop options** *(all active options are shown on every Training day; players may buy as many as they can afford; water polo drill names `[TBD]` by dev)*:
   - **Stage 2 active options:**
     - Re-spin an individual player (get a **keep or swap** choice).

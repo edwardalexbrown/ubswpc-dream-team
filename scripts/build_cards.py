@@ -18,6 +18,7 @@ CORR_PATH = DATA_DIR / "raw" / "corrections.json"
 GK_PATH = DATA_DIR / "goalkeepers.json"
 TOP3_PATH = DATA_DIR / "league_top3.json"
 IMMORTALS_PATH = DATA_DIR / "immortals.json"
+SPECIAL_CARDS_PATH = DATA_DIR / "special_cards.json"
 
 CARDS_OUT = DATA_DIR / "cards.json"
 CHEM_OUT = DATA_DIR / "chemistry.json"
@@ -414,6 +415,10 @@ def build_card(
         "eusa": "EUSA",
         "captain": "Talisman",
         "immortal": "Immortal",
+        "debut": "Debut",
+        "hattrick": "Hattrick Hero",
+        "ironman": "Iron Man",
+        "fresher": "Fresher",
     }
     if seasons is not None:
         card_seasons = list(seasons)
@@ -700,8 +705,9 @@ def build_audit_report(
     lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
     lines.append(
         f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} "
-        f"{'Career':>7} {'Prime':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6} {'Total':>6}"
+        f"{'Career':>7} {'Prime':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6} {'Spec4':>6} {'Total':>6}"
     )
+    special_types = {"debut", "hattrick", "ironman", "fresher"}
     for g in ("Open", "Female"):
         gm = [m for m in matches if m["gender"] == g]
         sht = sum(1 for m in gm if m["players"])
@@ -712,7 +718,8 @@ def build_audit_report(
             f"  {g:<10} {len(gm):>7} {sht:>7} {sc:>8} {100*sc/len(gm):>7.1f}% {p_cnt:>8} "
             f"{sum(c['type']=='career' for c in gc):>7} {sum(c['type']=='prime' for c in gc):>7} "
             f"{sum(c['type']=='captain' for c in gc):>8} "
-            f"{sum(c['type']=='eusa' for c in gc):>5} {sum(c['type']=='immortal' for c in gc):>6} {len(gc):>6}"
+            f"{sum(c['type']=='eusa' for c in gc):>5} {sum(c['type']=='immortal' for c in gc):>6} "
+            f"{sum(c['type'] in special_types for c in gc):>6} {len(gc):>6}"
         )
     all_sht = sum(1 for m in matches if m["players"])
     all_sc = sum(1 for m in matches if m["has_scorers"])
@@ -720,7 +727,8 @@ def build_audit_report(
         f"  {'TOTAL':<10} {len(matches):>7} {all_sht:>7} {all_sc:>8} {100*all_sc/len(matches):>7.1f}% {len(eligible_players):>8} "
         f"{sum(c['type']=='career' for c in cards):>7} {sum(c['type']=='prime' for c in cards):>7} "
         f"{sum(c['type']=='captain' for c in cards):>8} "
-        f"{sum(c['type']=='eusa' for c in cards):>5} {sum(c['type']=='immortal' for c in cards):>6} {len(cards):>6}"
+        f"{sum(c['type']=='eusa' for c in cards):>5} {sum(c['type']=='immortal' for c in cards):>6} "
+        f"{sum(c['type'] in special_types for c in cards):>6} {len(cards):>6}"
     )
 
     lines.append("\n3. PRE-2023/24 (21-22..22-23) VS POST-2023/24 (23-24..26-27) BUCS COVERAGE")
@@ -813,6 +821,10 @@ def main() -> None:
     immortals_cfg = ensure_template(IMMORTALS_PATH, {
         "_about": "Dev-approved Immortal cards only (never auto-generated; max 1 Immortal per player; add incrementally anytime and re-run build_cards.py). Each entry: {id, player, season, team, title, momentNote, statOverrides: {statKey: value}}.",
         "approved": [],
+    })
+    special_cards_cfg = ensure_template(SPECIAL_CARDS_PATH, {
+        "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher). Max 1 special card per player across Talisman, Immortal, and this file (EUSA and Prime cards do not block eligibility).",
+        "cards": [],
     })
     top3_exists = TOP3_PATH.exists()
     top3_cfg = load_json(TOP3_PATH) if top3_exists else {
@@ -997,7 +1009,7 @@ def main() -> None:
                     cid, pk, display_names[pk], gender,
                     "eusa", sk, tk, p_ms, shared_career_stats[pk],
                     gk_keys, hybrid_gk_keys, positions,
-                    seasons=[sk],
+                    seasons=sorted({m["season"] for m in player_matches[pk]}),
                     away_win_rate_fallback=career_away_win_rate.get(pk),
                 ))
 
@@ -1065,6 +1077,76 @@ def main() -> None:
         for stat_k, stat_v in entry.get("statOverrides", {}).items():
             if stat_k in card["stats"]:
                 card["stats"][stat_k] = stat_v
+        cards.append(card)
+
+    # 6. Dev-curated Special Cards (Debut, Hattrick Hero, Iron Man, Fresher)
+    # Talisman & Immortal players are excluded; EUSA & Prime cards do not block eligibility.
+    blocked_special_pids = {
+        c["playerId"] for c in cards if c.get("type") in ("captain", "immortal")
+    }
+    seen_special_pids: set[str] = set()
+    valid_special_types = {"debut", "hattrick", "ironman", "fresher"}
+    for entry in special_cards_cfg.get("cards", []):
+        ctype = str(entry.get("type", "")).strip().lower()
+        if ctype not in valid_special_types:
+            print(f"WARNING: Unknown special card type '{entry.get('type')}' for {entry.get('player')}.")
+            continue
+        pk = norm_key(str(entry.get("player", "")))
+        if pk not in player_matches:
+            print(f"WARNING: Special card player not found in match data: {entry.get('player')}")
+            continue
+        pid = to_player_id(pk)
+        if pid in blocked_special_pids:
+            print(f"WARNING: Skipping {ctype} special card for {entry.get('player')} (already has Talisman/Immortal).")
+            continue
+        if pid in seen_special_pids:
+            print(f"WARNING: Skipping duplicate {ctype} special card for {entry.get('player')} (max 1 special card per player).")
+            continue
+
+        sk = str(entry.get("season", "")).strip()
+        tk_req = str(entry.get("team", "All") or "All").strip()
+        bucs_ms = player_bucs_matches.get(pk, [])
+        if sk and sk != "All":
+            if tk_req and tk_req != "All":
+                p_ms = [m for m in bucs_ms if m["season"] == sk and m["team"] == tk_req]
+                if not p_ms:
+                    p_ms = [m for m in bucs_ms if m["season"] == sk]
+            else:
+                p_ms = [m for m in bucs_ms if m["season"] == sk]
+        else:
+            p_ms = bucs_ms
+
+        if not p_ms:
+            print(f"WARNING: No matches found for {entry.get('player')} in season '{sk}' ({ctype}).")
+            continue
+
+        seen_special_pids.add(pid)
+        gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
+        t_counts = Counter(m["team"] for m in p_ms)
+        badge_teams = sorted(
+            [t for t, cnt in t_counts.items() if cnt >= 2],
+            key=lambda t: (0 if t in ("1st", "w1st") else 1, t),
+        )
+        if not badge_teams:
+            badge_teams = sorted(
+                t_counts.keys(),
+                key=lambda t: (-t_counts[t], 0 if t in ("1st", "w1st") else 1, t),
+            )
+        team_str = "/".join(badge_teams) if tk_req in ("", "All") else tk_req
+        card_season = sk if (sk and sk != "All") else "All"
+        shared_st = shared_career_stats.get(pk) or compute_shared_career_stats(
+            pk,
+            bucs_ms if bucs_ms else player_matches[pk],
+        )
+        cid = entry.get("id") or f"{ctype}|{card_season}|{pid}"
+        card = build_card(
+            cid, pk, display_names[pk], gender,
+            ctype, card_season, team_str, p_ms, shared_st,
+            gk_keys, hybrid_gk_keys, positions,
+            seasons=[card_season] if card_season != "All" else sorted({m["season"] for m in p_ms}),
+            extra={"teams": badge_teams},
+            away_win_rate_fallback=career_away_win_rate.get(pk),
+        )
         cards.append(card)
 
     # Uncovered GK matches (>2 in a season only, skipping rotated-GK seasons)

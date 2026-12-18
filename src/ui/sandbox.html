@@ -6,7 +6,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>UBSWPC Dream Team — Stage 2 Dev Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="./card-lab.css" />
+  <link rel="stylesheet" href="./starting7.css" />
   <style>
     :root {
       --border: #c8cdd3;
@@ -41,7 +45,7 @@
       border-bottom: 1px solid var(--border);
       margin-bottom: 12px;
     }
-    .tabs { display: flex; gap: 8px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     button, select, input {
       font: inherit;
       padding: 5px 9px;

@@ -1,0 +1,341 @@
+/* Starting 7 Formation Builder — Styled Cards & Responsive Layout */
+
+.s7-layout {
+  display: grid;
+  grid-template-columns: minmax(460px, 1.35fr) minmax(320px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.s7-layout > * {
+  min-width: 0;
+}
+
+.s7-layout select,
+.s7-layout input[type="text"] {
+  max-width: 100%;
+}
+
+.s7-pitch {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 800 / 520;
+  background: #f4f7fa;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.s7-pitch-styled {
+  aspect-ratio: 800 / 840;
+  background: radial-gradient(circle at 50% 48%, #f8fbff 0%, #e7eff7 75%, #dce6f2 100%);
+}
+
+.s7-pitch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.s7-slot-plain {
+  width: 144px;
+  min-height: 66px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.s7-slot-plain.s7-slot-selected {
+  border: 2px solid var(--accent);
+}
+
+/* Styled Formation Slot */
+.s7-slot-styled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.s7-slot-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 106px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.s7-slot-styled.s7-slot-selected .s7-slot-hud {
+  border-color: var(--accent);
+  background: #e8f1fa;
+}
+
+.s7-slot-hud-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.s7-chem-pill {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+
+.s7-oop-pill {
+  border-color: #d97706;
+  color: #b45309;
+  margin: 0;
+  padding: 0 3px;
+  font-size: 8.5px;
+}
+
+.s7-clear-slot {
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.s7-cl-wrap {
+  display: inline-flex;
+}
+
+.s7-cl-card {
+  width: 106px;
+  height: 142px;
+  padding: 8px 7px 7px;
+  cursor: inherit;
+}
+
+.s7-cl-card.cl-pad-top-cut {
+  padding-top: 13px;
+}
+
+.s7-cl-card.cl-pad-bot-cut {
+  padding-bottom: 13px;
+}
+
+.s7-cl-card .cl-topper {
+  height: 11px;
+  margin-bottom: 1px;
+}
+
+.s7-cl-card .cl-card-top {
+  font-size: 8px;
+}
+
+.s7-cl-card .cl-cap-badge {
+  font-size: 7.5px;
+  padding: 1px 3px;
+}
+
+.s7-cl-card .cl-silhouette-box {
+  margin: 2px 0;
+}
+
+.s7-cl-card .cl-card-identity {
+  padding: 2px 3px;
+}
+
+.s7-cl-card .cl-card-name {
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+.s7-cl-card .cl-card-meta {
+  font-size: 7.5px;
+  margin-top: 1px;
+}
+
+.s7-cl-card.cl-typo-p2p .cl-card-name {
+  font-size: 6.5px;
+  line-height: 1.25;
+  font-weight: 400;
+}
+
+.s7-cl-card.cl-typo-p2p .cl-card-meta {
+  font-size: 5px;
+  line-height: 1.25;
+}
+
+.s7-slot-styled.s7-slot-selected .cl-card-shell {
+  filter: drop-shadow(0 0 6px var(--accent, #0f4c81)) drop-shadow(0 3px 8px rgba(15, 23, 42, 0.28));
+}
+
+.s7-slot-styled.s7-slot-selected .s7-empty-card {
+  border-color: var(--accent);
+  border-width: 2px;
+  background: #e8f1fa;
+  color: var(--accent);
+}
+
+.s7-empty-card {
+  width: 106px;
+  height: 142px;
+  border: 1.5px dashed #94a3b8;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 6px;
+  font-size: 10.5px;
+  color: #475569;
+  gap: 3px;
+}
+
+.s7-empty-pos {
+  font-weight: 800;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+/* Medium screens (tablets / narrow desktop) */
+@media (max-width: 1080px) {
+  .s7-layout {
+    grid-template-columns: minmax(400px, 1.2fr) minmax(300px, 1fr);
+  }
+
+  .s7-slot-hud,
+  .s7-cl-card,
+  .s7-empty-card {
+    width: 92px;
+  }
+
+  .s7-cl-card,
+  .s7-empty-card {
+    height: 124px;
+  }
+
+  .s7-cl-card .cl-card-name {
+    font-size: 8.5px;
+  }
+
+  .s7-cl-card .cl-card-meta {
+    font-size: 7px;
+  }
+
+  .s7-cl-card.cl-typo-p2p .cl-card-name {
+    font-size: 6px;
+  }
+}
+
+/* Stack below 900px */
+@media (max-width: 900px) {
+  .s7-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile 390px optimisation */
+@media (max-width: 640px) {
+  .s7-pitch-styled {
+    aspect-ratio: 340 / 550;
+  }
+
+  .s7-slot-plain {
+    width: 104px;
+    min-height: 52px;
+    padding: 4px 5px;
+  }
+
+  .s7-slot-hud {
+    width: 74px;
+    padding: 1px 3px;
+    font-size: 8.5px;
+  }
+
+  .s7-chem-pill {
+    font-size: 8px;
+    padding: 0 3px;
+  }
+
+  .s7-oop-pill {
+    font-size: 7px;
+    padding: 0 2px;
+  }
+
+  .s7-clear-slot {
+    font-size: 9.5px;
+    padding: 0 3px;
+  }
+
+  .s7-cl-card,
+  .s7-empty-card {
+    width: 74px;
+    height: 96px;
+  }
+
+  .s7-cl-card {
+    padding: 5px 4px 4px;
+  }
+
+  .s7-cl-card.cl-pad-top-cut {
+    padding-top: 9px;
+  }
+
+  .s7-cl-card.cl-pad-bot-cut {
+    padding-bottom: 9px;
+  }
+
+  .s7-cl-card .cl-topper {
+    height: 8px;
+    margin-bottom: 0;
+  }
+
+  .s7-cl-card .cl-card-top {
+    font-size: 6.5px;
+    min-height: 0;
+  }
+
+  .s7-cl-card .cl-cap-badge {
+    font-size: 6px;
+    padding: 0 2px;
+  }
+
+  .s7-cl-card .cl-card-identity {
+    padding: 1px 2px;
+  }
+
+  .s7-cl-card .cl-card-name {
+    font-size: 7.5px;
+  }
+
+  .s7-cl-card .cl-card-meta {
+    font-size: 6px;
+    margin-top: 0;
+  }
+
+  .s7-cl-card.cl-typo-p2p .cl-card-name {
+    font-size: 5px;
+    line-height: 1.2;
+  }
+
+  .s7-cl-card.cl-typo-p2p .cl-card-meta {
+    font-size: 4.5px;
+    line-height: 1.2;
+  }
+
+  .s7-empty-card {
+    padding: 4px;
+    font-size: 8.5px;
+  }
+
+  .s7-empty-pos {
+    font-size: 10.5px;
+  }
+}

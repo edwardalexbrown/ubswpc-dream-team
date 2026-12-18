@@ -6,6 +6,7 @@ import {
   BODY_SHAPES,
   TOP_SHAPES,
   TOPPERS,
+  TEXT_TOPPERS,
   PATTERNS,
   FRAMES,
   TYPOGRAPHY,
@@ -29,8 +30,15 @@ import {
   encodeDesignCode,
   decodeDesignCode,
   resolveBannerColors,
+  topperSvg,
   renderCardHtml,
 } from "./card-renderer.js";
+import {
+  TIER_ORDER,
+  DEFAULT_TIER_CODES,
+  getTierDesignCodes,
+  setTierDesignCode,
+} from "./card-designs.js";
 
 export {
   LAB_TIERS,
@@ -39,6 +47,7 @@ export {
   BODY_SHAPES,
   TOP_SHAPES,
   TOPPERS,
+  TEXT_TOPPERS,
   PATTERNS,
   FRAMES,
   TYPOGRAPHY,
@@ -70,6 +79,8 @@ const labState = {
   bodyShape: "shd",
   topShape: "fnt",
   topper: "non",
+  topperTitle: "",
+  topperColor: "auto",
   pattern: "met",
   frame: "bvl",
   typography: "mod",
@@ -81,6 +92,7 @@ const labState = {
   silhouetteColor: "auto",
   colorPreset: "maroon",
   colors: { ...COLOR_PRESETS[1].colors },
+  borderGradient: false,
   customSilhouette: { kind: null, dataUrl: "", svgText: "" },
   elements: {
     silhouette: true,
@@ -88,12 +100,13 @@ const labState = {
     team: true,
     tierBadge: false,
     position: false,
-    captain: true,
+    captain: false,
     waterAccent: true,
     headlineStats: true,
   },
   builderClickMode: "edit", // "edit" | "lock"
   activeElement: null, // null | "header" | "silhouette" | "banner" | "stats" | "surface"
+  activeBattleTier: null, // null | "Career" | "Prime" | "Talisman" | "EUSA" | "Immortal"
   codeMessage: "",
   codeIsError: false,
   inspectorLocked: false,
@@ -103,6 +116,22 @@ const labState = {
 // =========================================================
 // DUO CARD HELPER
 // =========================================================
+
+function buildCardSearchIndex(list) {
+  const options = [];
+  const byLabel = new Map();
+  const labelById = new Map();
+  for (const c of list) {
+    let label = `${c.name} (${c.tier} · ${c.season || c.seasons?.[0] || ""})`;
+    if (byLabel.has(label.toLowerCase())) {
+      label = `${c.name} (${c.tier} · ${c.season || c.seasons?.[0] || ""} · ${c.team || c.id})`;
+    }
+    byLabel.set(label.toLowerCase(), c.id);
+    labelById.set(c.id, label);
+    options.push({ id: c.id, label });
+  }
+  return { options, byLabel, labelById };
+}
 
 function buildDuoCard(primary, partner) {
   if (!primary || !partner) return primary;
@@ -334,19 +363,28 @@ function extraColorRowHtml(key, label, effHex, isAuto, ids = {}) {
       <span>Colour</span>
       <input type="color" ${pickAttr}data-cl-extra-color="${esc(key)}" value="${esc(effHex)}" />
       <input type="text" maxlength="7" ${hexAttr}data-cl-extra-hex="${esc(key)}" value="${esc(effHex)}" />
+      <button type="button" class="cl-color-cp-btn" data-cl-copy-hex="${esc(key)}" title="Copy hex">Copy</button>
+      <button type="button" class="cl-color-cp-btn" data-cl-paste-hex="${esc(key)}" title="Paste hex">Paste</button>
     </div>
     ${swatchRowHtml(key, effHex, isAuto)}
   `;
 }
 
 function paletteSlotHtml(key, label, hex) {
+  const borderGradToggle =
+    key === "border"
+      ? `<label class="cl-border-grad-toggle" style="display:flex;align-items:center;gap:6px;font-size:11px;margin:2px 0 4px;"><input type="checkbox" data-cl-border-grad="1" ${labState.borderGradient ? "checked" : ""} /> Match BG Gradient</label>`
+      : "";
   return `
     <div class="cl-color-slot">
       <div class="cl-color-row">
         <span>${esc(label)}</span>
         <input type="color" data-cl-color="${esc(key)}" value="${esc(hex)}" />
         <input type="text" maxlength="7" data-cl-hex="${esc(key)}" value="${esc(hex)}" />
+        <button type="button" class="cl-color-cp-btn" data-cl-copy-hex="${esc(key)}" title="Copy hex">Copy</button>
+        <button type="button" class="cl-color-cp-btn" data-cl-paste-hex="${esc(key)}" title="Paste hex">Paste</button>
       </div>
+      ${borderGradToggle}
       ${swatchRowHtml(key, hex)}
     </div>
   `;
@@ -370,7 +408,27 @@ const POPOVER_TITLES = {
   surface: "Card Base, Shape, Frame & FX",
 };
 
-function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilColor, isSilColorAuto, bannerColors }) {
+function topperTitleControlHtml(idAttr) {
+  const supportsText = TEXT_TOPPERS.has(labState.topper);
+  return `
+    <div class="cl-topper-title-wrap" style="margin-top:4px;">
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <span>Topper Title Text:</span>
+        <span style="display:flex;align-items:center;gap:4px;flex:1;max-width:210px;">
+          <input ${idAttr} data-cl-topper-title="1" type="text" maxlength="24"
+            value="${esc(labState.topperTitle || "")}"
+            placeholder="${supportsText ? "Auto (card tier)" : "Text topper required"}"
+            ${supportsText ? "" : "disabled"}
+            style="width:100%;font-size:12px;padding:3px 6px;" />
+          <button type="button" data-cl-clear-topper-title="1" class="btn-sm" ${supportsText && labState.topperTitle ? "" : "disabled"} title="Reset to card tier">Auto</button>
+        </span>
+      </label>
+      ${supportsText ? "" : `<div class="muted" style="font-size:11px;margin-top:2px;">Select a text topper (e.g. Card Type Crest or [1] Pixel toppers) to customise.</div>`}
+    </div>
+  `;
+}
+
+function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilColor, isSilColorAuto, effTopperColor, isTopperColorAuto, bannerColors }) {
   if (!zone || !POPOVER_TITLES[zone]) return "";
   let bodyHtml = "";
 
@@ -378,6 +436,10 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
     bodyHtml = `
       ${optionSelectHtml("Top Edge Cut", 'data-cl-pop-prop="topShape"', TOP_SHAPES, labState.topShape)}
       ${optionSelectHtml("Topper Emblem", 'data-cl-pop-prop="topper"', TOPPERS, labState.topper)}
+      ${topperTitleControlHtml('id="clPopTopperTitleInput"')}
+      <div class="cl-sil-color-box">
+        ${extraColorRowHtml("topperColor", "Topper Colour", effTopperColor, isTopperColorAuto)}
+      </div>
       <div class="cl-check-grid">
         <label><input type="checkbox" data-cl-el="captain" ${labState.elements.captain ? "checked" : ""} /> Captain [C]</label>
       </div>
@@ -451,9 +513,12 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
 
 function syncSwatchHighlights(container) {
   const effSil = resolveSilhouetteColor(labState.silhouetteColor, labState.colors.text);
+  const isTopperAuto = !labState.topperColor || labState.topperColor === "auto";
+  const effTopper = resolveSilhouetteColor(labState.topperColor, labState.colors.text);
   const banner = resolveBannerColors(labState);
   const effMap = {
     silhouette: { val: labState.silhouetteColor === "auto" ? "" : normalizeHex(labState.silhouetteColor, ""), eff: effSil, auto: labState.silhouetteColor === "auto" },
+    topperColor: { val: isTopperAuto ? "" : normalizeHex(labState.topperColor, ""), eff: effTopper, auto: isTopperAuto },
     bannerBg: { val: banner.isBgAuto ? "" : banner.bg, eff: banner.bg, auto: banner.isBgAuto },
     bannerText: { val: banner.isFgAuto ? "" : banner.fg, eff: banner.fg, auto: banner.isFgAuto },
   };
@@ -489,6 +554,11 @@ function syncLiveCardPreview(container) {
     else shell.style.removeProperty("--cl-nb-bg");
     if (banner.hasFg) shell.style.setProperty("--cl-nb-fg", banner.fg);
     else shell.style.removeProperty("--cl-nb-fg");
+    if (labState.topperColor && labState.topperColor !== "auto") {
+      shell.style.setProperty("--cl-topper-fg", resolveSilhouetteColor(labState.topperColor, labState.colors.text));
+    } else {
+      shell.style.removeProperty("--cl-topper-fg");
+    }
 
     for (const [k, v] of Object.entries(vars)) {
       shell.style.setProperty(k, v);
@@ -511,6 +581,12 @@ function syncLiveCardPreview(container) {
   const codeOut = container.querySelector("#clDesignCodeOutput");
   if (codeOut) {
     codeOut.value = encodeDesignCode(labState);
+  }
+  const saveBtn = container.querySelector("#clSaveBattleTierBtn");
+  if (saveBtn) {
+    const targetTier = labState.activeBattleTier || (TIER_ORDER.includes(labState.suggestedTier) ? labState.suggestedTier : null);
+    saveBtn.disabled = !targetTier;
+    saveBtn.textContent = targetTier ? `Save to Battle (${targetTier})` : "Save to Battle";
   }
 }
 
@@ -567,7 +643,10 @@ export function renderCardLabTab(container, cardsData) {
   const statMeta = cardsData?.statMeta || {};
 
   if (!labState.selectedCardId && cards.length > 0) {
-    labState.selectedCardId = cards[0].id;
+    const defaultCard =
+      cards.find((c) => c.name === "Edward Brown" && c.tier === "Career") ||
+      cards[0];
+    labState.selectedCardId = defaultCard.id;
   }
   if (!labState.duoPartnerId && cards.length > 1) {
     labState.duoPartnerId = cards[1].id;
@@ -587,6 +666,8 @@ export function renderCardLabTab(container, cardsData) {
 
   const partnerCard = cards.find((c) => c.id === labState.duoPartnerId) || cards[1] || cards[0];
   const displayCard = labState.duoMode ? buildDuoCard(primaryCard, partnerCard) : primaryCard;
+  const playerIndex = buildCardSearchIndex(filteredCards);
+  const partnerIndex = labState.duoMode ? buildCardSearchIndex(cards) : null;
 
   const cardLookup = new Map();
   if (displayCard) cardLookup.set(displayCard.id, displayCard);
@@ -602,10 +683,37 @@ export function renderCardLabTab(container, cardsData) {
   const posesForType = SILHOUETTES.filter((s) => s.type === currentSilType);
   const isSilColorAuto = !labState.silhouetteColor || labState.silhouetteColor === "auto";
   const effSilColor = resolveSilhouetteColor(labState.silhouetteColor, labState.colors.text);
+  const isTopperColorAuto = !labState.topperColor || labState.topperColor === "auto";
+  const effTopperColor = resolveSilhouetteColor(labState.topperColor, labState.colors.text);
   const bannerColors = resolveBannerColors(labState);
   const isEditClickMode = labState.builderClickMode === "edit";
+  const battleCodes = getTierDesignCodes();
+  const saveTargetTier = labState.activeBattleTier || (TIER_ORDER.includes(labState.suggestedTier) ? labState.suggestedTier : null);
+  const battleBarHtml = `
+    <div class="cl-battle-bar">
+      <span class="cl-battle-bar-label">Battle Mode Designs:</span>
+      ${TIER_ORDER.map((tier) => {
+        const code = battleCodes[tier];
+        const decoded = decodeDesignCode(code);
+        const dotBg = decoded.ok ? decoded.statePatch.colors.bg1 : "#7f1428";
+        const dotBorder = decoded.ok ? decoded.statePatch.colors.border : "#334155";
+        const isOverridden = code !== DEFAULT_TIER_CODES[tier];
+        const isActive = labState.activeBattleTier === tier;
+        return `
+          <button type="button" class="cl-battle-tier-btn ${isActive ? "is-active" : ""}" data-cl-load-battle="${esc(tier)}" title="Load ${esc(tier)} Battle design into editor">
+            <span class="cl-battle-dot" style="background:${esc(dotBg)};border-color:${esc(dotBorder)};"></span>
+            <span>${esc(tier)}</span>
+            ${isOverridden ? `<span class="cl-battle-mod" title="Custom override saved">*</span>` : ""}
+          </button>
+        `;
+      }).join("")}
+      <button type="button" id="clSaveBattleTierBtn" class="primary cl-battle-save-btn" ${saveTargetTier ? "" : "disabled"}>
+        ${saveTargetTier ? `Save to Battle (${esc(saveTargetTier)})` : "Save to Battle"}
+      </button>
+    </div>
+  `;
   const popoverHtml = isEditClickMode && labState.activeElement
-    ? renderElementPopoverHtml(labState.activeElement, { currentSilType, posesForType, effSilColor, isSilColorAuto, bannerColors })
+    ? renderElementPopoverHtml(labState.activeElement, { currentSilType, posesForType, effSilColor, isSilColorAuto, effTopperColor, isTopperColorAuto, bannerColors })
     : "";
 
   const prevControlsScroll = container.querySelector(".cl-controls")?.scrollTop ?? 0;
@@ -636,26 +744,33 @@ export function renderCardLabTab(container, cardsData) {
                 </select>
               </label>
               <label>Player Card:
-                <select id="clPlayerSelect">
-                  ${filteredCards
-                    .slice(0, 120)
-                    .map(
-                      (c) =>
-                        `<option value="${esc(c.id)}" ${c.id === labState.selectedCardId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)} · ${esc(c.season || c.seasons?.[0] || "")})</option>`
-                    )
-                    .join("")}
-                </select>
+                <input
+                  type="search"
+                  id="clPlayerSearch"
+                  list="clPlayerDatalist"
+                  value=""
+                  placeholder="${esc(playerIndex.labelById.get(primaryCard?.id) || "Search player...")}"
+                  autocomplete="off"
+                />
+                <datalist id="clPlayerDatalist">
+                  ${playerIndex.options.map((o) => `<option value="${esc(o.label)}"></option>`).join("")}
+                </datalist>
               </label>
               <label><input type="checkbox" id="clDuoToggle" ${labState.duoMode ? "checked" : ""} /> Mock Duo Card (gpg / 2)</label>
               ${
-                labState.duoMode
+                labState.duoMode && partnerIndex
                   ? `<label>Partner:
-                      <select id="clPartnerSelect">
-                        ${cards
-                          .slice(0, 80)
-                          .map((c) => `<option value="${esc(c.id)}" ${c.id === labState.duoPartnerId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)})</option>`)
-                          .join("")}
-                      </select>
+                      <input
+                        type="search"
+                        id="clPartnerSearch"
+                        list="clPartnerDatalist"
+                        value=""
+                        placeholder="${esc(partnerIndex.labelById.get(partnerCard?.id) || "Search partner...")}"
+                        autocomplete="off"
+                      />
+                      <datalist id="clPartnerDatalist">
+                        ${partnerIndex.options.map((o) => `<option value="${esc(o.label)}"></option>`).join("")}
+                      </datalist>
                     </label>`
                   : ""
               }
@@ -701,6 +816,10 @@ export function renderCardLabTab(container, cardsData) {
                   ${TOPPERS.map((s) => `<option value="${s.id}" ${labState.topper === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
                 </select>
               </label>
+              ${topperTitleControlHtml('id="clTopperTitleInput"')}
+              <div class="cl-sil-color-box">
+                ${extraColorRowHtml("topperColor", "Topper Colour", effTopperColor, isTopperColorAuto, { autoId: "clTopperColorAuto", pickerId: "clTopperColorPicker", hexId: "clTopperColorHex" })}
+              </div>
             </div>
 
             <div class="cl-control-group">
@@ -791,6 +910,7 @@ export function renderCardLabTab(container, cardsData) {
           </div>
 
           <div class="cl-stage">
+            ${battleBarHtml}
             <div class="cl-code-bar">
               <div class="cl-code-row">
                 <label><strong>Suggested For:</strong>
@@ -914,15 +1034,92 @@ export function renderCardLabTab(container, cardsData) {
       });
     };
 
+    const applySearchSelection = (prop, matchedId) => {
+      labState[prop] = matchedId;
+      labState.codeMessage = "";
+      labState.codeIsError = false;
+      if (prop === "selectedCardId") {
+        const matchedCard = cards.find((c) => c.id === matchedId);
+        const tier = matchedCard && TIER_ORDER.includes(matchedCard.tier) ? matchedCard.tier : null;
+        if (tier) {
+          const codes = getTierDesignCodes();
+          const res = decodeDesignCode(codes[tier] || DEFAULT_TIER_CODES[tier]);
+          if (res.ok) {
+            Object.assign(labState, res.statePatch);
+            labState.activeBattleTier = tier;
+            labState.suggestedTier = tier;
+          }
+        }
+      }
+      renderCardLabTab(container, cardsData);
+    };
+
+    const bindCardSearch = (selector, index, prop) => {
+      const inp = container.querySelector(selector);
+      if (!inp || !index) return;
+      inp.addEventListener("input", () => {
+        const matchedId = index.byLabel.get(inp.value.trim().toLowerCase());
+        if (matchedId) {
+          applySearchSelection(prop, matchedId);
+        }
+      });
+      inp.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const q = inp.value.trim().toLowerCase();
+        if (!q) return;
+        const matchedId =
+          index.byLabel.get(q) ||
+          index.options.find((o) => o.label.toLowerCase().includes(q))?.id;
+        if (matchedId) {
+          applySearchSelection(prop, matchedId);
+        }
+      });
+    };
+
     bindSelect("#clTierFilter", "tierFilter");
-    bindSelect("#clPlayerSelect", "selectedCardId");
-    bindSelect("#clPartnerSelect", "duoPartnerId");
+    bindCardSearch("#clPlayerSearch", playerIndex, "selectedCardId");
+    bindCardSearch("#clPartnerSearch", partnerIndex, "duoPartnerId");
     bindSelect("#clThemeSelect", "theme");
     bindSelect("#clTypoSelect", "typography");
     bindSelect("#clBannerSelect", "nameBanner");
     bindSelect("#clBodyShapeSelect", "bodyShape");
     bindSelect("#clTopShapeSelect", "topShape");
     bindSelect("#clTopperSelect", "topper");
+
+    container.querySelectorAll("[data-cl-topper-title]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        labState.topperTitle = inp.value.slice(0, 24);
+        labState.codeMessage = "";
+        container.querySelectorAll("[data-cl-topper-title]").forEach((other) => {
+          if (other !== inp) other.value = labState.topperTitle;
+        });
+        container.querySelectorAll("[data-cl-clear-topper-title]").forEach((btn) => {
+          btn.disabled = !TEXT_TOPPERS.has(labState.topper) || !labState.topperTitle;
+        });
+        const topperEl = container.querySelector(".cl-preview-area .cl-topper");
+        if (topperEl && displayCard) {
+          const fresh = topperSvg(labState.topper, displayCard.tier, labState.topperTitle);
+          const tmp = document.createElement("div");
+          tmp.innerHTML = fresh;
+          const freshSvg = tmp.querySelector("svg");
+          if (freshSvg) {
+            const oldSvg = topperEl.querySelector("svg");
+            if (oldSvg) oldSvg.replaceWith(freshSvg);
+          }
+        }
+        const codeOutEl = container.querySelector("#clDesignCodeOutput");
+        if (codeOutEl) codeOutEl.value = encodeDesignCode(labState);
+      });
+    });
+
+    container.querySelectorAll("[data-cl-clear-topper-title]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        labState.topperTitle = "";
+        labState.codeMessage = "";
+        renderCardLabTab(container, cardsData);
+      });
+    });
     bindSelect("#clPatternSelect", "pattern");
     bindSelect("#clFrameSelect", "frame");
     bindSelect("#clEffectSelect", "effect");
@@ -1015,6 +1212,7 @@ export function renderCardLabTab(container, cardsData) {
       });
     });
 
+
     container.querySelectorAll("[data-cl-hex]").forEach((hexInput) => {
       const key = hexInput.dataset.clHex;
       hexInput.addEventListener("change", (e) => {
@@ -1028,14 +1226,25 @@ export function renderCardLabTab(container, cardsData) {
       });
     });
 
+
+    container.querySelectorAll("[data-cl-border-grad]").forEach((cb) => {
+      cb.addEventListener("change", (e) => {
+        labState.borderGradient = e.target.checked;
+        labState.codeMessage = "";
+        renderCardLabTab(container, cardsData);
+      });
+    });
+
     const EXTRA_STATE_KEY = {
       silhouette: "silhouetteColor",
+      topperColor: "topperColor",
       bannerBg: "bannerBg",
       bannerText: "bannerText",
     };
 
     const currentExtraEffective = (slot) => {
       if (slot === "silhouette") return resolveSilhouetteColor(labState.silhouetteColor, labState.colors.text);
+      if (slot === "topperColor") return resolveSilhouetteColor(labState.topperColor, labState.colors.text);
       const b = resolveBannerColors(labState);
       return slot === "bannerBg" ? b.bg : b.fg;
     };
@@ -1057,6 +1266,56 @@ export function renderCardLabTab(container, cardsData) {
       });
     });
 
+    const applyHexToSlot = (slot, rawHex) => {
+      const val = normalizeHex(rawHex, null);
+      if (!val) return false;
+      if (EXTRA_STATE_KEY[slot]) {
+        labState[EXTRA_STATE_KEY[slot]] = val;
+      } else {
+        labState.colors[slot] = val;
+        labState.colorPreset = "custom";
+        const presetSel = container.querySelector("#clColorPresetSelect");
+        if (presetSel) presetSel.value = "custom";
+      }
+      syncLiveCardPreview(container);
+      return true;
+    };
+
+    let lastCopiedHex = "";
+
+    container.querySelectorAll("[data-cl-copy-hex]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const slot = btn.dataset.clCopyHex;
+        const hex = EXTRA_STATE_KEY[slot] ? currentExtraEffective(slot) : labState.colors[slot];
+        lastCopiedHex = hex;
+        copyTextWithFeedback(hex, btn, "Copy");
+      });
+    });
+
+    container.querySelectorAll("[data-cl-paste-hex]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const slot = btn.dataset.clPasteHex;
+        let text = "";
+        if (navigator.clipboard?.readText) {
+          try {
+            text = await navigator.clipboard.readText();
+          } catch {
+            text = "";
+          }
+        }
+        if (!normalizeHex(text, null)) {
+          text = window.prompt("Paste hex colour (e.g. #7f1428):", lastCopiedHex || "#7f1428") || "";
+        }
+        if (applyHexToSlot(slot, text)) {
+          btn.textContent = "Pasted!";
+          setTimeout(() => {
+            if (btn.isConnected) btn.textContent = "Paste";
+          }, 1100);
+        }
+      });
+    });
+
+
     // Auto / picker / hex handlers for Silhouette Colour & Banner BG / Banner Text (sidebar + popover)
     container.querySelectorAll("[data-cl-auto]").forEach((cb) => {
       const slot = cb.dataset.clAuto;
@@ -1067,6 +1326,7 @@ export function renderCardLabTab(container, cardsData) {
       });
     });
 
+
     container.querySelectorAll("[data-cl-extra-color]").forEach((picker) => {
       const slot = picker.dataset.clExtraColor;
       const stateProp = EXTRA_STATE_KEY[slot];
@@ -1075,6 +1335,7 @@ export function renderCardLabTab(container, cardsData) {
         syncLiveCardPreview(container);
       });
     });
+
 
     container.querySelectorAll("[data-cl-extra-hex]").forEach((hexIn) => {
       const slot = hexIn.dataset.clExtraHex;
@@ -1086,6 +1347,7 @@ export function renderCardLabTab(container, cardsData) {
         syncLiveCardPreview(container);
       });
     });
+
 
     // Custom silhouette upload / paste
     container.querySelector("#clSilFile")?.addEventListener("change", (e) => {
@@ -1155,8 +1417,50 @@ export function renderCardLabTab(container, cardsData) {
         return;
       }
       Object.assign(labState, res.statePatch);
+      labState.activeBattleTier = TIER_ORDER.includes(res.statePatch.suggestedTier) ? res.statePatch.suggestedTier : null;
       labState.codeMessage = `Loaded design (Suggested: ${res.statePatch.suggestedTier}).`;
       labState.codeIsError = false;
+      renderCardLabTab(container, cardsData);
+    });
+
+    container.querySelectorAll("[data-cl-load-battle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tier = btn.dataset.clLoadBattle;
+        const codes = getTierDesignCodes();
+        const res = decodeDesignCode(codes[tier]);
+        if (!res.ok) {
+          labState.codeMessage = res.error;
+          labState.codeIsError = true;
+          renderCardLabTab(container, cardsData);
+          return;
+        }
+        Object.assign(labState, res.statePatch);
+        labState.activeBattleTier = tier;
+        labState.suggestedTier = tier;
+        labState.duoMode = false;
+        labState.tierFilter = "All";
+        const sample = cards.find((c) => c.tier === tier);
+        if (sample) labState.selectedCardId = sample.id;
+        labState.codeMessage = `Loaded Battle design: ${tier}.`;
+        labState.codeIsError = false;
+        renderCardLabTab(container, cardsData);
+      });
+    });
+
+    container.querySelector("#clSaveBattleTierBtn")?.addEventListener("click", () => {
+      const targetTier = labState.activeBattleTier || (TIER_ORDER.includes(labState.suggestedTier) ? labState.suggestedTier : null);
+      if (!targetTier) return;
+      labState.suggestedTier = targetTier;
+      const code = encodeDesignCode(labState);
+      const saved = setTierDesignCode(targetTier, code);
+      if (!saved.ok) {
+        labState.codeMessage = saved.error;
+        labState.codeIsError = true;
+      } else {
+        labState.activeBattleTier = targetTier;
+        labState.codeMessage = `Saved to Battle (${targetTier})!`;
+        labState.codeIsError = false;
+      }
       renderCardLabTab(container, cardsData);
     });
   } else {
@@ -1190,6 +1494,8 @@ export function renderCardLabTab(container, cardsData) {
           bodyShape: item.bodyShape,
           topShape: item.topShape,
           topper: item.topper,
+          topperTitle: item.topperTitle || "",
+          topperColor: item.topperColor || "auto",
           pattern: item.pattern,
           frame: item.frame,
           typography: item.typography,
@@ -1201,6 +1507,7 @@ export function renderCardLabTab(container, cardsData) {
           silhouetteColor: item.silhouetteColor || "auto",
           colorPreset: "custom",
           colors: { ...item.colors },
+          borderGradient: Boolean(item.borderGradient),
           subTab: "builder",
           codeMessage: `Loaded "${set.title}" (${item.suggestedTier}) into Builder.`,
           codeIsError: false,

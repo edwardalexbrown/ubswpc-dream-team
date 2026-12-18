@@ -6,10 +6,97 @@ from __future__ import annotations
 import argparse
 import functools
 import http.server
+import json
+import re
 import socket
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TIER_ORDER = (
+    "Career",
+    "Prime",
+    "Talisman",
+    "EUSA",
+    "Immortal",
+    "Debut",
+    "Hattrick Hero",
+    "Iron Man",
+    "Fresher",
+)
+
+
+def sync_card_designs() -> None:
+    """Sync updated CL2|... codes from CARD_DESIGN_NOTES.md into src/ui/card-designs.js."""
+    notes_path = ROOT / "CARD_DESIGN_NOTES.md"
+    designs_path = ROOT / "src" / "ui" / "card-designs.js"
+    if not notes_path.exists() or not designs_path.exists():
+        return
+
+    notes_codes: dict[str, str] = {}
+    current_tier: str | None = None
+    for raw_line in notes_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("## "):
+            heading = line[3:].strip()
+            current_tier = heading if heading in TIER_ORDER else None
+            continue
+        if current_tier and current_tier not in notes_codes and line.startswith("CL2|"):
+            notes_codes[current_tier] = line
+
+    if not notes_codes:
+        return
+
+    designs_text = designs_path.read_text(encoding="utf-8")
+    block_match = re.search(
+        r"export const DEFAULT_TIER_CODES = \{.*?\r?\n\};",
+        designs_text,
+        flags=re.DOTALL,
+    )
+    if not block_match:
+        return
+
+    block = block_match.group(0)
+    current_codes: dict[str, str] = {}
+    for tier in TIER_ORDER:
+        tier_match = re.search(
+            rf'^\s*(?:"{re.escape(tier)}"|{re.escape(tier)}):\s*\r?\n\s*"([^"]*)"',
+            block,
+            flags=re.MULTILINE,
+        )
+        if tier_match:
+            current_codes[tier] = tier_match.group(1)
+
+    updated: list[str] = []
+    merged_codes: dict[str, str] = {}
+    for tier in TIER_ORDER:
+        existing = current_codes.get(tier, "")
+        candidate = notes_codes.get(tier, "")
+        if candidate and candidate != existing:
+            merged_codes[tier] = candidate
+            updated.append(tier)
+        else:
+            merged_codes[tier] = existing
+
+    if not updated:
+        return
+
+    newline = "\r\n" if "\r\n" in designs_text else "\n"
+    entries = [
+        f"  {tier if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', tier) else json.dumps(tier)}:{newline}    {json.dumps(merged_codes[tier])},"
+        for tier in TIER_ORDER
+    ]
+    new_block = (
+        f"export const DEFAULT_TIER_CODES = {{{newline}"
+        + newline.join(entries)
+        + f"{newline}}};"
+    )
+    new_text = (
+        designs_text[: block_match.start()]
+        + new_block
+        + designs_text[block_match.end() :]
+    )
+    designs_path.write_text(new_text, encoding="utf-8", newline="")
+    print(f"Synced card designs from CARD_DESIGN_NOTES.md (updated: {', '.join(updated)})")
 
 
 class SandboxHandler(http.server.SimpleHTTPRequestHandler):
@@ -50,6 +137,7 @@ def detect_lan_ip() -> str:
 
 
 def main() -> None:
+    sync_card_designs()
     parser = argparse.ArgumentParser(description="Local HTTP server for UBSWPC Dream Team Dev Sandbox.")
     parser.add_argument("port", nargs="?", type=int, default=8000, help="Port to listen on (default: 8000)")
     parser.add_argument("--lan", action="store_true", help="Bind to 0.0.0.0 so phones on the same Wi-Fi can connect")

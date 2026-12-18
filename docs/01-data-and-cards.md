@@ -24,6 +24,10 @@
    - Rarest tier with a strictly capped pool: **max 1 Immortal per player**, **2 per completed qualifying team-season** (that has Prime/EUSA eligibility) **+ 1 Cup card per 1s season** (none for in-progress `2026/27`).
    - **Not auto-generated:** built strictly from a dev-approved list (`data/immortals.json`), added incrementally as development progresses.
    - Covers diverse feats (single-game hauls, scoring streaks, unbeaten/win-rate runs, defensive/GK walls, top scorers, club folklore, and `< 3` app emergency feats). Uses featured-season normalised rates (with **one signature stat boosted** to reflect the feat) alongside career-wide historic volume/record stats.
+6. **Curated Special Cards (`Debut`, `Hattrick Hero`, `Iron Man`, `Fresher`):**
+   - Built strictly from a dev-curated list (`data/special_cards.json`) using featured-season normalised rates (`awayWinRate` falls back to BUCS career `awayWinRate` if the featured season has no away games) alongside shared career-wide volume/record stats and `activeSeasons = [card.season]`.
+   - **Exclusivity rule:** Only `Talisman`, `Immortal`, and these 4 curated special card types count toward the **"max 1 special card per player"** limit — `EUSA` and `Prime` cards do **not** block eligibility.
+   - Initial sandbox pool (`28` cards: `14` Open / `14` Female): `6` `Debut` (Round-1 battle mechanic `[TBD]`), `8` `Hattrick Hero`, `8` `Iron Man`, and `6` `Fresher` (flashback).
 
 ## Stat Scoping Across Card Versions
 - **Shared Career-Wide Stats (identical across every version of a player — `Career`, `Prime`, `EUSA`, `Talisman`, `Immortal`):** `Appearances`, `Cup / Knockout appearances`, `Different Bristol teammates played with`, `Biggest win margin`, `Best single game (goals)`, `Longest consecutive scoring streak`, `Cleanest / lowest-conceded game`, `Goals vs opponent groups` (Welsh Unis, Top-3 Leaders), and `Best season`.

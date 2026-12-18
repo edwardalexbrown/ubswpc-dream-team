@@ -4,6 +4,8 @@
  */
 
 import { evaluateStarting7Edge, evaluateStarting7, computeStarting7SquadStats } from "../engine/index.js";
+import { renderCardHtml } from "./card-renderer.js";
+import { getCardDesignOpts, getStyledCardsEnabled, setStyledCardsEnabled } from "./card-designs.js";
 
 const SLOTS = [
   { id: "pit", label: "Pit / CF", short: "CF", x: 400, y: 70, requiresGK: false },
@@ -14,6 +16,17 @@ const SLOTS = [
   { id: "cb", label: "Centreback", short: "CB", x: 400, y: 345, requiresGK: false },
   { id: "gk", label: "Goalkeeper", short: "GK", x: 400, y: 455, requiresGK: true },
 ];
+
+const STYLED_VIEWBOX = { w: 800, h: 840 };
+const STYLED_COORDS = {
+  pit: { x: 400, y: 100 },
+  lw: { x: 112, y: 230 },
+  rw: { x: 688, y: 230 },
+  ld: { x: 170, y: 445 },
+  rd: { x: 630, y: 445 },
+  cb: { x: 400, y: 515 },
+  gk: { x: 400, y: 735 },
+};
 
 const SLOT_BY_ID = new Map(SLOTS.map((s) => [s.id, s]));
 
@@ -323,12 +336,17 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
   const filledCount = SLOTS.filter((s) => Boolean(s7State.lineup[s.id])).length;
   const activeSlot = SLOT_BY_ID.get(s7State.selectedSlotId) || SLOTS[0];
   const usedPlayerIds = getUsedPlayerIdSet(cardsById, activeSlot.id);
+  const styled = getStyledCardsEnabled();
+  const vb = styled ? STYLED_VIEWBOX : { w: 800, h: 520 };
+  const getCoord = (slot) => (styled ? STYLED_COORDS[slot.id] : slot);
 
   // Build SVG lines
   const svgLinesHtml = [...edgeEvaluations.values()]
     .map((ev) => {
       const sA = SLOT_BY_ID.get(ev.a);
       const sB = SLOT_BY_ID.get(ev.b);
+      const pA = getCoord(sA);
+      const pB = getCoord(sB);
       const color = ev.empty ? "#d5dbe1" : s7State.colors[ev.linkType];
       const isSelected = s7State.selectedEdgeKey === ev.key;
       const strokeWidth = ev.empty ? 2 : isSelected ? 6 : ev.linkType === "none" ? 2.5 : 4;
@@ -339,9 +357,9 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
 
       return `
         <g class="s7-edge-group" data-edge="${esc(ev.key)}" style="cursor:pointer;">
-          <line x1="${sA.x}" y1="${sA.y}" x2="${sB.x}" y2="${sB.y}"
+          <line x1="${pA.x}" y1="${pA.y}" x2="${pB.x}" y2="${pB.y}"
             stroke="transparent" stroke-width="18" />
-          <line x1="${sA.x}" y1="${sA.y}" x2="${sB.x}" y2="${sB.y}"
+          <line x1="${pA.x}" y1="${pA.y}" x2="${pB.x}" y2="${pB.y}"
             stroke="${esc(color)}" stroke-width="${strokeWidth}" ${dash}
             stroke-linecap="round" />
           <title>${esc(titleText)}</title>
@@ -350,22 +368,51 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     })
     .join("");
 
-  // Build 7 slot boxes positioned over the 800x520 SVG
+  // Build 7 slot boxes positioned over the formation SVG
   const slotsHtml = SLOTS.map((slot) => {
     const cid = s7State.lineup[slot.id];
     const card = cid ? cardsById.get(cid) : null;
     const isSelected = s7State.selectedSlotId === slot.id;
-    const leftPct = (slot.x / 800) * 100;
-    const topPct = (slot.y / 520) * 100;
+    const coord = getCoord(slot);
+    const leftPct = (coord.x / vb.w) * 100;
+    const topPct = (coord.y / vb.h) * 100;
     const slotScore = s7Eval.slotScores[slot.id] || { chem: 0, maxChem: 3 };
 
+    if (styled) {
+      const cardHtml = card
+        ? renderCardHtml(card, getCardDesignOpts(card), {
+            hideStats: true,
+            cardClass: "s7-cl-card",
+            wrapClass: "s7-cl-wrap",
+          })
+        : `<div class="s7-empty-card">
+             <span class="s7-empty-pos">${esc(slot.short)}</span>
+             <span>${slot.requiresGK ? "Pick GK" : "Pick player"}</span>
+           </div>`;
+
+      return `
+        <div class="s7-slot s7-slot-styled ${isSelected ? "s7-slot-selected" : ""} ${slot.requiresGK ? "s7-slot-gk" : ""}"
+             data-slot="${esc(slot.id)}"
+             draggable="${card ? "true" : "false"}"
+             style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);cursor:${card ? "grab" : "pointer"};z-index:2;">
+          <div class="s7-slot-hud">
+            <strong>${esc(slot.short)}</strong>
+            <span class="s7-slot-hud-meta">
+              ${card && slot.requiresGK && !card.isGK ? `<span class="badge s7-oop-pill">OOP</span>` : ""}
+              <span class="badge s7-chem-pill">${slotScore.chem}/${slotScore.maxChem}</span>
+              ${card ? `<button type="button" class="s7-clear-slot" data-clear-slot="${esc(slot.id)}" title="Remove player">×</button>` : ""}
+            </span>
+          </div>
+          ${cardHtml}
+        </div>
+      `;
+    }
+
     return `
-      <div class="s7-slot ${isSelected ? "s7-slot-selected" : ""} ${slot.requiresGK ? "s7-slot-gk" : ""}"
+      <div class="s7-slot s7-slot-plain ${isSelected ? "s7-slot-selected" : ""} ${slot.requiresGK ? "s7-slot-gk" : ""}"
            data-slot="${esc(slot.id)}"
            draggable="${card ? "true" : "false"}"
-           style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);
-                  width:144px;min-height:66px;background:#fff;border:${isSelected ? "2px solid var(--accent)" : "1px solid var(--border)"};
-                  padding:6px 8px;cursor:${card ? "grab" : "pointer"};box-shadow:0 1px 3px rgba(0,0,0,0.08);z-index:2;">
+           style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);cursor:${card ? "grab" : "pointer"};z-index:2;">
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:3px;">
           <strong>${esc(slot.label)}</strong>
           <span style="display:flex;align-items:center;gap:4px;">
@@ -497,6 +544,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
           ${s7Eval.gkOutOfPosition ? `<span class="badge" style="border-color:#d97706;color:#b45309;">Outfield in GK (0 chem, 2× conc)</span>` : ""}
         </div>
         <div class="row" style="gap:6px;">
+          <button type="button" id="s7BtnToggleStyled">${styled ? "Styled Cards" : "Plain UI"}</button>
           <button type="button" id="s7BtnToggleSettings">${s7State.showSettings ? "Hide Settings" : "Link & Colour Settings"}</button>
           <button type="button" id="s7BtnRandom" class="primary">Random Valid 7</button>
           <button type="button" id="s7BtnClear">Clear</button>
@@ -506,11 +554,11 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
 
     ${settingsPanelHtml}
 
-    <div class="grid-2" style="grid-template-columns:minmax(420px,1.25fr) minmax(340px,1fr);align-items:start;">
+    <div class="s7-layout">
       <div>
         <div class="panel" style="padding:10px;">
-          <div style="position:relative;width:100%;aspect-ratio:800/520;background:#f4f7fa;border:1px solid var(--border);overflow:hidden;">
-            <svg viewBox="0 0 800 520" style="position:absolute;inset:0;width:100%;height:100%;z-index:1;">
+          <div class="s7-pitch ${styled ? "s7-pitch-styled" : ""}">
+            <svg class="s7-pitch-svg" viewBox="0 0 ${vb.w} ${vb.h}" preserveAspectRatio="none">
               ${svgLinesHtml}
             </svg>
             ${slotsHtml}
@@ -695,6 +743,11 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
     s7State.picker.season = "All";
     s7State.picker.team = "All";
     s7State.picker.gkOnly = false;
+    rerender();
+  });
+
+  document.getElementById("s7BtnToggleStyled")?.addEventListener("click", () => {
+    setStyledCardsEnabled(!getStyledCardsEnabled());
     rerender();
   });
 

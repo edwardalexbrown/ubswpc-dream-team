@@ -26,9 +26,15 @@ import {
   formatDayKey,
 } from "../engine/index.js";
 import { runEngineTests } from "../engine/tests.js";
+import { LAB_TIERS } from "./card-renderer.js";
 import { renderCardLabTab } from "./card-lab.js";
 import { renderStarting7Tab } from "./starting7.js";
-import { renderBattleMobileTab } from "./battle-mobile.js";
+import {
+  renderBattleMobileTab,
+  renderDraftOfferCardHtml,
+  renderDraftPickedDeckHtml,
+} from "./battle-mobile.js";
+import { getStyledCardsEnabled } from "./card-designs.js";
 import {
   renderDevInventoryBar,
   renderCampaignATab,
@@ -444,36 +450,71 @@ function renderSetupPanel() {
 function renderBlindDraftView() {
   const d = appState.draftState;
   const cfg = getRuntimeConfig();
-  const pickedCards = d.pickedIds.map((id) => appState.cardsById.get(id));
-  const offerCards = d.currentOffer.map((id) => appState.cardsById.get(id));
+  const styled = getStyledCardsEnabled();
+  const pickedCards = d.pickedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
+  const offerCards = d.currentOffer.map((id) => appState.cardsById.get(id)).filter(Boolean);
 
-  const offerHtml = offerCards
-    .map((rawCard) => {
-      const card = sanitizeCard(rawCard, { revealStats: appState.setup.revealOwnStats });
-      const previewHand = [...pickedCards, rawCard];
-      const overview = getCardChemistryOverview(rawCard, previewHand, appState.statMeta, appState.chemistryData, cfg);
-      return `
-        <div class="panel">
-          <div><strong>${esc(card.name)}</strong></div>
-          <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
-          <div class="muted" style="margin:6px 0;">With drafted hand: ${formatChemSummary(overview)}</div>
-          ${renderCardStatsBlock(card)}
-          <div style="margin-top:8px;">
-            <button class="primary btn-draft-pick" data-card-id="${esc(card.id)}">Draft Card</button>
+  let offersSectionHtml = "";
+  let pickedSectionHtml = "";
+
+  if (styled) {
+    const gridCls = offerCards.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid";
+    const cardsHtml = offerCards
+      .map((rawCard) => {
+        const devStats = appState.setup.revealOwnStats
+          ? renderCardStatsBlock(sanitizeCard(rawCard, { revealStats: true }))
+          : "";
+        return renderDraftOfferCardHtml(rawCard, {
+          pickedCards,
+          statMeta: appState.statMeta,
+          chemistryData: appState.chemistryData,
+          config: cfg,
+          revealOwnStats: appState.setup.revealOwnStats,
+          buttonClass: "btn-draft-pick",
+          buttonLabel: "Draft Card",
+          extraStatsHtml: devStats,
+        });
+      })
+      .join("");
+    offersSectionHtml = `<div class="${gridCls}">${cardsHtml}</div>`;
+    pickedSectionHtml = renderDraftPickedDeckHtml(pickedCards, {
+      statMeta: appState.statMeta,
+      chemistryData: appState.chemistryData,
+      config: cfg,
+      emptyText: "No cards drafted yet.",
+    });
+  } else {
+    const offerHtml = offerCards
+      .map((rawCard) => {
+        const card = sanitizeCard(rawCard, { revealStats: appState.setup.revealOwnStats });
+        const previewHand = [...pickedCards, rawCard];
+        const overview = getCardChemistryOverview(rawCard, previewHand, appState.statMeta, appState.chemistryData, cfg);
+        return `
+          <div class="panel">
+            <div><strong>${esc(card.name)}</strong></div>
+            <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+            <div class="muted" style="margin:6px 0;">With drafted hand: ${formatChemSummary(overview)}</div>
+            ${renderCardStatsBlock(card)}
+            <div style="margin-top:8px;">
+              <button class="primary btn-draft-pick" data-card-id="${esc(card.id)}">Draft Card</button>
+            </div>
           </div>
-        </div>
-      `;
-    })
-    .join("");
+        `;
+      })
+      .join("");
 
-  const pickedHtml = pickedCards.length
-    ? pickedCards
-        .map((c) => {
-          const ov = getCardChemistryOverview(c, pickedCards, appState.statMeta, appState.chemistryData, cfg);
-          return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
-        })
-        .join("")
-    : `<li class="muted">No cards drafted yet.</li>`;
+    const pickedHtml = pickedCards.length
+      ? pickedCards
+          .map((c) => {
+            const ov = getCardChemistryOverview(c, pickedCards, appState.statMeta, appState.chemistryData, cfg);
+            return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
+          })
+          .join("")
+      : `<li class="muted">No cards drafted yet.</li>`;
+
+    offersSectionHtml = `<div class="grid-3" style="margin-top:10px;">${offerHtml}</div>`;
+    pickedSectionHtml = `<ol>${pickedHtml}</ol>`;
+  }
 
   return `
     <div class="panel">
@@ -482,9 +523,9 @@ function renderBlindDraftView() {
         <button id="btnAutoDraft">Auto-Draft Remaining</button>
       </div>
       <div class="muted">Stats are hidden during draft — use player names, tiers, seasons, GK/Captain tags, and chemistry previews.</div>
-      <div class="grid-3" style="margin-top:10px;">${offerHtml}</div>
+      ${offersSectionHtml}
       <h4 style="margin-top:12px;">Your Drafted Deck (${pickedCards.length}/${d.deckSize})</h4>
-      <ol>${pickedHtml}</ol>
+      ${pickedSectionHtml}
     </div>
   `;
 }
@@ -557,7 +598,7 @@ function renderClubSquadView() {
       <div class="row" style="margin:10px 0;">
         <input id="squadSearch" type="text" placeholder="Search player or season..." value="${esc(s.search)}" />
         <select id="squadTierFilter">
-          ${["All", "Career", "Prime", "EUSA", "Talisman", "Immortal"]
+          ${["All", ...LAB_TIERS]
             .map((t) => `<option value="${t}" ${s.tierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
             .join("")}
         </select>
@@ -1140,7 +1181,7 @@ function renderInspectorTab() {
       <div class="row" style="margin-bottom:8px;">
         <input id="insSearch" type="text" placeholder="Search player name..." value="${esc(ins.search)}" />
         <select id="insGender">${["All", "Open", "Female"].map((v) => `<option value="${v}" ${ins.gender === v ? "selected" : ""}>Pool: ${v}</option>`).join("")}</select>
-        <select id="insTier">${["All", "Career", "Prime", "EUSA", "Talisman", "Immortal"].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
+        <select id="insTier">${["All", ...LAB_TIERS].map((v) => `<option value="${v}" ${ins.tier === v ? "selected" : ""}>Tier: ${v}</option>`).join("")}</select>
         <select id="insRole">
           <option value="All" ${ins.role === "All" ? "selected" : ""}>Role: All</option>
           <option value="GK" ${ins.role === "GK" ? "selected" : ""}>GK (incl. Hybrid)</option>

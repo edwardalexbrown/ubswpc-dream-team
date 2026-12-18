@@ -1,0 +1,19 @@
+Career:    CL2|S:Any|th:8bit|bd:pix|tp:pxs|to:typ|pt:met|fr:dbl|ty:8bt|nb:cln|fx:non|si:r02|c:f7f3e6,e6dec8,e6dec8,9b1c31,18181b|el:11100101|sc:auto|nbg:auto|nfg:auto 
+
+Prime: CL2|S:Any|th:8bit|bd:pix|tp:wng|to:typ|pt:met|fr:sld|ty:8bt|nb:cln|fx:shm|si:r02|c:f7f3e6,e6dec8,4c0b17,9b1c31,4c0b17|el:11100101|sc:4c0b17|nbg:auto|nfg:4c0b17
+
+Talisman:    CL2|S:Any|th:8bit|bd:pix|tp:pxs|to:typ|pt:met|fr:dbl|ty:8bt|nb:cln|fx:non|si:r02|c:7f1428,2d050e,7f1428,b8223d,ffffff|el:11100101|sc:ededed|nbg:auto|nfg:ffffff
+
+Immortals:    CL2|S:Any|th:8bit|bd:pix|tp:fnt|to:typ|pt:met|fr:dbl|ty:8bt|nb:cln|fx:non|si:r02|c:27174f,09090b,c084fc,9333ea,f8fafc|el:11100101|sc:ededed|nbg:auto|nfg:ffffff
+
+EUSA:   CL2|S:Any|th:8bit|bd:pix|tp:wav|to:typ|pt:met|fr:sld|ty:p2p|nb:cln|fx:glt|si:r02|c:eab308,e2032c,8a6700,b8223d,ffffff|el:11100001|sc:ededed|nbg:auto|nfg:ffffff
+
+
+Cards to do:
+
+
+Debut card - Boosted first round - player that scored on their debut
+Hattrick hero - Player that scored a hattrick
+Iron man card - Player that played all / most games in a season
+Fresher card - flashback - High tier players in their freshers year. Ideally those with worse gpg than their career card
+

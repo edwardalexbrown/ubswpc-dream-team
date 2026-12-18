@@ -147,7 +147,7 @@ function indexCardsByPlayer(cards) {
   return byPlayer;
 }
 
-function selectEditionForMatch(playerCards, matchSeason, preferredTiers) {
+export function selectEditionForMatch(playerCards, matchSeason, preferredTiers) {
   for (const tier of preferredTiers) {
     if (tier === "Career") {
       const career = playerCards.find((c) => c.tier === "Career");
@@ -370,6 +370,7 @@ export function buildHistoricLadder({
       aiDifficulty,
       preferredTiers,
       deckIds: picked.deckIds,
+      rosterPlayerIds: [...(m.playerIds || [])],
       forecast,
     });
   }

@@ -25,6 +25,7 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
   - **Road to the Knockouts (RTTK):** Cup / Championship / Trophy knockout specialists (`+10%` Cup Apps + `+5%` in Campaign Final Match 6).
   - **Hat-Trick Hero:** Celebrates unexpected / lower-tier players who scored a hat-trick (`3+` goals) in a single match (e.g. Freddy Moorman; `+8%` Best Single Game & GPG).
   - **Shapeshifters:** Outfield players who played in goal for a one-off match (e.g. Conor Egan vs Exeter) as well as `hybridGKs` (no GK out-of-position penalty; valid in both GK and Outfield slots).
+  - **Import (`[Spoke 1/6]`):** Special card for exchange students. Players and their countries will be inputted manually; potential for a 3-colour card design tailored to each player's country in Stage 6.
 
 ## `[Post-Release]` (Originally pitched for Spoke 2)
 - **Daily Draft (Starting 7 Draft Mode — Deferred Post-Release):**
@@ -41,3 +42,6 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
 - **Chemistry Explainer (`[Spoke 3/6: UI]`):**
   - Add a chemistry explanation button / visual diagram in the final release showing how `0/1/2/3` links and chemistry-scaled squad stats work.
 - Separate image pool for women's cards - produce on a separate llm
+- **GPG vs Somerset Unis (Bath, UWE)** (`[Spoke 1: Data & Cards]`): New stat category / filter for Goals Per Game against Somerset universities (Bath & UWE).
+- **Power-up: Upgrade to Prime** (`[Spoke 2: VS Mode]`): Power-up that upgrades a player's active card to their `Prime` card for the round/match.
+- **Power-up: Respin Both Cards** (`[Spoke 2: VS Mode]`): Played **before reveal** to sacrifice a bad card. Both players lose their originally played card, and both cards are respinned from each player's remaining cards (the card landed on in the respin remains in the deck).

@@ -153,6 +153,85 @@ export function hasPendingMobileResult(scopeKey, match) {
   return scope.pendingResultIndex !== null && Boolean(match.history?.[scope.pendingResultIndex]);
 }
 
+function formatDraftChemCaption(overview) {
+  if (!overview || (overview.tier || 0) <= 0) {
+    return "With hand: Chem 0/3 (+0% · no link yet)";
+  }
+  const pct = Math.round((overview.pct || 0) * 100);
+  const via = overview.partnerName ? ` · ${overview.partnerName}` : "";
+  return `With hand: Chem ${overview.tier}/3 (+${pct}%${via})`;
+}
+
+/**
+ * Shared styled Draft Offer card component for desktop & mobile draft views.
+ */
+export function renderDraftOfferCardHtml(rawCard, {
+  pickedCards = [],
+  statMeta,
+  chemistryData,
+  config,
+  revealOwnStats = false,
+  buttonClass = "btn-draft-pick",
+  buttonLabel = "Draft Card",
+  extraStatsHtml = "",
+} = {}) {
+  const card = sanitizeCard(rawCard, { revealStats: revealOwnStats });
+  const ov = getCardChemistryOverview(rawCard, [...pickedCards, rawCard], statMeta, chemistryData, config);
+  const chemTier = ov?.tier || 0;
+  const chemPct = Math.round((ov?.pct || 0) * 100);
+  const chemShort = chemTier > 0 ? `${chemTier}/3 (+${chemPct}%)` : "Chem 0/3";
+  const footerHtml = revealOwnStats ? formatBattleFooterHtml(card, chemShort, chemTier) : "";
+  const cardMarkup = renderCardHtml(card, getCardDesignOpts(card), {
+    compact: false,
+    hideStats: !revealOwnStats,
+    footerHtml,
+    cardClass: "dt-draft-card",
+    wrapClass: "dt-draft-card-wrap",
+  });
+
+  return `
+    <div class="dt-draft-slot">
+      <button type="button" class="dt-draft-pick-btn ${esc(buttonClass)}" data-card-id="${esc(card.id)}" title="Draft ${esc(card.name)}">
+        ${cardMarkup}
+      </button>
+      <div class="dt-draft-chem">${esc(formatDraftChemCaption(ov))}</div>
+      ${extraStatsHtml ? `<div class="dt-draft-dev-stats">${extraStatsHtml}</div>` : ""}
+    </div>
+  `;
+}
+
+/**
+ * Shared styled Picked/Drafted deck strip (static mini-cards with chemistry dots).
+ */
+export function renderDraftPickedDeckHtml(pickedCards, {
+  statMeta,
+  chemistryData,
+  config,
+  lockFirstGk = false,
+  emptyText = "No cards drafted yet.",
+} = {}) {
+  if (!Array.isArray(pickedCards) || pickedCards.length === 0) {
+    return `<div class="muted">${esc(emptyText)}</div>`;
+  }
+  const items = pickedCards.map((card, idx) => {
+    const ov = getCardChemistryOverview(card, pickedCards, statMeta, chemistryData, config);
+    const isGkLocked = lockFirstGk && idx === 0;
+    const tagText = `#${idx + 1}${isGkLocked ? " · GK" : ""}`;
+    return `
+      <div class="dt-picked-slot">
+        ${renderMiniCardTopHtml(card, getCardDesignOpts(card), {
+          selected: false,
+          isStatic: true,
+          chemTier: ov?.tier || 0,
+          chemPct: ov?.pct || 0,
+        })}
+        <div class="dt-picked-tag ${isGkLocked ? "dt-picked-tag-gk" : ""}">${esc(tagText)}</div>
+      </div>
+    `;
+  }).join("");
+  return `<div class="dt-picked-grid">${items}</div>`;
+}
+
 function esc(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -653,7 +732,6 @@ function renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCard
         </button>
         ${devStatPill}
         <div class="bm-staged-styled-actions">
-          <button type="button" class="primary bm-submit-pill-btn" data-bm-action="submit-staged">Tap card to submit</button>
           <button type="button" class="bm-unstage-btn" data-bm-action="unstage">Cancel</button>
         </div>
       </div>
@@ -719,13 +797,10 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
     });
 
     return `
-      <div class="bm-clash-stack bm-clash-stack-styled">
+      <div class="bm-clash-stack bm-clash-stack-styled" data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap either card for ${isMatchFinished ? "Match Summary" : "Next Round"}">
         ${oppCardHtml}
         ${youCardHtml}
         ${tieNote}
-        <button type="button" data-bm-action="next-round" class="primary bm-next-btn">
-          ${isMatchFinished ? "Match Summary" : "Next Round"}
-        </button>
       </div>
     `;
   }
@@ -746,7 +821,7 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       : `<span class="badge badge-err">LOST</span>`;
 
   return `
-    <div class="bm-clash-stack">
+    <div class="bm-clash-stack" data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap either card for ${isMatchFinished ? "Match Summary" : "Next Round"}">
       <div class="bm-result-card ${oppCls}">
         <div class="bm-result-head">
           <span class="bm-result-who">Opponent</span>
@@ -770,9 +845,6 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       </div>
 
       ${tieNote}
-      <button type="button" data-bm-action="next-round" class="primary bm-next-btn">
-        ${isMatchFinished ? "Match Summary" : "Next Round"}
-      </button>
     </div>
   `;
 }
@@ -1543,7 +1615,12 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
 
   let offersContainerHtml = "";
   if (styledCards) {
-    const gridCls = offerCards.length <= 2 ? "bm-draft-grid bm-draft-grid-2" : "bm-draft-grid bm-draft-grid-3";
+    const gridCls =
+      offerCards.length <= 2
+        ? "bm-draft-grid bm-draft-grid-2"
+        : offerCards.length === 3
+          ? "bm-draft-grid bm-draft-grid-3"
+          : "bm-draft-grid";
     const cardsHtml = offerCards.map((raw) => {
       const card = sanitizeCard(raw, { revealStats: mobileTabState.revealOwnStats });
       const ov = getCardChemistryOverview(raw, [...pickedCards, raw], ctx.statMeta, ctx.chemistryData, cfg);

@@ -351,6 +351,28 @@ export function chooseCategory(state, player, statKey) {
   };
 }
 
+function getEffectiveBattleStat(card, category, state, config) {
+  const raw = card?.stats?.[category];
+  if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
+    return raw;
+  }
+  let val = Number(raw);
+  if (card?.tier === "Hattrick Hero" && category === "gpg") {
+    val = 3;
+  }
+  const roundNum = state?.currentRound?.roundNumber;
+  const isDebutActive = card?.tier === "Debut" && roundNum === 1;
+  const isIronManActive = card?.tier === "Iron Man" && roundNum === state?.deckSize;
+  if (isDebutActive || isIronManActive) {
+    if (config?.percentCappedStats?.includes(category)) {
+      val = val + (100 - val) / 2;
+    } else {
+      val = val * 2;
+    }
+  }
+  return val;
+}
+
 function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const { category } = state.currentRound;
   const meta = statMeta[category];
@@ -370,8 +392,8 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const chemA = handChemA.byCardId[cardA.id] || getCardAdjacencyChemistry(cardA, handACards, chemistry, cfgA);
   const chemB = handChemB.byCardId[cardB.id] || getCardAdjacencyChemistry(cardB, handBCards, chemistry, cfgB);
 
-  const scoreObjA = computeBattleScore(cardA.stats?.[category], category, statMeta, chemA.pct, cfgA);
-  const scoreObjB = computeBattleScore(cardB.stats?.[category], category, statMeta, chemB.pct, cfgB);
+  const scoreObjA = computeBattleScore(getEffectiveBattleStat(cardA, category, state, cfgA), category, statMeta, chemA.pct, cfgA);
+  const scoreObjB = computeBattleScore(getEffectiveBattleStat(cardB, category, state, cfgB), category, statMeta, chemB.pct, cfgB);
 
   let winner = compareBattleScores(scoreObjA.battleScore, scoreObjB.battleScore, meta.direction);
   let antiStallTiebreakStat = null;
@@ -380,8 +402,8 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   if (winner === "tie" && state.currentRound.guaranteedWinnerMode) {
     for (const secStat of SECONDARY_TIEBREAK_STATS) {
       if (!statMeta[secStat]) continue;
-      const bA = computeBattleScore(cardA.stats?.[secStat], secStat, statMeta, chemA.pct, cfgA);
-      const bB = computeBattleScore(cardB.stats?.[secStat], secStat, statMeta, chemB.pct, cfgB);
+      const bA = computeBattleScore(getEffectiveBattleStat(cardA, secStat, state, cfgA), secStat, statMeta, chemA.pct, cfgA);
+      const bB = computeBattleScore(getEffectiveBattleStat(cardB, secStat, state, cfgB), secStat, statMeta, chemB.pct, cfgB);
       const res = compareBattleScores(bA.battleScore, bB.battleScore, statMeta[secStat].direction);
       if (res !== "tie") {
         winner = res;
@@ -736,7 +758,7 @@ export function getPublicMatchView(
         getCardAdjacencyChemistry(card, handCards, chemistry, sideCfg);
       const activeBattle =
         revealStatsFlag && activeCat
-          ? computeBattleScore(card.stats?.[activeCat], activeCat, statMeta, chem.pct, sideCfg)
+          ? computeBattleScore(getEffectiveBattleStat(card, activeCat, state, sideCfg), activeCat, statMeta, chem.pct, sideCfg)
           : null;
 
       return {

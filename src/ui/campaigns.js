@@ -27,6 +27,8 @@ import {
   useCampaignATacticalSub,
   playCampaignACard,
   advanceCampaignAFromPostMatch,
+  spinCampaignAPostWinRoster,
+  resolveCampaignAPostWinSpin,
   getCampaignAShopState,
   buyCampaignAShopRespin,
   buyCampaignAShopRarity,
@@ -55,7 +57,11 @@ import {
   getMobileViewportPreset,
   setMobileViewportPreset,
   mountEmbeddedMobileBattle,
+  renderDraftOfferCardHtml,
+  renderDraftPickedDeckHtml,
 } from "./battle-mobile.js";
+import { getStyledCardsEnabled, getCardDesignOpts } from "./card-designs.js";
+import { LAB_TIERS, renderCardHtml } from "./card-renderer.js";
 
 let campaignBattleViewMode = "mobile"; // "mobile" | "table"
 const tableArrangeSel = { campA: null, campB: null, campC: null };
@@ -534,7 +540,7 @@ export function renderDevInventoryBar(container, ctx) {
         <div class="row" style="margin-bottom:8px;">
           <input id="colSearch" type="text" placeholder="Search card or player..." value="${esc(devState.collectionSearch)}" />
           <select id="colTierFilter">
-            ${["All", "Career", "Prime", "EUSA", "Talisman", "Immortal"]
+            ${["All", ...LAB_TIERS]
               .map((t) => `<option value="${t}" ${devState.collectionTierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
               .join("")}
           </select>
@@ -781,6 +787,7 @@ function getDefaultDevSettingsA() {
     chemDrillCost: 3,
     benchUpgradeCost: 2,
     aiDifficultyOverride: "escalating",
+    chemistryMode: "current",
     maxLives: 1,
   };
 }
@@ -791,6 +798,7 @@ function buildCampaignAConfigFromDev(ctx) {
   const weight = s.firstTeamBalance === "natural" ? null : Number(s.firstTeamBalance) / 100;
   return {
     ...base,
+    chemistryMode: s.chemistryMode || "current",
     campaign: {
       ...base.campaign,
       campaignAFirstTeamWeight: weight,
@@ -803,6 +811,7 @@ function buildCampaignAConfigFromDev(ctx) {
       campaignAMaxTacticalSubs: Math.max(0, Number(s.maxTacticalSubs ?? 1)),
       socialSkipCost: Math.max(0, Number(s.socialSkipCost ?? 2)),
       campaignAAiDifficultyOverride: s.aiDifficultyOverride || "escalating",
+      campaignAChemistryMode: s.chemistryMode || "current",
       campaignAMaxLives: Math.max(1, Number(s.maxLives) || 1),
       shopCosts: {
         ...base.campaign.shopCosts,
@@ -879,6 +888,13 @@ function renderCampaignADevSettingsHtml(cs) {
               <option value="campaign_hard" ${s.aiDifficultyOverride === "campaign_hard" ? "selected" : ""}>All Hard</option>
             </select>
           </label>
+          <label class="field" style="gap:3px;">
+            <span>Chemistry Mode</span>
+            <select id="devAChemMode" class="select">
+              <option value="current" ${(s.chemistryMode || "current") === "current" ? "selected" : ""}>Current System</option>
+              <option value="career_all" ${s.chemistryMode === "career_all" ? "selected" : ""}>Career-All Links</option>
+            </select>
+          </label>
         </div>
 
         <div class="row">
@@ -917,6 +933,7 @@ function bindCampaignADevSettingsEvents(cs, ctx) {
   bindVal("devATacSubs", "maxTacticalSubs", Number);
   bindVal("devALives", "maxLives", Number);
   bindVal("devAAiDiff", "aiDifficultyOverride");
+  bindVal("devAChemMode", "chemistryMode");
   bindVal("devASocialCost", "socialSkipCost", Number);
   bindVal("devARespinCost", "respinCost", Number);
   bindVal("devAPrimeCost", "rarityPrimeCost", Number);
@@ -1029,46 +1046,87 @@ export function renderCampaignATab(container, ctx) {
 
   if (run.phase === "draft") {
     const d = run.draftState;
-    const pickedCards = d.pickedIds.map((id) => cardsById.get(id));
-    const offerCards = d.currentOffer.map((id) => cardsById.get(id));
-    const offerHtml = offerCards
-      .map((raw) => {
-        const card = sanitizeCard(raw, { revealStats: setup.revealOwnStats });
-        const ov = getCardChemistryOverview(raw, [...pickedCards, raw], statMeta, chemistryData, run.config);
-        return `
-          <div class="panel">
-            <div><strong>${esc(card.name)}</strong></div>
-            <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
-            <div class="muted" style="margin:4px 0;">With starters: ${formatChemSummary(ov)}</div>
-            ${renderStatsGrid(card, statMeta)}
-            <div style="margin-top:8px;"><button class="primary campA-draft-pick" data-card-id="${esc(card.id)}">Draft Starter</button></div>
-          </div>
-        `;
-      })
-      .join("");
-
+    const styled = getStyledCardsEnabled();
+    const pickedCards = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+    const offerCards = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
     const benchCount = run.config.campaign.campaignABenchSize ?? 3;
     const offerCount = d.offerSize || 3;
     const isGkPick = d.pickedIds.length === 0;
     const draftHeading = isGkPick
       ? `Draft Day (Day 1) — Pick 1 of 7: Goalkeeper (1-of-2 GK · Locked Slot)`
       : `Draft Day (Day 1) — Outfield Pick ${d.pickedIds.length + 1} of 7 (1-of-${offerCount}, Pure GKs Excluded)`;
+
+    let offersHtml = "";
+    let pickedHtml = "";
+    if (styled) {
+      const gridCls = offerCards.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid";
+      offersHtml = `
+        <div class="${gridCls}">
+          ${offerCards
+            .map((raw) =>
+              renderDraftOfferCardHtml(raw, {
+                pickedCards,
+                statMeta,
+                chemistryData,
+                config: run.config,
+                revealOwnStats: setup.revealOwnStats,
+                buttonClass: "campA-draft-pick",
+                buttonLabel: isGkPick ? "Draft GK" : "Draft Starter",
+                extraStatsHtml: setup.revealOwnStats
+                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
+                  : "",
+              })
+            )
+            .join("")}
+        </div>
+      `;
+      pickedHtml = renderDraftPickedDeckHtml(pickedCards, {
+        statMeta,
+        chemistryData,
+        config: run.config,
+        lockFirstGk: true,
+        emptyText: "None drafted yet.",
+      });
+    } else {
+      offersHtml = `
+        <div class="grid-3" style="margin-top:10px;">
+          ${offerCards
+            .map((raw) => {
+              const card = sanitizeCard(raw, { revealStats: setup.revealOwnStats });
+              const ov = getCardChemistryOverview(raw, [...pickedCards, raw], statMeta, chemistryData, run.config);
+              return `
+                <div class="panel">
+                  <div><strong>${esc(card.name)}</strong></div>
+                  <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+                  <div class="muted" style="margin:4px 0;">With starters: ${formatChemSummary(ov)}</div>
+                  ${renderStatsGrid(card, statMeta)}
+                  <div style="margin-top:8px;"><button class="primary campA-draft-pick" data-card-id="${esc(card.id)}">Draft Starter</button></div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+      pickedHtml = `<ol>${pickedCards.map((c, idx) => `<li><strong>${esc(c.name)}</strong> ${idx === 0 ? '<span class="badge badge-gk">GK Locked</span> ' : ""}${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
+    }
+
     bodyHtml = `
       <div class="panel">
         <div class="row" style="justify-content:space-between;">
           <h3>${draftHeading}</h3>
           <button id="btnCampAAutoDraft">Auto-Draft Starters${benchCount > 0 ? ` + Deal ${benchCount} Subs` : ""}</button>
         </div>
-        <div class="grid-3" style="margin-top:10px;">${offerHtml}</div>
+        ${offersHtml}
         <h4 style="margin-top:10px;">Drafted Starters (${pickedCards.length}/7)</h4>
-        <ol>${pickedCards.map((c, idx) => `<li><strong>${esc(c.name)}</strong> ${idx === 0 ? '<span class="badge badge-gk">GK Locked</span> ' : ""}${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>
+        ${pickedHtml}
       </div>
     `;
   } else if (run.phase === "pre_match") {
     const sc = getCampaignAScoutingForecast(run, ctx.cardsData, chemistryData);
     const starters = run.starterIds.map((id) => cardsById.get(id)).filter(Boolean);
-    const gkStarter = starters[0];
-    const swappableStarters = starters.slice(1);
+    const gkId = run.gkCardId || run.starterIds[0];
+    const gkStarter = cardsById.get(gkId) || starters[0];
+    const swappableStarters = starters.filter((c) => c.id !== gkId);
     const bench = run.benchIds.map((id) => cardsById.get(id)).filter(Boolean);
     const tacCount = run.config.campaign.campaignAMaxTacticalSubs ?? 1;
 
@@ -1141,6 +1199,124 @@ export function renderCampaignATab(container, ctx) {
   } else if (run.phase === "post_match") {
     const ms = run.lastMatchSummary;
     const nextNode = run.calendar.nodes[run.nodeIndex + 1];
+    const spin = run.pendingPostWinSpin;
+    const spinPendingChoice = spin?.status === "spun";
+
+    let spinPanelHtml = "";
+    if (spin?.status === "ready") {
+      spinPanelHtml = `
+        <div class="panel" style="border-color:var(--accent);">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h4 style="margin:0;">Post-Win Roster Spin (Campaign A Reward)</h4>
+              <div class="muted">
+                Spin <strong>1</strong> random eligible player from <strong>${esc(spin.opponentName)}</strong>'s full
+                <strong>${spin.rosterSize}</strong>-player match sheet (${spin.eligibleCardIds.length} new eligible, duplicates excluded).
+              </div>
+            </div>
+            <button id="btnCampAPostWinSpin" class="primary">Spin Beaten Roster</button>
+          </div>
+        </div>
+      `;
+    } else if (spin?.status === "spun" && spin.spunCardId) {
+      const rawSpun = cardsById.get(spin.spunCardId);
+      const spunCard = sanitizeCard(rawSpun, { revealStats: setup.revealOwnStats });
+      const squadCards = [...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id)).filter(Boolean);
+      const ov = getCardChemistryOverview(rawSpun, [...squadCards, rawSpun], statMeta, chemistryData, run.config);
+      const gkId = run.gkCardId || run.starterIds[0];
+      const replaceableIds = spin.spunIsPureGk
+        ? [gkId].filter(Boolean)
+        : spin.spunIsGk
+          ? [...run.starterIds, ...run.benchIds]
+          : [...run.starterIds.filter((id) => id !== gkId), ...run.benchIds];
+      const replaceableCards = replaceableIds.map((id) => cardsById.get(id)).filter(Boolean);
+
+      let cardPreviewHtml = "";
+      if (getStyledCardsEnabled()) {
+        const chemTier = ov?.tier || 0;
+        const chemPct = Math.round((ov?.pct || 0) * 100);
+        const chemShort = chemTier > 0 ? `Chem ${chemTier}/3 (+${chemPct}%)` : "Chem 0/3";
+        cardPreviewHtml = `
+          <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin-top:8px;">
+            <div>
+              ${renderCardHtml(spunCard, getCardDesignOpts(spunCard), {
+                compact: false,
+                hideStats: !setup.revealOwnStats,
+                footerHtml: `<span class="cl-battle-chem">${esc(chemShort)}</span>`,
+                cardClass: "dt-draft-card",
+                wrapClass: "dt-draft-card-wrap",
+              })}
+            </div>
+            <div style="flex:1 1 240px;">
+              <div><strong>${esc(spunCard.name)}</strong> ${roleBadgesHtml(spunCard)}</div>
+              <div class="muted" style="margin-top:4px;">With squad: ${formatChemSummary(ov)}</div>
+              ${setup.revealOwnStats ? renderStatsGrid(spunCard, statMeta) : `<div class="muted" style="margin-top:4px;">Stats hidden (enable Dev: Reveal Own Stats to inspect).</div>`}
+            </div>
+          </div>
+        `;
+      } else {
+        cardPreviewHtml = `
+          <div class="panel" style="margin-top:8px;">
+            <div><strong>${esc(spunCard.name)}</strong> ${roleBadgesHtml(spunCard)}</div>
+            <div class="muted" style="margin:4px 0;">With squad: ${formatChemSummary(ov)}</div>
+            ${renderStatsGrid(spunCard, statMeta)}
+          </div>
+        `;
+      }
+
+      const originBadge = spin.spunFromOpponentHand
+        ? `<span class="badge">In Opponent's Hand</span>`
+        : `<span class="badge badge-ok">Off Opponent's Match Sheet</span>`;
+      const gkHint = spin.spunIsPureGk
+        ? `<span class="badge badge-gk">Pure GK — Can only replace GK slot (#1)</span>`
+        : spin.spunIsGk
+          ? `<span class="badge badge-gk">Hybrid GK — Can replace GK or any Outfield/Bench slot</span>`
+          : `<span class="badge">Outfield — GK slot (#1) stays locked</span>`;
+
+      spinPanelHtml = `
+        <div class="alert">
+          <div class="row" style="justify-content:space-between;">
+            <h4 style="margin:0;">Roster Spin Result: ${esc(spunCard.name)}</h4>
+            <div class="row">${originBadge}${gkHint}</div>
+          </div>
+          ${cardPreviewHtml}
+          <div class="row" style="margin-top:10px;">
+            <label>Swap into squad (replaces):
+              <select id="campAPostWinReplace">
+                ${replaceableCards
+                  .map((c) => {
+                    const slotLbl = c.id === gkId ? "GK · Locked" : run.starterIds.includes(c.id) ? "Starter" : "Sub";
+                    return `<option value="${esc(c.id)}">${esc(c.name)} (${slotLbl} · ${esc(c.tier)})</option>`;
+                  })
+                  .join("")}
+              </select>
+            </label>
+            <button id="btnCampAPostWinSwap" class="primary" ${replaceableCards.length === 0 ? "disabled" : ""}>Swap Into Squad</button>
+            <button id="btnCampAPostWinSkip">Skip / Keep Squad</button>
+          </div>
+        </div>
+      `;
+    } else if (spin?.status === "resolved" && run.lastPostWinSpinOutcome) {
+      const out = run.lastPostWinSpinOutcome;
+      const spunName = cardsById.get(out.spunCardId)?.name || out.spunCardId;
+      const repName = out.replacedCardId ? cardsById.get(out.replacedCardId)?.name || out.replacedCardId : "";
+      spinPanelHtml = `
+        <div class="panel">
+          <strong>Post-Win Roster Spin:</strong> ${
+            out.decision === "swap"
+              ? `Swapped in <strong>${esc(spunName)}</strong> for <strong>${esc(repName)}</strong> (${esc(out.slotType === "bench" ? "Bench" : out.slotType === "gk" ? "GK" : "Starter")}).`
+              : `Skipped <strong>${esc(spunName)}</strong> and kept your current squad.`
+          }
+        </div>
+      `;
+    } else if (spin?.status === "empty") {
+      spinPanelHtml = `
+        <div class="panel muted">
+          <strong>Post-Win Roster Spin:</strong> All players on ${esc(spin.opponentName)}'s match sheet are already in your squad — spin skipped automatically.
+        </div>
+      `;
+    }
+
     bodyHtml = `
       <div class="panel">
         <h3>Match ${ms.matchNumber} Won! (${ms.score.A}–${ms.score.B} vs ${esc(ms.opponentName)})</h3>
@@ -1148,8 +1324,10 @@ export function renderCampaignATab(container, ctx) {
           <span class="badge badge-ok">+${run.config.campaign.bucsPointsPerWin} BUCS Points (Run Total: ${run.bucsPoints})</span>
           <span class="badge badge-ok">+1 Campaign Pack added to Inventory</span>
         </div>
-        <button id="btnCampANextNode" class="primary">Continue to ${esc(nextNode?.label || "Next Day")}</button>
+        <button id="btnCampANextNode" class="primary" ${spinPendingChoice ? "disabled" : ""}>Continue to ${esc(nextNode?.label || "Next Day")}</button>
+        ${spinPendingChoice ? `<span class="muted" style="margin-left:8px;">Swap or skip your spun player before continuing.</span>` : ""}
       </div>
+      ${spinPanelHtml}
       ${renderForecastComparisonHtml(`Post-Match Squad Comparison`, run.ladder[run.matchIndex], ms.comparison)}
     `;
   } else if (run.phase === "training") {
@@ -1175,9 +1353,10 @@ export function renderCampaignATab(container, ctx) {
         `;
       } else if (p.type === "rarity_placement") {
         const newC = sanitizeCard(cardsById.get(p.candidateCardId), { revealStats: setup.revealOwnStats });
+        const gkId = run.gkCardId || run.starterIds[0];
         const replaceable = p.candidateIsGk
           ? allSquad
-          : allSquad.filter((c) => c.id !== run.starterIds[0]);
+          : allSquad.filter((c) => c.id !== gkId);
         pendingHtml = `
           <div class="alert">
             <h4>${esc(p.rarity)} Trial Card Drawn: ${esc(newC.name)}</h4>
@@ -1185,7 +1364,7 @@ export function renderCampaignATab(container, ctx) {
             <div class="row" style="margin-top:8px;">
               <label>Replace squad card:
                 <select id="shopRarityReplace">
-                  ${replaceable.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${c.id === run.starterIds[0] ? "GK · Locked" : run.starterIds.includes(c.id) ? "Starter" : "Sub"} · ${esc(c.tier)})</option>`).join("")}
+                  ${replaceable.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${c.id === gkId ? "GK · Locked" : run.starterIds.includes(c.id) ? "Starter" : "Sub"} · ${esc(c.tier)})</option>`).join("")}
                 </select>
               </label>
               <button id="btnShopRarityPlace" class="primary">Add to Squad</button>
@@ -1453,6 +1632,22 @@ export function renderCampaignATab(container, ctx) {
     });
   });
 
+  document.getElementById("btnCampAPostWinSpin")?.addEventListener("click", () => {
+    cs.runA = spinCampaignAPostWinRoster(cs.runA, ctx.cardsData);
+    ctx.onRender();
+  });
+  document.getElementById("btnCampAPostWinSwap")?.addEventListener("click", () => {
+    const replaceCardId = document.getElementById("campAPostWinReplace")?.value;
+    if (replaceCardId) {
+      cs.runA = resolveCampaignAPostWinSpin(cs.runA, { replaceCardId });
+      ctx.onRender();
+    }
+  });
+  document.getElementById("btnCampAPostWinSkip")?.addEventListener("click", () => {
+    cs.runA = resolveCampaignAPostWinSpin(cs.runA, { skip: true });
+    ctx.onRender();
+  });
+
   document.getElementById("btnCampANextNode")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
@@ -1612,14 +1807,31 @@ export function renderCampaignBTab(container, ctx) {
 
   if (run.phase === "draft") {
     const d = run.draftState;
-    const picked = d.pickedIds.map((id) => cardsById.get(id));
-    const offers = d.currentOffer.map((id) => cardsById.get(id));
-    bodyHtml = `
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;">
-          <h3>Collection Draft Block #${run.draftBlock} — Pick ${d.pickedIds.length + 1} of 5 (1-of-2, No GK Guarantee)</h3>
-          <button id="btnCampBAutoDraft">Auto-Draft 5-Card Team</button>
+    const styled = getStyledCardsEnabled();
+    const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+    const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
+    const offersHtml = styled
+      ? `
+        <div class="dt-draft-grid">
+          ${offers
+            .map((raw) =>
+              renderDraftOfferCardHtml(raw, {
+                pickedCards: picked,
+                statMeta,
+                chemistryData,
+                config: run.config,
+                revealOwnStats: setup.revealOwnStats,
+                buttonClass: "campB-draft-pick",
+                buttonLabel: "Draft Card",
+                extraStatsHtml: setup.revealOwnStats
+                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
+                  : "",
+              })
+            )
+            .join("")}
         </div>
+      `
+      : `
         <div class="grid-2" style="margin-top:10px;">
           ${offers
             .map((raw) => {
@@ -1636,8 +1848,25 @@ export function renderCampaignBTab(container, ctx) {
             })
             .join("")}
         </div>
+      `;
+    const pickedHtml = styled
+      ? renderDraftPickedDeckHtml(picked, {
+          statMeta,
+          chemistryData,
+          config: run.config,
+          emptyText: "None selected yet.",
+        })
+      : `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None selected yet.</li>'}</ol>`;
+
+    bodyHtml = `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h3>Collection Draft Block #${run.draftBlock} — Pick ${d.pickedIds.length + 1} of 5 (1-of-2, No GK Guarantee)</h3>
+          <button id="btnCampBAutoDraft">Auto-Draft 5-Card Team</button>
+        </div>
+        ${offersHtml}
         <h4 style="margin-top:10px;">Active 5-Card Team (${picked.length}/5)</h4>
-        <ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None selected yet.</li>'}</ol>
+        ${pickedHtml}
       </div>
     `;
   } else if (run.phase === "pre_match") {
@@ -1853,20 +2082,31 @@ export function renderCampaignCTab(container, ctx) {
 
   if (run && run.phase === "draft") {
     const d = run.draftState;
-    const picked = d.pickedIds.map((id) => cardsById.get(id));
-    const offers = d.currentOffer.map((id) => cardsById.get(id));
-    bodyHtml = `
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;">
-          <h3>Daily Blind Draft — Pick ${d.pickedIds.length + 1} of 7 (${esc(f.pool)} Pool)</h3>
-          <div class="row">
-            <button id="btnCampCAutoDraft">Auto-Draft &amp; Start Match</button>
-            <button id="btnCampCSim40">Dev Sim: 4–0</button>
-            <button id="btnCampCSim42">Dev Sim: 4–2</button>
-            <button id="btnCampCSim34">Dev Sim: 3–4</button>
-            <button id="btnCampCSim14">Dev Sim: 1–4</button>
-          </div>
+    const styled = getStyledCardsEnabled();
+    const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+    const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
+    const offersHtml = styled
+      ? `
+        <div class="${offers.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid"}">
+          ${offers
+            .map((raw) =>
+              renderDraftOfferCardHtml(raw, {
+                pickedCards: picked,
+                statMeta,
+                chemistryData,
+                config: run.config,
+                revealOwnStats: setup.revealOwnStats,
+                buttonClass: "campC-draft-pick",
+                buttonLabel: "Draft Card",
+                extraStatsHtml: setup.revealOwnStats
+                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
+                  : "",
+              })
+            )
+            .join("")}
         </div>
+      `
+      : `
         <div class="grid-3" style="margin-top:10px;">
           ${offers
             .map((raw) => {
@@ -1883,8 +2123,31 @@ export function renderCampaignCTab(container, ctx) {
             })
             .join("")}
         </div>
+      `;
+    const pickedHtml = styled
+      ? renderDraftPickedDeckHtml(picked, {
+          statMeta,
+          chemistryData,
+          config: run.config,
+          emptyText: "None drafted yet.",
+        })
+      : `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
+
+    bodyHtml = `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h3>Daily Blind Draft — Pick ${d.pickedIds.length + 1} of 7 (${esc(f.pool)} Pool)</h3>
+          <div class="row">
+            <button id="btnCampCAutoDraft">Auto-Draft &amp; Start Match</button>
+            <button id="btnCampCSim40">Dev Sim: 4–0</button>
+            <button id="btnCampCSim42">Dev Sim: 4–2</button>
+            <button id="btnCampCSim34">Dev Sim: 3–4</button>
+            <button id="btnCampCSim14">Dev Sim: 1–4</button>
+          </div>
+        </div>
+        ${offersHtml}
         <h4 style="margin-top:10px;">Drafted Deck (${picked.length}/7)</h4>
-        <ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>
+        ${pickedHtml}
       </div>
     `;
   } else if (showMatchC) {

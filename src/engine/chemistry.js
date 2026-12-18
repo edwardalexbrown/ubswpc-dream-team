@@ -69,10 +69,15 @@ export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
   }
 
   const config = mergeConfig(rawConfig);
+  const pair = getPairData(chemistry, cardA.playerId, cardB.playerId);
   const seasonsA = getActiveSeasons(cardA);
   const seasonsBSet = new Set(getActiveSeasons(cardB));
-  const overlapSeasons = seasonsA.filter((s) => seasonsBSet.has(s));
-  const pair = getPairData(chemistry, cardA.playerId, cardB.playerId);
+  const overlapSeasons =
+    config.chemistryMode === "career_all" && pair?.bySeason
+      ? Object.keys(pair.bySeason)
+      : config.chemistryMode === "career_all" && Array.isArray(pair?.s)
+        ? pair.s
+        : seasonsA.filter((s) => seasonsBSet.has(s));
 
   let m = 0;
   let bothScoredGames = 0;
@@ -154,18 +159,20 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
   const config = mergeConfig(rawConfig);
   const bonusPerTalisman = config.captainAuraBonusTiers ?? 1;
   if (!card || !Array.isArray(remainingHand) || bonusPerTalisman <= 0) {
-    return { talismanBonusPts: 0, talismanSources: [] };
+    return { talismanBonusPts: 0, talismanMinTier: 0, talismanSources: [] };
   }
 
-  const cardSeasons = getActiveSeasons(card);
+  const cardIdx = remainingHand.findIndex((c) => c && c.id === card.id);
   const talismanSources = [];
   let talismanBonusPts = 0;
+  let talismanMinTier = 0;
 
-  for (const other of remainingHand) {
+  for (let i = 0; i < remainingHand.length; i += 1) {
+    const other = remainingHand[i];
     if (!other || other.id === card.id || other.playerId === card.playerId || !other.isCaptainCard) {
       continue;
     }
-    if (!other.season || !cardSeasons.includes(other.season)) {
+    if (!other.season) {
       continue;
     }
 
@@ -173,35 +180,34 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
     let matched = false;
     if (pair?.bySeason && typeof pair.bySeason === "object") {
       const entry = pair.bySeason[other.season];
-      matched = Boolean(
-        entry &&
-          (entry.m || 0) >= 1 &&
-          Array.isArray(entry.t) &&
-          entry.t.includes(other.team)
-      );
+      matched = Boolean(entry && (entry.m || 0) >= 1);
     } else if (pair) {
       matched = Boolean(
         (pair.m || 0) >= 1 &&
           Array.isArray(pair.s) &&
-          pair.s.includes(other.season) &&
-          Array.isArray(pair.t) &&
-          pair.t.includes(other.team)
+          pair.s.includes(other.season)
       );
     }
 
     if (matched) {
-      talismanBonusPts += bonusPerTalisman;
+      const isAdjacent = cardIdx !== -1 && Math.abs(cardIdx - i) === 1;
+      if (isAdjacent) {
+        talismanMinTier = 3;
+      } else {
+        talismanBonusPts += bonusPerTalisman;
+      }
       talismanSources.push({
         id: other.id,
         playerId: other.playerId,
         name: other.name,
         season: other.season,
         team: other.team,
+        isAdjacent,
       });
     }
   }
 
-  return { talismanBonusPts, talismanSources };
+  return { talismanBonusPts, talismanMinTier, talismanSources };
 }
 
 /**
@@ -237,10 +243,10 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
     const rightEdge = i < hand.length - 1 ? edges[i] : null;
     const leftPts = leftEdge?.pts || 0;
     const rightPts = rightEdge?.pts || 0;
-    const { talismanBonusPts, talismanSources } = evaluateTalismanAura(card, hand, chemistry, config);
+    const { talismanBonusPts, talismanMinTier, talismanSources } = evaluateTalismanAura(card, hand, chemistry, config);
 
     const rawPts = leftPts + rightPts + talismanBonusPts;
-    const tier = Math.min(3, rawPts);
+    const tier = Math.min(3, Math.max(rawPts, talismanMinTier || 0));
     const pct = config.chemTierBoosts[tier] ?? 0;
 
     const contribNames = [];

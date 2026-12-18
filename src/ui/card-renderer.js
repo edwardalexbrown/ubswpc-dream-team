@@ -1,7 +1,7 @@
 // Shared Card Renderer — Single HTML/SVG/CSS-var pipeline used by Card Lab & Mobile Battle UI
 
-export const LAB_TIERS = ["Career", "Prime", "Talisman", "EUSA", "Immortal"];
-export const SUGGESTED_TIERS = ["Any", "Career", "Prime", "Talisman", "EUSA", "Immortal", "Duo"];
+export const LAB_TIERS = ["Career", "Prime", "Talisman", "EUSA", "Immortal", "Debut", "Hattrick Hero", "Iron Man", "Fresher"];
+export const SUGGESTED_TIERS = ["Any", ...LAB_TIERS, "Duo"];
 
 export const THEMES = [
   { id: "fut", label: "Bristol Maroon (Modern FUT)" },
@@ -73,6 +73,10 @@ export const TOPPERS = [
   { id: "pxw", label: "[1] Pixel Winged Crest" },
   { id: "pxg", label: "[1] Boss HP-Bar Header" },
 ];
+
+export const TEXT_TOPPERS = new Set([
+  "typ", "pxb", "pxi", "pxm", "pxs", "pxc", "pxt", "pxr", "pxk", "pxw", "pxg",
+]);
 
 export const PATTERNS = [
   { id: "non", label: "Clean Gradient" },
@@ -576,13 +580,17 @@ export function ptsToSvgPoints(pts, w = 230, h = 330, insetPx = 0) {
     .join(" ");
 }
 
-export function renderFrameSvg(pts, frameStyle) {
+export function renderFrameSvg(pts, frameStyle, borderGradient = false) {
   const outer = ptsToSvgPoints(pts, 230, 330, 1.5);
   const mid = ptsToSvgPoints(pts, 230, 330, 4.8);
   const inner = ptsToSvgPoints(pts, 230, 330, 7);
   const inner8 = ptsToSvgPoints(pts, 230, 330, 8);
   const innerDeep = ptsToSvgPoints(pts, 230, 330, 10.5);
   const bevel = ptsToSvgPoints(pts, 230, 330, 5);
+  const gradId = borderGradient ? nextSilhouetteFilterId("cl-brd-g") : "";
+  const defs = borderGradient
+    ? `<defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="34%" y2="100%"><stop offset="0%" stop-color="var(--cl-bg1)" /><stop offset="100%" stop-color="var(--cl-bg2)" /></linearGradient></defs>`
+    : "";
 
   let layers = "";
   switch (frameStyle) {
@@ -720,20 +728,27 @@ export function renderFrameSvg(pts, frameStyle) {
       break;
   }
 
-  return `<svg class="cl-frame-svg" viewBox="0 0 230 330" preserveAspectRatio="none" aria-hidden="true">${layers}</svg>`;
+  if (borderGradient) {
+    layers = layers.replace(/var\(--cl-border\)/g, `url(#${gradId})`);
+  }
+
+  return `<svg class="cl-frame-svg" viewBox="0 0 230 330" preserveAspectRatio="none" aria-hidden="true">${defs}${layers}</svg>`;
 }
 
 // =========================================================
 // DECORATIVE TOPPERS & SILHOUETTES (Unique <filter id> per card)
 // =========================================================
 
-export function topperSvg(topperId, tierLabel = "") {
-  const label = String(tierLabel || "CARD").toUpperCase();
-  const halfW = Math.min(56, Math.max(26, label.length * 4.7 + 9));
+export function topperSvg(topperId, tierLabel = "", customTitle = "") {
+  const rawLabel = String(customTitle || "").trim() || String(tierLabel || "CARD");
+  const label = rawLabel.toUpperCase();
+  const fontSize = label.length > 13 ? 7.0 : label.length > 10 ? 7.9 : 9.2;
+  const charW = fontSize * 0.52;
+  const halfW = Math.min(68, Math.max(26, label.length * charW + 8));
   const lx = +(100 - halfW).toFixed(1);
   const rx = +(100 + halfW).toFixed(1);
   const boxW = +(halfW * 2).toFixed(1);
-  const textEl = `<text x="100" y="13.2" text-anchor="middle" fill="currentColor" font-size="9.2" font-weight="800" letter-spacing="1">${esc(label)}</text>`;
+  const textEl = `<text x="100" y="13.2" text-anchor="middle" fill="currentColor" font-size="${fontSize}" font-weight="800" letter-spacing="1">${esc(label)}</text>`;
 
   switch (topperId) {
     case "gol":
@@ -743,10 +758,11 @@ export function topperSvg(topperId, tierLabel = "") {
     case "bal":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><line x1="22" y1="10" x2="82" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/><line x1="118" y1="10" x2="178" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/><circle cx="100" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.85"/><path d="M94,5 Q100,10 94,15 M106,5 Q100,10 106,15 M93,10 L107,10" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.7"/></svg></div>`;
     case "typ": {
-      const typHalfW = Math.min(50, Math.max(20, label.length * 4.4 + 6));
+      const typFontSize = label.length > 13 ? 7.4 : label.length > 10 ? 8.3 : 9.5;
+      const typHalfW = Math.min(68, Math.max(20, label.length * (typFontSize * 0.5) + 6));
       const lx2 = (100 - typHalfW).toFixed(1);
       const rx1 = (100 + typHalfW).toFixed(1);
-      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><line x1="20" y1="10" x2="${lx2}" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><line x1="${rx1}" y1="10" x2="180" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><text x="100" y="13.5" text-anchor="middle" fill="currentColor" font-size="9.5" font-weight="800" letter-spacing="1.1">${esc(label)}</text></svg></div>`;
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><line x1="20" y1="10" x2="${lx2}" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><line x1="${rx1}" y1="10" x2="180" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.48"/><text x="100" y="13.5" text-anchor="middle" fill="currentColor" font-size="${typFontSize}" font-weight="800" letter-spacing="1.1">${esc(label)}</text></svg></div>`;
     }
     case "lrl":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><path d="M68,16 C56,12 56,5 68,3 M64,14 C58,10 60,6 68,5 M132,16 C144,12 144,5 132,3 M136,14 C142,10 140,6 132,5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.78"/><polygon points="100,3 102.5,8 108,8.5 103.5,12 105,17 100,14 95,17 96.5,12 92,8.5 97.5,8" fill="currentColor" opacity="0.85"/></svg></div>`;
@@ -768,7 +784,7 @@ export function topperSvg(topperId, tierLabel = "") {
       const sqL2 = +(lx - 16).toFixed(1);
       const sqR1 = +(rx + 6).toFixed(1);
       const sqR2 = +(rx + 13).toFixed(1);
-      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="${lx}" y="3" width="${boxW}" height="14" fill="currentColor"/><rect x="${lx + 2}" y="2" width="${boxW - 4}" height="16" fill="currentColor"/><rect x="${sqL1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqL2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/><rect x="${sqR1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqR2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/></g><text x="100" y="13.2" text-anchor="middle" fill="var(--cl-bg2, #111827)" font-size="9.2" font-weight="800" letter-spacing="1">${esc(label)}</text></svg></div>`;
+      return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="${lx}" y="3" width="${boxW}" height="14" fill="currentColor"/><rect x="${lx + 2}" y="2" width="${boxW - 4}" height="16" fill="currentColor"/><rect x="${sqL1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqL2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/><rect x="${sqR1}" y="8" width="4" height="4" fill="currentColor" opacity="0.82"/><rect x="${sqR2}" y="9" width="3" height="2" fill="currentColor" opacity="0.52"/></g><text x="100" y="13.2" text-anchor="middle" fill="var(--cl-bg2, #111827)" font-size="${fontSize}" font-weight="800" letter-spacing="1">${esc(label)}</text></svg></div>`;
     }
     case "pxm":
       return `<div class="cl-topper"><svg viewBox="0 0 200 20"><g shape-rendering="crispEdges"><rect x="10" y="2" width="180" height="16" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.6"/><rect x="15" y="5" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="15" y="12" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="24" y="5" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="24" y="12" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="173" y="5" width="3" height="3" fill="currentColor" opacity="0.95"/><rect x="173" y="12" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="182" y="5" width="3" height="3" fill="currentColor" opacity="0.45"/><rect x="182" y="12" width="3" height="3" fill="currentColor" opacity="0.95"/></g>${textEl}</svg></div>`;
@@ -927,8 +943,13 @@ export function encodeDesignCode(opts) {
     !opts.bannerText || opts.bannerText === "auto"
       ? "auto"
       : normalizeHex(opts.bannerText, "#ffffff").slice(1);
+  const customTitle = String(opts.topperTitle || "").trim().slice(0, 24);
+  const tcVal =
+    !opts.topperColor || opts.topperColor === "auto"
+      ? "auto"
+      : normalizeHex(opts.topperColor, "#ffffff").slice(1);
 
-  return [
+  const tokens = [
     "CL2",
     `S:${tier}`,
     `th:${opts.theme || "fut"}`,
@@ -946,7 +967,17 @@ export function encodeDesignCode(opts) {
     `sc:${scVal}`,
     `nbg:${nbgVal}`,
     `nfg:${nfgVal}`,
-  ].join("|");
+  ];
+  if (customTitle) {
+    tokens.push(`tt:${encodeURIComponent(customTitle)}`);
+  }
+  if (tcVal !== "auto") {
+    tokens.push(`tc:${tcVal}`);
+  }
+  if (opts.borderGradient) {
+    tokens.push("bgr:1");
+  }
+  return tokens.join("|");
 }
 
 export function decodeDesignCode(raw) {
@@ -1013,6 +1044,17 @@ export function decodeDesignCode(raw) {
   if (!nbgRes.ok) return nbgRes;
   const nfgRes = parseOptColor(kv.nfg, "Banner text nfg:");
   if (!nfgRes.ok) return nfgRes;
+  const tcRes = parseOptColor(kv.tc, "Topper color tc:");
+  if (!tcRes.ok) return tcRes;
+
+  let topperTitle = "";
+  if (kv.tt !== undefined) {
+    try {
+      topperTitle = decodeURIComponent(kv.tt).trim().slice(0, 24);
+    } catch {
+      topperTitle = String(kv.tt || "").trim().slice(0, 24);
+    }
+  }
 
   return {
     ok: true,
@@ -1022,6 +1064,8 @@ export function decodeDesignCode(raw) {
       bodyShape: kv.bd,
       topShape: kv.tp,
       topper: kv.to,
+      topperTitle,
+      topperColor: tcRes.value,
       pattern: kv.pt,
       frame: kv.fr,
       typography: kv.ty,
@@ -1033,6 +1077,7 @@ export function decodeDesignCode(raw) {
       silhouetteColor: scRes.value,
       colorPreset: "custom",
       colors,
+      borderGradient: kv.bgr === "1",
       elements,
     },
   };
@@ -1075,6 +1120,9 @@ function buildShellStyle(opts) {
   const banner = resolveBannerColors(opts);
   if (banner.hasBg) colorVars["--cl-nb-bg"] = banner.bg;
   if (banner.hasFg) colorVars["--cl-nb-fg"] = banner.fg;
+  if (opts?.topperColor && opts.topperColor !== "auto") {
+    colorVars["--cl-topper-fg"] = normalizeHex(opts.topperColor, colorVars["--cl-fg"]);
+  }
   return { colorStyle: colorVarsToStyleString(colorVars), banner };
 }
 
@@ -1109,6 +1157,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
     bodyShape = "rect",
     topShape = "flt",
     topper = "non",
+    topperTitle = "",
     pattern = "non",
     frame = "sld",
     typography = "mod",
@@ -1154,7 +1203,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
   const stat2Val = card.stats?.winRate != null ? `${fmtStat(card.stats.winRate)}%` : "—";
   const stat2Lbl = "Win %";
 
-  const topperRaw = topperSvg(topper, card.tier);
+  const topperRaw = topperSvg(topper, card.tier, topperTitle);
   const topperHtml = interactive && topperRaw
     ? topperRaw.replace('<div class="cl-topper">', `<div class="cl-topper ${selCls("header")}" data-cl-el-zone="header">`)
     : topperRaw;
@@ -1177,7 +1226,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
           ${zoneAttr("surface")}
           style="clip-path:${clipPath}; -webkit-clip-path:${clipPath};"
         >
-          ${renderFrameSvg(pts, frame)}
+          ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
           ${topperHtml}
           <div class="cl-card-top ${selCls("header")}" ${zoneAttr("header")}>
             <div>
@@ -1213,7 +1262,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
                 </div>`
               : ""
           }
-          ${footerHtml ? `<div class="cl-battle-footer">${footerHtml}</div>` : ""}
+          ${!hideStats && footerHtml ? `<div class="cl-battle-footer">${footerHtml}</div>` : ""}
         </div>
       </div>
     </div>
@@ -1239,6 +1288,7 @@ export function renderClashCardHtml(card, opts, {
     bodyShape = "rect",
     topShape = "flt",
     topper = "non",
+    topperTitle = "",
     pattern = "non",
     frame = "sld",
     typography = "mod",
@@ -1291,8 +1341,8 @@ export function renderClashCardHtml(card, opts, {
           class="cl-card bm-clash-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${fxClass} ${padTopCut} ${padBotCut}"
           style="clip-path:${clipPath}; -webkit-clip-path:${clipPath};"
         >
-          ${renderFrameSvg(pts, frame)}
-          ${topperSvg(topper, card.tier)}
+          ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
+          ${topperSvg(topper, card.tier, topperTitle)}
           <div class="bm-clash-mid">
             <div class="bm-clash-sil">
               ${elements.silhouette !== false ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text) : ""}
@@ -1360,7 +1410,7 @@ export function renderMiniCardTopHtml(card, opts, {
           class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass}"
           style="clip-path:${clipPath}; -webkit-clip-path:${clipPath};"
         >
-          ${renderFrameSvg(pts, frame)}
+          ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
           <div class="bm-mini-indicators">
             <span class="bm-mini-pips" data-dot-color="${esc(dotColor)}" title="Chem ${tierCount}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
           </div>

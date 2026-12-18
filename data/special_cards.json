@@ -1,0 +1,36 @@
+{
+  "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher). Max 1 special card per player across Talisman, Immortal, and this file (EUSA and Prime cards do not block eligibility).",
+  "cards": [
+    { "type": "debut", "player": "Rachel Nelson", "season": "25-26", "team": "All" },
+    { "type": "debut", "player": "Joseph Mathews", "season": "26-27", "team": "All" },
+    { "type": "debut", "player": "Alex Cooper Marcos", "season": "23-24", "team": "All" },
+    { "type": "debut", "player": "Jenny Chandler", "season": "22-23", "team": "All" },
+    { "type": "debut", "player": "George English", "season": "24-25", "team": "All" },
+    { "type": "debut", "player": "Cerys Larsen", "season": "22-23", "team": "All" },
+
+    { "type": "hattrick", "player": "Amy Morris", "season": "25-26", "team": "All" },
+    { "type": "hattrick", "player": "Lucy Wright", "season": "23-24", "team": "All" },
+    { "type": "hattrick", "player": "Erin Gilchrist", "season": "23-24", "team": "All" },
+    { "type": "hattrick", "player": "Elizabeth Arnold", "season": "23-24", "team": "All" },
+    { "type": "hattrick", "player": "Oliver Bass", "season": "22-23", "team": "All" },
+    { "type": "hattrick", "player": "Daniel Ewart", "season": "25-26", "team": "All" },
+    { "type": "hattrick", "player": "Jake Menich", "season": "25-26", "team": "All" },
+    { "type": "hattrick", "player": "James Williams", "season": "23-24", "team": "All" },
+
+    { "type": "ironman", "player": "Grace Bennett", "season": "25-26", "team": "All" },
+    { "type": "ironman", "player": "Lydia Gammon", "season": "23-24", "team": "All" },
+    { "type": "ironman", "player": "Tara Evans", "season": "23-24", "team": "All" },
+    { "type": "ironman", "player": "Tamara Clover", "season": "22-23", "team": "All" },
+    { "type": "ironman", "player": "Charlie Shay", "season": "23-24", "team": "All" },
+    { "type": "ironman", "player": "Harry Collins", "season": "23-24", "team": "All" },
+    { "type": "ironman", "player": "James Fry", "season": "25-26", "team": "All" },
+    { "type": "ironman", "player": "Patrick Keaveney", "season": "21-22", "team": "All" },
+
+    { "type": "fresher", "player": "Sophie Minton", "season": "24-25", "team": "All" },
+    { "type": "fresher", "player": "Soraya Khakbiz", "season": "23-24", "team": "All" },
+    { "type": "fresher", "player": "Gemma Lankester", "season": "23-24", "team": "All" },
+    { "type": "fresher", "player": "Max Rowley Sanchez", "season": "22-23", "team": "All" },
+    { "type": "fresher", "player": "Ahmed Zaghw", "season": "22-23", "team": "All" },
+    { "type": "fresher", "player": "Callum McKenzie", "season": "24-25", "team": "All" }
+  ]
+}

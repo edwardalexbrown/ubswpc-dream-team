@@ -24,6 +24,7 @@ import {
   computeSquadForecast,
   compareSquadForecasts,
   drawRandomPoolCards,
+  selectEditionForMatch,
 } from "./campaignData.js";
 
 function filterDraftPoolByTier(cards, tierFilter = "all") {
@@ -113,6 +114,51 @@ function getAllSquadPlayerIds(run, cardsById) {
     .filter(Boolean);
 }
 
+function getGkCardId(run) {
+  return run?.gkCardId || run?.starterIds?.[0] || null;
+}
+
+function buildPostWinSpinState(fixture, starterIds, benchIds, cardsData) {
+  const { cards, cardsById } = indexCards(cardsData);
+  const byPlayer = new Map();
+  for (const c of cards) {
+    if (!byPlayer.has(c.playerId)) byPlayer.set(c.playerId, []);
+    byPlayer.get(c.playerId).push(c);
+  }
+  const squadPlayerSet = new Set(
+    [...(starterIds || []), ...(benchIds || [])]
+      .map((id) => cardsById.get(id)?.playerId)
+      .filter(Boolean)
+  );
+  const rawRosterPids =
+    Array.isArray(fixture?.rosterPlayerIds) && fixture.rosterPlayerIds.length > 0
+      ? fixture.rosterPlayerIds
+      : (fixture?.deckIds || []).map((id) => cardsById.get(id)?.playerId).filter(Boolean);
+  const rosterPids = [...new Set(rawRosterPids)];
+  const preferredTiers = fixture?.preferredTiers || ["Career"];
+
+  const eligibleCardIds = [];
+  for (const pid of rosterPids) {
+    if (!byPlayer.has(pid) || squadPlayerSet.has(pid)) continue;
+    const chosen = selectEditionForMatch(byPlayer.get(pid), fixture.season, preferredTiers);
+    if (chosen) eligibleCardIds.push(chosen.id);
+  }
+
+  return {
+    status: eligibleCardIds.length > 0 ? "ready" : "empty",
+    matchNumber: fixture.matchNumber,
+    opponentName: fixture.name,
+    fixtureSeason: fixture.season,
+    rosterSize: rosterPids.length,
+    eligibleCardIds,
+    opponentHandCardIds: [...(fixture?.deckIds || [])],
+    spunCardId: null,
+    spunFromOpponentHand: null,
+    spunIsGk: false,
+    spunIsPureGk: false,
+  };
+}
+
 function buildExclusiveCardReward(pool, cardsData, rngState) {
   const { cards } = indexCards(cardsData);
   const poolCards = cards.filter((c) => pool === "Mixed" || c.gender === pool);
@@ -162,8 +208,12 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
 function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
   const fixture = run.ladder[run.matchIndex];
   const won = finishedMatch.winner === "A";
-  // Keep run.starterIds[0] as the GK slot even if the player reordered cards during arrange_deck
-  const starterIds = [...run.starterIds];
+  // Preserve the player's arranged line order from the match (`initialDeckA`)
+  const baseStarters =
+    Array.isArray(finishedMatch.initialDeckA) && finishedMatch.initialDeckA.length === run.starterIds.length
+      ? finishedMatch.initialDeckA
+      : run.starterIds;
+  const starterIds = [...baseStarters];
   const benchIds = [...run.benchIds];
 
   // Reconcile any mid-match tactical sub permanently into the active 7/3 split
@@ -205,6 +255,7 @@ function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
         status: "active",
         lastMatchSummary: matchSummary,
         lastRewardDelta: { keys: 0, packs: 0, packType: null, exclusiveCard: null },
+        pendingPostWinSpin: null,
         history: [...run.history, matchSummary],
         rngState: finishedMatch.rngState,
       };
@@ -221,6 +272,7 @@ function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
       bucsPoints: 0,
       lastMatchSummary: matchSummary,
       lastRewardDelta: { keys: 0, packs: 0, packType: null, exclusiveCard: null },
+      pendingPostWinSpin: null,
       history: [...run.history, matchSummary],
       rngState: finishedMatch.rngState,
     };
@@ -249,6 +301,7 @@ function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
       bucsPoints: 0, // Run-exclusive currency expires when run ends
       lastMatchSummary: matchSummary,
       lastRewardDelta: rewardDelta,
+      pendingPostWinSpin: null,
       rewardsEarned: {
         packs: totalPacks,
         exclusiveCards: [...run.rewardsEarned.exclusiveCards, excl.rewardCard],
@@ -274,6 +327,8 @@ function finalizeCampaignAMatch(run, finishedMatch, cardsData, chemistryData) {
     phase: "post_match",
     lastMatchSummary: matchSummary,
     lastRewardDelta: rewardDelta,
+    pendingPostWinSpin: buildPostWinSpinState(fixture, starterIds, benchIds, cardsData),
+    lastPostWinSpinOutcome: null,
     rewardsEarned: {
       ...run.rewardsEarned,
       packs: totalPacks,
@@ -360,9 +415,12 @@ export function createCampaignARun({
     runLinks: {},
     starterIds: [],
     benchIds: [],
+    gkCardId: null,
     draftState,
     activeMatch: null,
     pendingShopAction: null,
+    pendingPostWinSpin: null,
+    lastPostWinSpinOutcome: null,
     shopPurchasesThisVisit: [],
     lastSocialOutcome: null,
     lastMatchSummary: null,
@@ -415,6 +473,7 @@ export function pickCampaignADraftCard(run, cardId, cardsData) {
     ...run,
     starterIds: [...nextDraft.pickedIds],
     benchIds: [...benchDraw.cardIds],
+    gkCardId: nextDraft.pickedIds[0] || null,
     draftState: nextDraft,
     nodeIndex: 0,
     currentDay: firstNode.day,
@@ -451,10 +510,13 @@ export function swapCampaignAStarterAndBench(run, starterCardId, benchCardId) {
   if (run.pendingShopAction) {
     throw new Error("Resolve pending Training Shop choice before swapping squad slots");
   }
+  if (run.pendingPostWinSpin?.status === "spun") {
+    throw new Error("Resolve your Post-Win Roster Spin before swapping squad slots");
+  }
   const sIdx = run.starterIds.indexOf(starterCardId);
   const bIdx = run.benchIds.indexOf(benchCardId);
   if (sIdx < 0) throw new Error(`Card ${starterCardId} is not a starter`);
-  if (sIdx === 0) throw new Error("Goalkeeper cannot be subbed out");
+  if (starterCardId === getGkCardId(run)) throw new Error("Goalkeeper cannot be subbed out");
   if (bIdx < 0) throw new Error(`Card ${benchCardId} is not on the bench`);
 
   const starterIds = [...run.starterIds];
@@ -496,6 +558,7 @@ export function startCampaignAMatch(run, cardsData, chemistryData) {
   }
 
   const runCfg = buildRunConfig(run);
+  const gkId = getGkCardId(run);
   let match = createMatch({
     mode: "campaign_a",
     deckSize: runCfg.campaign.campaignADeckSize,
@@ -504,7 +567,7 @@ export function startCampaignAMatch(run, cardsData, chemistryData) {
     deckB: fixture.deckIds,
     benchA: run.benchIds,
     maxTacticalSubsA: Math.max(0, Number(runCfg.campaign.campaignAMaxTacticalSubs ?? 1)),
-    lockedHandCardIdsA: run.starterIds[0] ? [run.starterIds[0]] : [],
+    lockedHandCardIdsA: gkId ? [gkId] : [],
     cardsData,
     chemistry: chemistryData,
     seed: (run.rngState + fixture.matchNumber * 101) >>> 0,
@@ -620,11 +683,139 @@ export function playCampaignACard(run, cardId, cardsData, chemistryData) {
 }
 
 /**
+ * Spin 1 random eligible player from the beaten opponent's full historic match-day roster.
+ * Strictly exclusive to Campaign A (post_match after Matches 1-5).
+ */
+export function spinCampaignAPostWinRoster(run, cardsData) {
+  if (run.phase !== "post_match") {
+    throw new Error(`Post-Win Roster Spin is only available in phase "post_match", not "${run.phase}"`);
+  }
+  const spin = run.pendingPostWinSpin;
+  if (!spin || spin.status !== "ready") {
+    throw new Error("No Post-Win Roster Spin is currently ready");
+  }
+
+  const { cardsById } = indexCards(cardsData);
+  const squadPlayerSet = new Set(getAllSquadPlayerIds(run, cardsById));
+  const eligibleCardIds = (spin.eligibleCardIds || []).filter((id) => {
+    const c = cardsById.get(id);
+    return c && !squadPlayerSet.has(c.playerId);
+  });
+
+  if (eligibleCardIds.length === 0) {
+    return {
+      ...run,
+      pendingPostWinSpin: {
+        ...spin,
+        status: "empty",
+        eligibleCardIds: [],
+      },
+    };
+  }
+
+  const pick = pickRandom(eligibleCardIds, run.rngState);
+  const spunCard = cardsById.get(pick.item);
+  const spunIsGk = Boolean(spunCard?.isGK);
+  const spunIsPureGk = Boolean(spunCard?.isGK && !spunCard?.isHybridGK);
+  const spunFromOpponentHand = (spin.opponentHandCardIds || []).includes(pick.item);
+
+  return {
+    ...run,
+    pendingPostWinSpin: {
+      ...spin,
+      status: "spun",
+      eligibleCardIds,
+      spunCardId: pick.item,
+      spunFromOpponentHand,
+      spunIsGk,
+      spunIsPureGk,
+    },
+    rngState: pick.rngState,
+  };
+}
+
+/**
+ * Resolve a spun Post-Win Roster Spin card: swap into an eligible starter/bench slot or skip.
+ */
+export function resolveCampaignAPostWinSpin(run, resolution = {}) {
+  if (run.phase !== "post_match") {
+    throw new Error(`Cannot resolve Post-Win Roster Spin in phase "${run.phase}"`);
+  }
+  const spin = run.pendingPostWinSpin;
+  if (!spin || spin.status !== "spun" || !spin.spunCardId) {
+    throw new Error("No spun Post-Win Roster card to resolve");
+  }
+
+  if (resolution.skip || !resolution.replaceCardId) {
+    return {
+      ...run,
+      pendingPostWinSpin: {
+        ...spin,
+        status: "resolved",
+      },
+      lastPostWinSpinOutcome: {
+        decision: "skip",
+        matchNumber: spin.matchNumber,
+        spunCardId: spin.spunCardId,
+        replacedCardId: null,
+        slotType: null,
+      },
+    };
+  }
+
+  const replaceCardId = resolution.replaceCardId;
+  const sIdx = run.starterIds.indexOf(replaceCardId);
+  const bIdx = run.benchIds.indexOf(replaceCardId);
+  if (sIdx < 0 && bIdx < 0) {
+    throw new Error(`Card ${replaceCardId} is not in your Campaign A squad`);
+  }
+
+  const gkId = getGkCardId(run);
+  if (spin.spunIsPureGk && replaceCardId !== gkId) {
+    throw new Error("Pure goalkeeper can only replace the Goalkeeper slot");
+  }
+  if (!spin.spunIsGk && replaceCardId === gkId) {
+    throw new Error("Goalkeeper slot can only be replaced by a goalkeeper");
+  }
+
+  const starterIds = [...run.starterIds];
+  const benchIds = [...run.benchIds];
+  let slotType = "bench";
+  if (sIdx >= 0) {
+    starterIds[sIdx] = spin.spunCardId;
+    slotType = replaceCardId === gkId ? "gk" : "starter";
+  } else {
+    benchIds[bIdx] = spin.spunCardId;
+  }
+
+  return {
+    ...run,
+    starterIds,
+    benchIds,
+    gkCardId: replaceCardId === gkId ? spin.spunCardId : gkId,
+    pendingPostWinSpin: {
+      ...spin,
+      status: "resolved",
+    },
+    lastPostWinSpinOutcome: {
+      decision: "swap",
+      matchNumber: spin.matchNumber,
+      spunCardId: spin.spunCardId,
+      replacedCardId: replaceCardId,
+      slotType,
+    },
+  };
+}
+
+/**
  * Advance after a won Campaign A match to the next calendar node (Match, Training Shop, or Social).
  */
 export function advanceCampaignAFromPostMatch(run) {
   if (run.phase !== "post_match") {
     throw new Error(`Cannot advance post_match from phase "${run.phase}"`);
+  }
+  if (run.pendingPostWinSpin?.status === "spun") {
+    throw new Error("Resolve your Post-Win Roster Spin before advancing");
   }
   const nextNodeIdx = run.nodeIndex + 1;
   const nextNode = run.calendar.nodes[nextNodeIdx];
@@ -640,6 +831,7 @@ export function advanceCampaignAFromPostMatch(run) {
     activeMatch: null,
     shopPurchasesThisVisit: [],
     pendingShopAction: null,
+    pendingPostWinSpin: null,
     phase: nextNode.type === "match" ? "pre_match" : nextNode.type,
   };
 }
@@ -748,7 +940,7 @@ export function buyCampaignAShopRespin(run, targetCardId, cardsData) {
 
   const { cards, cardsById } = indexCards(cardsData);
   const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
-  const isGkSlot = targetCardId === run.starterIds[0];
+  const isGkSlot = targetCardId === getGkCardId(run);
   const poolSubset = isGkSlot
     ? cards.filter((c) => c.isGK)
     : cards.filter((c) => !c.isGK || c.isHybridGK);
@@ -906,10 +1098,12 @@ export function resolveCampaignAShopAction(run, resolution = {}) {
   let benchIds = [...run.benchIds];
   let logItem = null;
 
+  let nextGkId = getGkCardId(run);
   const replaceInSquad = (oldId, newId) => {
     const sIdx = starterIds.indexOf(oldId);
     if (sIdx >= 0) {
       starterIds[sIdx] = newId;
+      if (oldId === nextGkId) nextGkId = newId;
       return true;
     }
     const bIdx = benchIds.indexOf(oldId);
@@ -933,7 +1127,7 @@ export function resolveCampaignAShopAction(run, resolution = {}) {
     };
   } else if (pending.type === "rarity_placement") {
     if (!resolution.discard && resolution.replaceCardId) {
-      if (resolution.replaceCardId === run.starterIds[0] && !pending.candidateIsGk) {
+      if (resolution.replaceCardId === getGkCardId(run) && !pending.candidateIsGk) {
         throw new Error("Goalkeeper slot can only be replaced by a goalkeeper");
       }
       const ok = replaceInSquad(resolution.replaceCardId, pending.candidateCardId);
@@ -976,6 +1170,7 @@ export function resolveCampaignAShopAction(run, resolution = {}) {
     ...run,
     starterIds,
     benchIds,
+    gkCardId: nextGkId,
     pendingShopAction: null,
     shopPurchasesThisVisit: [...run.shopPurchasesThisVisit, logItem],
   };
@@ -1037,8 +1232,9 @@ export function resolveCampaignASocial(run, decision, cardsData) {
 
   if (decision === "attend") {
     const { cards, cardsById } = indexCards(cardsData);
-    // Locked GK (starterIds[0]) cannot be removed by Wednesday Social
-    const removableSquad = [...run.starterIds.slice(1), ...run.benchIds];
+    // Locked GK cannot be removed by Wednesday Social
+    const gkId = getGkCardId(run);
+    const removableSquad = [...run.starterIds.filter((id) => id !== gkId), ...run.benchIds];
     const pick = pickRandom(removableSquad, run.rngState);
     const lostCardId = pick.item;
     const squadPlayerIds = getAllSquadPlayerIds(run, cardsById);
@@ -1099,6 +1295,9 @@ export function devAutoWinCampaignAMatch(run, cardsData, chemistryData) {
     curr = resolveCampaignASocial(curr, canSkip ? "skip" : "attend", cardsData);
   }
   if (curr.phase === "post_match") {
+    if (curr.pendingPostWinSpin?.status === "spun") {
+      curr = resolveCampaignAPostWinSpin(curr, { skip: true });
+    }
     curr = advanceCampaignAFromPostMatch(curr);
   }
   if (curr.phase === "pre_match") {
