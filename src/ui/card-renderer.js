@@ -919,6 +919,21 @@ export function silhouetteHtml(silhouetteId, isDuo, customSil, silhouetteColor, 
     </svg>`;
 }
 
+const preloadedSilhouetteUrls = new Set();
+
+/** Preload all silhouette raster images once so draft/battle transitions have zero image lag. */
+export function preloadCardSilhouettes() {
+  if (typeof Image === "undefined") return;
+  for (const entry of SILHOUETTE_BY_ID.values()) {
+    if (!entry?.file) continue;
+    const url = new URL(entry.file, import.meta.url).href;
+    if (preloadedSilhouetteUrls.has(url)) continue;
+    preloadedSilhouetteUrls.add(url);
+    const img = new Image();
+    img.src = url;
+  }
+}
+
 // =========================================================
 // SHORT READABLE DESIGN CODE (CL2)
 // =========================================================

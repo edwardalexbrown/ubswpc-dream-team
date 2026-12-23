@@ -42,6 +42,7 @@ import {
 } from "../engine/index.js";
 
 import {
+  preloadCardSilhouettes,
   renderCardHtml,
   renderClashCardHtml,
   renderMiniCardTopHtml,
@@ -1758,6 +1759,7 @@ export function renderPubDraftPhoneHtml({
   pickAttr = "data-draft-pick",
   pickBtnClass = "",
 } = {}) {
+  preloadCardSilhouettes();
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
   const pickedCards = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
   const offerCards = (draft?.currentOffer || []).map((id) => cardsById.get(id)).filter(Boolean);
