@@ -66,7 +66,7 @@
       <label for="modeSelect">Mode</label>
       <select id="modeSelect">
         <option value="quick">Quick Match</option>
-        <option value="draft">Blind Draft</option>
+        <option value="draft" selected>Blind Draft</option>
       </select>
     </div>
 
@@ -75,14 +75,14 @@
         <label for="deckSelect">Deck Size</label>
         <select id="deckSelect" name="deck">
           <option value="5">Bo5 (5 cards)</option>
-          <option value="7">Bo7 (7 cards)</option>
+          <option value="7" selected>Bo7 (7 cards)</option>
         </select>
       </div>
-      <div class="field hidden" id="offerWrap">
+      <div class="field" id="offerWrap">
         <label for="offerSelect">Draft Offer</label>
-        <select id="offerSelect" name="offer" disabled>
+        <select id="offerSelect" name="offer">
           <option value="3">1 of 3</option>
-          <option value="2">1 of 2</option>
+          <option value="2" selected>1 of 2</option>
         </select>
       </div>
     </div>
@@ -92,7 +92,7 @@
         <label for="poolSelect">Player Pool</label>
         <select id="poolSelect" name="pool">
           <option value="Mixed">Mixed</option>
-          <option value="Open">Open</option>
+          <option value="Open" selected>Open</option>
           <option value="Female">Female</option>
         </select>
       </div>
@@ -111,8 +111,8 @@
       Enable Tactical Sub (+1 bench)
     </label>
 
-    <input type="hidden" id="draftInput" name="draft" value="1" disabled />
-    <button type="submit" class="primary">Start Match</button>
+    <input type="hidden" id="draftInput" name="draft" value="1" />
+    <button type="submit" class="primary">Start Blind Draft</button>
   </form>
 
   <h2>Campaigns</h2>
