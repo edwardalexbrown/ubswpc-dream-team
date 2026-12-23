@@ -112,7 +112,7 @@ const appState = {
   economyState: createEconomyState({ keys: 0, rngState: 2026 }),
   campaignState: {
     poolA: "Mixed",
-    seedA: "2026",
+    seedA: String(Math.floor(Math.random() * 1e9)),
     runA: null,
     inspectSquadA: false,
     devSettingsAOpen: false,
@@ -1368,6 +1368,7 @@ function getCampaignContext() {
     syncEconomyWithDevState,
     matchState: appState.matchState,
     campaignState: appState.campaignState,
+    fullscreenPlay: appState.fullscreenPlay,
     applyRewardDelta,
     onRender: render,
   };
@@ -1488,12 +1489,14 @@ async function init() {
       if (params.get("autostart") === "1") {
         const p = params.get("pool");
         const pool = ["Mixed", "Open", "Female"].includes(p) ? p : "Mixed";
+        const seed = String(Math.floor(Math.random() * 1e9));
         appState.campaignState.poolA = pool;
+        appState.campaignState.seedA = seed;
         appState.campaignState.runA = createCampaignARun({
           pool,
           cardsData: appState.cardsData,
           chemistryData: appState.chemistryData,
-          seed: appState.campaignState.seedA,
+          seed,
           config: getRuntimeConfig(),
         });
       }

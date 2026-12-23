@@ -1295,6 +1295,7 @@ export function renderCampaignATab(container, ctx) {
     bindCampaignADevSettingsEvents(cs, ctx);
     const launchRun = () => {
       clearMobileScopeState("campaign-a");
+      cs.seedA = String(Math.floor(Math.random() * 1e9));
       cs.trainingCalendarGateA = false;
       cs.postWinSpinAnimatingA = false;
       cs.postWinSwapSelectedIdA = null;
@@ -1785,19 +1786,42 @@ export function renderCampaignATab(container, ctx) {
       </div>
     `;
   } else if (run.phase === "finished") {
+    if (ctx.fullscreenPlay && !showMatchA) {
+      window.location.href = "../../index.html";
+      return;
+    }
     const ms = run.lastMatchSummary;
     const excl = run.rewardsEarned.exclusiveCards[0];
-    bodyHtml = `
-      <div class="panel">
-        <h3>${run.status === "won" ? "MONTHLY CAMPAIGN COMPLETE! (6 / 6 Wins)" : `SUDDEN-DEATH ELIMINATION (Match ${ms?.matchNumber || run.wins + 1})`}</h3>
-        ${ms ? `<div>Last Result: You ${ms.score.A} – ${ms.score.B} ${esc(ms.opponentName)}</div>` : ""}
-        <div style="margin-top:8px;">
-          <span class="badge">Packs Earned This Run: ${run.rewardsEarned.packs}</span>
-          <span class="badge">Remaining BUCS Points Cleared: 0</span>
-          ${excl ? `<span class="badge badge-cap">Exclusive Card Unlocked: ${esc(excl.name)} (${esc(excl.tier)})</span>` : ""}
+    if (styled) {
+      const [vw, vh] = String(getMobileViewportPreset() || "390x780").split("x");
+      const title = run.status === "won" ? "CAMPAIGN COMPLETE!" : "KNOCKED OUT";
+      const sub = ms ? `Final Score: ${ms.score.A} - ${ms.score.B}` : "";
+      bodyHtml = `
+        <div class="bm-stage-wrap">
+          <div class="bm-phone bm-phone-styled" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+            <div class="ca-launcher-arena">
+              <div class="ca-spin-title">${esc(title)}${sub ? `<br/>${esc(sub)}` : ""}</div>
+              <button type="button" id="btnCampAReturnMenu" class="ca-retro-btn">Return to Menu</button>
+            </div>
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    } else {
+      bodyHtml = `
+        <div class="panel">
+          <h3>${run.status === "won" ? "MONTHLY CAMPAIGN COMPLETE! (6 / 6 Wins)" : `SUDDEN-DEATH ELIMINATION (Match ${ms?.matchNumber || run.wins + 1})`}</h3>
+          ${ms ? `<div>Last Result: You ${ms.score.A} – ${ms.score.B} ${esc(ms.opponentName)}</div>` : ""}
+          <div style="margin-top:8px;">
+            <span class="badge">Packs Earned This Run: ${run.rewardsEarned.packs}</span>
+            <span class="badge">Remaining BUCS Points Cleared: 0</span>
+            ${excl ? `<span class="badge badge-cap">Exclusive Card Unlocked: ${esc(excl.name)} (${esc(excl.tier)})</span>` : ""}
+          </div>
+          <div style="margin-top:10px;">
+            <button type="button" id="btnCampAReturnMenu" class="primary">Return to Menu</button>
+          </div>
+        </div>
+      `;
+    }
   }
 
   const socialNotice =
@@ -1862,6 +1886,7 @@ export function renderCampaignATab(container, ctx) {
   bindCampaignADevSettingsEvents(cs, ctx);
   document.getElementById("btnCampAStart")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
+    cs.seedA = String(Math.floor(Math.random() * 1e9));
     cs.trainingCalendarGateA = false;
     cs.postWinSpinAnimatingA = false;
     cs.postWinSwapSelectedIdA = null;
@@ -1874,6 +1899,15 @@ export function renderCampaignATab(container, ctx) {
       seed: cs.seedA,
       config: buildCampaignAConfigFromDev(ctx),
     });
+    ctx.onRender();
+  });
+  document.getElementById("btnCampAReturnMenu")?.addEventListener("click", () => {
+    clearMobileScopeState("campaign-a");
+    if (ctx.fullscreenPlay) {
+      window.location.href = "../../index.html";
+      return;
+    }
+    cs.runA = null;
     ctx.onRender();
   });
   document.getElementById("btnCampACalTrain")?.addEventListener("click", () => {

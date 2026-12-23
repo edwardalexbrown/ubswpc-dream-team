@@ -2315,7 +2315,9 @@ export function renderBattleMobileTab(container, ctx) {
     const pool = mobileTabState.standalonePool || "Mixed";
     clearMobileScopeState("campaign-a");
     if (ctx.campaignState) {
+      const seed = String(Math.floor(Math.random() * 1e9));
       ctx.campaignState.poolA = pool;
+      ctx.campaignState.seedA = seed;
       ctx.campaignState.trainingCalendarGateA = false;
       ctx.campaignState.postWinSpinAnimatingA = false;
       ctx.campaignState.postWinSwapSelectedIdA = null;
@@ -2325,7 +2327,7 @@ export function renderBattleMobileTab(container, ctx) {
         pool,
         cardsData: ctx.cardsData,
         chemistryData: ctx.chemistryData,
-        seed: ctx.campaignState.seedA || String(Math.floor(Math.random() * 1e9)),
+        seed,
         config: ctx.getRuntimeConfig ? ctx.getRuntimeConfig() : undefined,
       });
     }
