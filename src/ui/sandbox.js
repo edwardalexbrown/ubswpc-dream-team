@@ -61,8 +61,8 @@ const appState = {
   playLaunchOpts: null,
   setup: {
     mode: "blind_draft",
-    deckSize: 5,
-    pool: "Mixed",
+    deckSize: 7,
+    pool: "Open",
     aiDifficulty: "club_knowledge",
     seed: "2026",
     revealOwnStats: false,
