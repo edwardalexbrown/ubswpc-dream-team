@@ -1975,6 +1975,13 @@ body.bm-fullscreen-play {
   border: 3px solid #3b1d0a;
   border-radius: 0;
   color: #fef3c7;
+  font-family: "Press Start 2P", monospace;
+}
+
+.bm-phone-styled button,
+.bm-phone-styled input,
+.bm-phone-styled select {
+  font-family: inherit;
 }
 
 /* Unlabeled clickable hotspot directly over the HELO pot */
