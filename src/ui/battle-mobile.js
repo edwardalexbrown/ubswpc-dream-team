@@ -25,6 +25,7 @@ import {
   getPublicMatchView,
   stepAiTurn,
   spinDeckReward,
+  createCampaignARun,
   setCampaignADeckOrder,
   lockCampaignADeckOrder,
   swapCampaignAArrangeBench,
@@ -1822,6 +1823,7 @@ function renderToolbarHtml(sources, activeSource) {
         <button id="bmQuickBo5">New Bo5</button>
         <button id="bmQuickBo7">New Bo7</button>
         <button id="bmQuickSub">New Bo7 + Sub</button>
+        <button id="bmCalendarMode">Calendar Mode</button>
         <button id="bmResetDraft" class="primary">Reset Draft</button>
         <a id="bmFullscreenLink" class="bm-fullscreen-link" href="${esc(playUrl)}">Full-Screen Play ↗</a>
       </div>
@@ -2307,6 +2309,29 @@ export function renderBattleMobileTab(container, ctx) {
   });
   document.getElementById("bmQuickSub")?.addEventListener("click", () => {
     startQuickStandaloneMatch(ctx, { deckSize: 7, withBench: true });
+    ctx.onRender();
+  });
+  document.getElementById("bmCalendarMode")?.addEventListener("click", () => {
+    const pool = mobileTabState.standalonePool || "Mixed";
+    clearMobileScopeState("campaign-a");
+    if (ctx.campaignState) {
+      ctx.campaignState.poolA = pool;
+      ctx.campaignState.trainingCalendarGateA = false;
+      ctx.campaignState.postWinSpinAnimatingA = false;
+      ctx.campaignState.postWinSwapSelectedIdA = null;
+      ctx.campaignState.shopRespinPickingA = false;
+      ctx.campaignState.socialDismissedMatchA = false;
+      ctx.campaignState.runA = createCampaignARun({
+        pool,
+        cardsData: ctx.cardsData,
+        chemistryData: ctx.chemistryData,
+        seed: ctx.campaignState.seedA || String(Math.floor(Math.random() * 1e9)),
+        config: ctx.getRuntimeConfig ? ctx.getRuntimeConfig() : undefined,
+      });
+    }
+    if (ctx.appState) {
+      ctx.appState.activeTab = "campaign-a";
+    }
     ctx.onRender();
   });
   document.getElementById("bmResetDraft")?.addEventListener("click", () => {
