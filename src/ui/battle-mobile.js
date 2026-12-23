@@ -995,11 +995,49 @@ function renderFinishedArena(match, view, scope, {
 function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false, styledCards = false) {
   if (view.phase === "arrange_deck") {
     const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: view.deckSize * 3 };
-    const benchSwapBtn = hasArrangeBenchSwap && view.canArrangeBenchSwap
-      ? `<button type="button" data-bm-action="open-pre-sub" class="bm-sub-btn">Bench Swap (${view.benchA.length})</button>`
+    const showBenchSwap = hasArrangeBenchSwap && view.canArrangeBenchSwap;
+    const benchSwapBtn = showBenchSwap
+      ? `<button type="button" data-bm-action="open-pre-sub" class="primary bm-lock-rail-btn">Bench Swap (${view.benchA.length})</button>`
       : styledCards
         ? ""
         : `<span class="muted" style="font-size:11px;">Chem ${summary.totalTier}/${summary.maxPossibleTier}</span>`;
+    if (styledCards && showBenchSwap) {
+      const isPopOpen = scope.activeSheet === "pre-sub";
+      let leftSlotHtml = benchSwapBtn;
+      if (isPopOpen) {
+        const activeBenchId =
+          scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
+            ? scope.subInId
+            : view.benchA[0]?.id || "";
+        scope.subInId = activeBenchId;
+        const popCards = view.benchA.map((card) =>
+          renderMiniCardTopHtml(card, getCardDesignOpts(card), {
+            selected: view.benchA.length > 1 && card.id === activeBenchId,
+            isStatic: false,
+            chemTier: 0,
+            chemPct: 0,
+            dataAttr: `data-bench-pop-card="${esc(card.id)}"`,
+            forceRect: true,
+            fullName: true,
+          })
+        ).join("");
+        leftSlotHtml = `
+          <div class="bm-bench-pop-anchor">
+            <div class="bm-bench-pop-tray">
+              ${popCards}
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="bm-action-rail bm-action-rail-pair">
+          ${leftSlotHtml}
+          <button type="button" data-bm-action="lock-deck" class="primary bm-lock-rail-btn">
+            Lock Starting 7
+          </button>
+        </div>
+      `;
+    }
     return `
       <div class="bm-action-rail">
         <div class="bm-action-left">
@@ -1070,22 +1108,29 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
       : scope.previewCardId;
 
   if (styledCards) {
+    const isBenchSwapPicking = isArrange && scope.activeSheet === "pre-sub";
+    const lockedSet = new Set(view.lockedHandCardIdsA || []);
     const items = view.ownHand.map((card) => {
       const isStaged = card.id === activeSelection;
+      const isSwapLocked = isBenchSwapPicking && lockedSet.has(card.id);
       const chem = getHandCardChemSummary(card);
       return renderMiniCardTopHtml(card, getCardDesignOpts(card), {
         selected: isStaged,
         isStatic: false,
+        disabled: isSwapLocked,
         chemTier: chem.tier,
         chemPct: chem.pct,
         dataAttr: `data-hand-card="${esc(card.id)}"`,
         forceRect: true,
         fullName: true,
-      });
+      }).replace(
+        'class="bm-mini-card-btn',
+        `class="bm-mini-card-btn${isSwapLocked ? " is-swap-locked" : ""}`
+      );
     }).join("");
 
     return `
-      <div class="bm-hand-dock bm-hand-dock-styled ${isArrange ? "is-arrange-dock" : ""}">
+      <div class="bm-hand-dock bm-hand-dock-styled ${isArrange ? "is-arrange-dock" : ""} ${isBenchSwapPicking ? "is-bench-swap-picking" : ""}">
         <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${count};">
           ${items}
         </div>
@@ -1118,6 +1163,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
 
 function renderSheetHtml(view, scope, styledCards, revealOwnStats) {
   if (!scope.activeSheet) return "";
+  if (styledCards && scope.activeSheet === "pre-sub") return "";
 
   let title = "";
   let body = "";
@@ -1235,6 +1281,8 @@ export function mountEmbeddedMobileBattle(mountEl, {
   viewportPreset = mobileTabState.viewportPreset,
   canSpin = false,
   finishedFooterHtml = "",
+  socialOutcome = null,
+  onDismissSocial = null,
   onSetDeckOrder,
   onLockDeckOrder,
   onArrangeBenchSwap,
@@ -1295,6 +1343,33 @@ export function mountEmbeddedMobileBattle(mountEl, {
     ? renderWonPilesHtml(pileScores?.A || 0, pileScores?.B || 0)
     : "";
 
+  let socialOverlayHtml = "";
+  if (isArrange && socialOutcome) {
+    const removedCard = socialOutcome.removedCardId ? cardsById.get(socialOutcome.removedCardId) : null;
+    const promotedCard = socialOutcome.promotedBenchCardId ? cardsById.get(socialOutcome.promotedBenchCardId) : null;
+    let bodyLine = "";
+    if (socialOutcome.decision === "skip") {
+      bodyLine = `<div class="ca-social-msg">Skip Social pass used! Full squad is fit for the Final.</div>`;
+    } else if (socialOutcome.slotType === "starter") {
+      bodyLine = `<div class="ca-social-msg"><strong>${esc(removedCard?.name || "Starter")}</strong> missed the Final!${promotedCard ? `<br/><strong>${esc(promotedCard.name)}</strong> steps up from the bench.` : ""}</div>`;
+    } else {
+      bodyLine = `<div class="ca-social-msg"><strong>${esc(removedCard?.name || "Sub")}</strong> (Bench) missed the Final.<br/>Starting 7 unchanged!</div>`;
+    }
+    socialOverlayHtml = `
+      <div class="bm-sheet-backdrop" data-bm-action="social-backdrop">
+        <div class="bm-sheet ca-social-sheet">
+          <div class="bm-sheet-head">
+            <strong>WEDNESDAY SOCIAL</strong>
+          </div>
+          ${bodyLine}
+          <button type="button" class="bm-cat-btn ca-social-ok-btn" data-bm-action="dismiss-social">
+            <span class="bm-cat-btn-title">OK</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   mountEl.innerHTML = `
     <div class="bm-stage-wrap">
       <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
@@ -1306,6 +1381,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
         ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
         ${styledCards && !isFinished ? `<button type="button" data-bm-action="open-powerup" class="bm-helo-hotspot" aria-label="Power-Ups" title="Power-Ups"></button>` : ""}
         ${renderSheetHtml(view, scope, styledCards, revealOwnStats)}
+        ${socialOverlayHtml}
       </div>
     </div>
   `;
@@ -1346,7 +1422,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
   mountEl.querySelectorAll("[data-hand-card]").forEach((btn) => {
     btn.addEventListener("dragstart", (e) => e.preventDefault());
 
-    if (isArrange && onSetDeckOrder) {
+    if (isArrange && onSetDeckOrder && !(styledCards && scope.activeSheet === "pre-sub")) {
       btn.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         e.preventDefault();
@@ -1449,6 +1525,20 @@ export function mountEmbeddedMobileBattle(mountEl, {
       if (isArrange && Date.now() < (scope.suppressClickUntil || 0)) return;
       const cardId = btn.dataset.handCard;
       if (isArrange) {
+        if (styledCards && scope.activeSheet === "pre-sub") {
+          const lockedSet = new Set(view.lockedHandCardIdsA || []);
+          const benchInId =
+            scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
+              ? scope.subInId
+              : view.benchA[0]?.id || "";
+          if (!lockedSet.has(cardId) && benchInId && onArrangeBenchSwap) {
+            onArrangeBenchSwap(cardId, benchInId);
+            scope.activeSheet = null;
+            scope.arrangeSelectedId = null;
+            onRender();
+          }
+          return;
+        }
         scope.arrangeSelectedId = scope.arrangeSelectedId === cardId ? null : cardId;
         onRender();
         return;
@@ -1520,9 +1610,35 @@ export function mountEmbeddedMobileBattle(mountEl, {
     onRender();
   });
   mountEl.querySelector('[data-bm-action="open-pre-sub"]')?.addEventListener("click", () => {
+    scope.arrangeSelectedId = null;
+    scope.subInId = scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
+      ? scope.subInId
+      : view.benchA[0]?.id || "";
     scope.activeSheet = "pre-sub";
     onRender();
   });
+  mountEl.querySelectorAll("[data-bench-pop-card]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const bid = btn.dataset.benchPopCard;
+      if (view.benchA.length > 1) {
+        scope.subInId = bid;
+        onRender();
+      }
+    });
+  });
+  if (isArrange && styledCards && scope.activeSheet === "pre-sub") {
+    mountEl.querySelector(".bm-phone")?.addEventListener("click", (e) => {
+      if (
+        !e.target.closest(
+          "[data-hand-card], [data-bench-pop-card], [data-bm-action='open-pre-sub'], [data-bm-action='lock-deck']"
+        )
+      ) {
+        scope.activeSheet = null;
+        onRender();
+      }
+    });
+  }
   mountEl.querySelector('[data-bm-action="open-peek"]')?.addEventListener("click", () => {
     scope.activeSheet = "peek";
     onRender();
@@ -1530,6 +1646,16 @@ export function mountEmbeddedMobileBattle(mountEl, {
   mountEl.querySelector('[data-bm-action="close-sheet"]')?.addEventListener("click", () => {
     scope.activeSheet = null;
     onRender();
+  });
+  mountEl.querySelector('[data-bm-action="dismiss-social"]')?.addEventListener("click", () => {
+    if (onDismissSocial) onDismissSocial();
+    onRender();
+  });
+  mountEl.querySelector('[data-bm-action="social-backdrop"]')?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget && onDismissSocial) {
+      onDismissSocial();
+      onRender();
+    }
   });
   mountEl.querySelector('[data-bm-action="backdrop"]')?.addEventListener("click", (e) => {
     if (e.target === e.currentTarget) {
@@ -1748,6 +1874,7 @@ function renderToolbarHtml(sources, activeSource) {
 
 export function renderPubDraftPhoneHtml({
   draft,
+  prePickedCards = [],
   cardsById,
   statMeta,
   chemistryData,
@@ -1759,7 +1886,8 @@ export function renderPubDraftPhoneHtml({
 } = {}) {
   preloadCardSilhouettes();
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
-  const pickedCards = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
+  const currentPicked = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
+  const pickedCards = [...prePickedCards, ...currentPicked];
   const offerCards = (draft?.currentOffer || []).map((id) => cardsById.get(id)).filter(Boolean);
 
   const gridCls =

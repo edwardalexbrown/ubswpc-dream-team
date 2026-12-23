@@ -50,7 +50,7 @@ export const DEFAULT_CONFIG = Object.freeze({
       benchUpgrade: 2,
     }),
     campaignADeckSize: 7,
-    campaignABenchSize: 3,
+    campaignABenchSize: 1,
     campaignAMatches: 6,
     campaignADraftOfferSize: 2,
     campaignAGuaranteeGk: false,

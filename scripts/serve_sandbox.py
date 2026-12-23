@@ -112,6 +112,8 @@ class SandboxHandler(http.server.SimpleHTTPRequestHandler):
         ".png": "image/png",
         ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg",
+        ".ttf": "font/ttf",
+        ".otf": "font/otf",
     }
 
     def end_headers(self) -> None:

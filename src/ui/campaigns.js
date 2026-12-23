@@ -31,6 +31,7 @@ import {
   resolveCampaignAPostWinSpin,
   getCampaignAShopState,
   buyCampaignAShopRespin,
+  buyCampaignAShopSkipSocial,
   buyCampaignAShopRarity,
   buyCampaignAShopChemistryDrill,
   buyCampaignAShopBenchUpgrade,
@@ -62,7 +63,7 @@ import {
   renderPubDraftPhoneHtml,
 } from "./battle-mobile.js";
 import { getStyledCardsEnabled, getCardDesignOpts } from "./card-designs.js";
-import { LAB_TIERS, renderCardHtml } from "./card-renderer.js";
+import { LAB_TIERS, renderCardHtml, renderMiniCardTopHtml, preloadCardSilhouettes } from "./card-renderer.js";
 
 let campaignBattleViewMode = "mobile"; // "mobile" | "table"
 const tableArrangeSel = { campA: null, campB: null, campC: null };
@@ -806,7 +807,7 @@ function getDefaultDevSettingsA() {
   const base = {
     firstTeamBalance: "natural",
     draftOfferSize: 2,
-    benchSize: 3,
+    benchSize: 1,
     guaranteeGk: false,
     draftTierFilter: "all",
     startingBucsPoints: 0,
@@ -968,19 +969,305 @@ function bindCampaignADevSettingsEvents(cs, ctx) {
   });
 }
 
+function extractFixtureYear(fx) {
+  const dateStr = String(fx?.date || "");
+  const dateMatch = dateStr.match(/\b(\d{4})\b/);
+  if (dateMatch) return dateMatch[1];
+  const seasonStr = String(fx?.season || "");
+  const eusaMatch = seasonStr.match(/\b(\d{4})\b/);
+  if (eusaMatch) return eusaMatch[1];
+  const spanMatch = seasonStr.match(/^(\d{2})-\d{2}$/);
+  if (spanMatch) return `20${spanMatch[1]}`;
+  return "";
+}
+
+function formatRetroCalendarEvent(d, run) {
+  if (d.eventType === "match") {
+    const fx = run?.ladder?.[d.matchIndex];
+    if (fx) {
+      const club = fx.oppClub || fx.opponent || "Opponent";
+      const year = extractFixtureYear(fx);
+      return `Bristol vs ${club}${year ? ` ${year}` : ""}`;
+    }
+    return `Match ${(d.matchIndex ?? 0) + 1}`;
+  }
+  if (d.eventType === "training") return "Training";
+  if (d.eventType === "social") return "Social";
+  if (d.eventType === "draft") return "Draft";
+  return "";
+}
+
+function renderRetroLauncherPhone(viewportPreset) {
+  const [vw, vh] = String(viewportPreset || "390x780").split("x");
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone bm-phone-styled" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="ca-launcher-arena">
+          <button type="button" id="btnCampALaunchRetro" class="ca-retro-btn">Draft Campaign</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRetroCalendarPhone(run, viewportPreset, actionMode) {
+  const [vw, vh] = String(viewportPreset || "390x780").split("x");
+  const startDay = Math.max(1, Math.min(28, Number(run.currentDay) || 1));
+  const weekNum = Math.ceil(startDay / 7);
+  const rows = [];
+  for (let i = 0; i < 7; i += 1) {
+    const dayNum = startDay + i;
+    const calDay = run.calendar.days.find((d) => d.day === dayNum);
+    if (!calDay) {
+      rows.push(`<div class="ca-cal-row ca-cal-row-rest"><span class="ca-cal-row-day">—</span><span class="ca-cal-row-evt"></span></div>`);
+      continue;
+    }
+    const isToday = i === 0;
+    const evtText = formatRetroCalendarEvent(calDay, run);
+    const typeCls =
+      calDay.eventType === "match"
+        ? "ca-cal-row-match"
+        : calDay.eventType === "training"
+          ? "ca-cal-row-training"
+          : calDay.eventType === "social"
+            ? "ca-cal-row-social"
+            : "ca-cal-row-rest";
+    rows.push(`
+      <div class="ca-cal-row ${typeCls} ${isToday ? "ca-cal-row-today" : ""}">
+        <span class="ca-cal-row-day">${esc(calDay.weekday)} ${calDay.day}</span>
+        <span class="ca-cal-row-evt">${esc(evtText)}</span>
+      </div>
+    `);
+  }
+  const btnLabel = actionMode === "train" ? "TRAIN" : "PLAY";
+  const btnId = actionMode === "train" ? "btnCampACalTrain" : "btnCampAPlayMatch";
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone ca-phone-calendar" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="ca-cal-week-hdr">Week ${weekNum}</div>
+        <div class="ca-cal-rows">${rows.join("")}</div>
+        <div class="ca-cal-footer">
+          <button type="button" id="${btnId}" class="ca-retro-btn ca-cal-action-btn">${btnLabel}</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRetroPostWinSpinPhone(run, ctx) {
+  preloadCardSilhouettes();
+  const cs = ctx.campaignState;
+  const { cardsById, setup } = ctx;
+  const [vw, vh] = String(getMobileViewportPreset() || "390x780").split("x");
+  const spin = run.pendingPostWinSpin;
+  const gkId = run.gkCardId || run.starterIds[0];
+
+  let arenaHtml = "";
+  let dockHtml = "";
+
+  if (spin?.status === "ready") {
+    const shufCls = cs.postWinSpinAnimatingA ? "ca-shuffle-deck is-shuffling" : "ca-shuffle-deck";
+    arenaHtml = `
+      <div class="ca-spin-arena">
+        <div class="ca-spin-title">MATCH ${run.lastMatchSummary?.matchNumber || ""} WON!<br/>BEATEN ROSTER SPIN</div>
+        <div class="${shufCls}" aria-hidden="true">
+          <div class="ca-shuffle-card"></div>
+          <div class="ca-shuffle-card"></div>
+          <div class="ca-shuffle-card"></div>
+          <div class="ca-shuffle-card"></div>
+          <div class="ca-shuffle-card"></div>
+        </div>
+        <div class="ca-spin-btn-row">
+          <button type="button" id="btnCampAPostWinSpinRetro" class="ca-retro-btn" ${cs.postWinSpinAnimatingA ? "disabled" : ""}>${cs.postWinSpinAnimatingA ? "SHUFFLING..." : "SPIN ROSTER"}</button>
+          <button type="button" id="btnCampAPostWinSkipDirect" class="ca-retro-btn ca-retro-btn-secondary" ${cs.postWinSpinAnimatingA ? "disabled" : ""}>SKIP</button>
+        </div>
+      </div>
+    `;
+  } else if (spin?.status === "spun" && spin.spunCardId) {
+    const rawSpun = cardsById.get(spin.spunCardId);
+    const spunCard = sanitizeCard(rawSpun, { revealStats: setup.revealOwnStats });
+    const replaceableIds = new Set(
+      spin.spunIsPureGk
+        ? [gkId].filter(Boolean)
+        : spin.spunIsGk
+          ? [...run.starterIds, ...run.benchIds]
+          : [...run.starterIds.filter((id) => id !== gkId), ...run.benchIds]
+    );
+    const selId = cs.postWinSwapSelectedIdA && replaceableIds.has(cs.postWinSwapSelectedIdA)
+      ? cs.postWinSwapSelectedIdA
+      : null;
+    cs.postWinSwapSelectedIdA = selId;
+
+    const cardMarkup = renderCardHtml(spunCard, getCardDesignOpts(spunCard), {
+      compact: true,
+      hideStats: !setup.revealOwnStats,
+      footerHtml: "",
+      cardClass: "bm-draft-cl-card",
+    });
+
+    arenaHtml = `
+      <div class="ca-spin-arena">
+        <div class="ca-reveal-card-wrap">${cardMarkup}</div>
+        <div class="ca-spin-btn-row">
+          <button type="button" id="btnCampAPostWinSwapRetro" class="ca-retro-btn" ${selId ? "" : "disabled"}>SWAP</button>
+          <button type="button" id="btnCampAPostWinSkipRetro" class="ca-retro-btn ca-retro-btn-secondary">SKIP</button>
+        </div>
+      </div>
+    `;
+
+    const allSlots = [
+      ...run.starterIds.map((id) => ({ id, isSub: false })),
+      ...run.benchIds.map((id) => ({ id, isSub: true })),
+    ];
+    const miniHtml = allSlots.map(({ id, isSub }) => {
+      const c = cardsById.get(id);
+      if (!c) return "";
+      const eligible = replaceableIds.has(id);
+      const isSelected = id === selId;
+      const mini = renderMiniCardTopHtml(c, getCardDesignOpts(c), {
+        selected: isSelected,
+        disabled: !eligible,
+        isStatic: false,
+        forceRect: true,
+        fullName: true,
+      }).replace("<button ", `<button data-spin-slot="${esc(id)}" `);
+      if (isSub) {
+        return `<span class="ca-swap-sub-slot"><span class="ca-swap-sub-badge">SUB</span>${mini}</span>`;
+      }
+      return mini;
+    }).join("");
+
+    dockHtml = `
+      <div class="bm-hand-dock bm-hand-dock-styled ca-swap-dock">
+        <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${Math.max(1, allSlots.length)};">
+          ${miniHtml}
+        </div>
+      </div>
+    `;
+  } else {
+    arenaHtml = `
+      <div class="ca-spin-arena">
+        <div class="ca-spin-title">MATCH ${run.lastMatchSummary?.matchNumber || ""} WON!<br/>NO NEW PLAYERS ON SHEET</div>
+        <button type="button" id="btnCampANextNode" class="ca-retro-btn">CONTINUE</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone bm-phone-styled" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="bm-arena">${arenaHtml}</div>
+        ${dockHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderRetroWhiteboardPhone(run, ctx) {
+  preloadCardSilhouettes();
+  const cs = ctx.campaignState;
+  const { cardsById, setup } = ctx;
+  const [vw, vh] = String(getMobileViewportPreset() || "390x780").split("x");
+  const shop = getCampaignAShopState(run, ctx.cardsData);
+  const respinDrill = shop.drills.find((d) => d.id === "respin_player");
+  const skipSocialDrill = shop.drills.find((d) => d.id === "skip_social");
+  const allSquad = [...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id)).filter(Boolean);
+  const gkId = run.gkCardId || run.starterIds[0];
+
+  let bodyContent = "";
+  if (shop.pendingShopAction?.type === "respin_choice") {
+    const p = shop.pendingShopAction;
+    const oldC = cardsById.get(p.targetCardId);
+    const newC = sanitizeCard(cardsById.get(p.candidateCardId), { revealStats: setup.revealOwnStats });
+    const cardMarkup = renderCardHtml(newC, getCardDesignOpts(newC), {
+      compact: true,
+      hideStats: !setup.revealOwnStats,
+      footerHtml: "",
+      cardClass: "bm-draft-cl-card",
+    });
+    bodyContent = `
+      <div class="ca-wb-respin-result">
+        <div class="ca-wb-heading">Replace ${esc(oldC?.name || "player")}?</div>
+        ${cardMarkup}
+        <div class="ca-wb-btn-row">
+          <button type="button" id="btnShopRespinSwap" class="ca-wb-action-btn ca-wb-action-swap">Swap</button>
+          <button type="button" id="btnShopRespinKeep" class="ca-wb-action-btn ca-wb-action-secondary">Keep</button>
+        </div>
+      </div>
+    `;
+  } else if (cs.shopRespinPickingA) {
+    const listHtml = allSquad.map((c) => {
+      const slotTag = c.id === gkId ? "GK" : run.starterIds.includes(c.id) ? "Starter" : "Sub";
+      return `
+        <button type="button" class="ca-wb-pick-btn" data-wb-respin-id="${esc(c.id)}">
+          <span>${esc(c.name)}</span>
+          <span class="ca-wb-pick-role">${slotTag}</span>
+        </button>
+      `;
+    }).join("");
+    bodyContent = `
+      <div class="ca-wb-heading">Pick player to re-spin:</div>
+      <div class="ca-wb-pick-list">${listHtml}</div>
+      <div class="ca-wb-footer">
+        <button type="button" id="btnWbCancelPick" class="ca-wb-action-btn ca-wb-action-secondary">Back</button>
+      </div>
+    `;
+  } else {
+    const respinDisabled = !respinDrill?.affordable;
+    const skipBought = Boolean(skipSocialDrill?.purchased);
+    const skipDisabled = skipBought || !skipSocialDrill?.affordable;
+    bodyContent = `
+      <div class="ca-wb-drills">
+        <button type="button" id="btnWbOpenRespin" class="ca-wb-drill" ${respinDisabled ? "disabled" : ""}>
+          <div class="ca-wb-drill-top">
+            <span class="ca-wb-drill-name">Give it a go</span>
+            <span class="ca-wb-drill-cost">${respinDrill?.cost ?? 2} pts</span>
+          </div>
+          <div class="ca-wb-drill-desc">Re-spin 1 player (keep or swap)</div>
+        </button>
+        <button type="button" id="btnWbBuySkipSocial" class="ca-wb-drill" ${skipDisabled ? "disabled" : ""}>
+          <div class="ca-wb-drill-top">
+            <span class="ca-wb-drill-name">Skip social</span>
+            <span class="ca-wb-drill-cost ${skipBought ? "ca-wb-drill-cost-ok" : ""}">${skipBought ? "Bought" : `${skipSocialDrill?.cost ?? 2} pts`}</span>
+          </div>
+          <div class="ca-wb-drill-desc">Protect squad from Match 6 Social</div>
+        </button>
+      </div>
+      <div class="ca-wb-footer">
+        <button type="button" id="btnCampALeaveShop" class="ca-wb-action-btn">Done</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone ca-phone-whiteboard" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="ca-wb-surface">
+          <div class="ca-wb-header">
+            <span class="ca-wb-title">Training</span>
+            <span class="ca-wb-pts">BUCS Pts: ${run.bucsPoints}</span>
+          </div>
+          ${bodyContent}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderCampaignATab(container, ctx) {
   const cs = ctx.campaignState;
   if (!cs.devSettingsA) cs.devSettingsA = getDefaultDevSettingsA();
   loadNotepadDefaults(ctx);
   const { cardsById, statMeta, chemistryData, setup } = ctx;
   const run = cs.runA;
+  const styled = getStyledCardsEnabled();
 
   const setupHtml = `
     <div class="panel">
       <div class="row" style="justify-content:space-between;">
         <div>
           <h3 style="margin:0;">Campaign A: Monthly Calendar Campaign (6-Game Bo7 Roguelike)</h3>
-          <div class="muted">Cross-era real match-day ladder · Draft + random subs · BUCS Points &amp; 4-Drill Training Shops · Wednesday Social</div>
+          <div class="muted">Cross-era real match-day ladder · 1-of-2 Draft (7+1 sub) · Poolside Training · Match 6 Wednesday Social</div>
         </div>
         <div class="row">
           <label>Pool:
@@ -999,11 +1286,20 @@ export function renderCampaignATab(container, ctx) {
   `;
 
   if (!run) {
-    container.innerHTML = setupHtml + `<div class="panel muted">Configure optional <strong>Pre-Launch Dev Balance Settings</strong> above and click <strong>Start Monthly Run</strong>.</div>`;
+    const launcherHtml = styled
+      ? renderRetroLauncherPhone(getMobileViewportPreset())
+      : `<div class="panel muted">Configure optional <strong>Pre-Launch Dev Balance Settings</strong> above and click <strong>Start Monthly Run</strong>.</div>`;
+    container.innerHTML = setupHtml + launcherHtml;
     document.getElementById("campAPool")?.addEventListener("change", (e) => { cs.poolA = e.target.value; });
     document.getElementById("campASeed")?.addEventListener("change", (e) => { cs.seedA = e.target.value; });
     bindCampaignADevSettingsEvents(cs, ctx);
-    document.getElementById("btnCampAStart")?.addEventListener("click", () => {
+    const launchRun = () => {
+      clearMobileScopeState("campaign-a");
+      cs.trainingCalendarGateA = false;
+      cs.postWinSpinAnimatingA = false;
+      cs.postWinSwapSelectedIdA = null;
+      cs.shopRespinPickingA = false;
+      cs.socialDismissedMatchA = false;
       cs.runA = createCampaignARun({
         pool: cs.poolA,
         cardsData: ctx.cardsData,
@@ -1012,7 +1308,9 @@ export function renderCampaignATab(container, ctx) {
         config: buildCampaignAConfigFromDev(ctx),
       });
       ctx.onRender();
-    });
+    };
+    document.getElementById("btnCampAStart")?.addEventListener("click", launchRun);
+    document.getElementById("btnCampALaunchRetro")?.addEventListener("click", launchRun);
     return;
   }
 
@@ -1069,10 +1367,14 @@ export function renderCampaignATab(container, ctx) {
 
   if (run.phase === "draft") {
     const d = run.draftState;
-    const styled = getStyledCardsEnabled();
+    const isBenchDraft = run.draftStage === "bench";
     if (styled) {
+      const prePicked = isBenchDraft
+        ? (run.starterIds || []).map((id) => cardsById.get(id)).filter(Boolean)
+        : [];
       bodyHtml = renderPubDraftPhoneHtml({
         draft: d,
+        prePickedCards: prePicked,
         cardsById,
         statMeta,
         chemistryData,
@@ -1086,10 +1388,12 @@ export function renderCampaignATab(container, ctx) {
       const pickedCards = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
       const offerCards = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
       const offerCount = d.offerSize || 2;
-      const isGkPick = d.pickedIds.length === 0;
-      const draftHeading = isGkPick
-        ? `Draft Day (Day 1) — Pick 1 of 7: Goalkeeper (1-of-2 GK · Locked Slot)`
-        : `Draft Day (Day 1) — Outfield Pick ${d.pickedIds.length + 1} of 7 (1-of-${offerCount}, Pure GKs Excluded)`;
+      const isGkPick = !isBenchDraft && d.pickedIds.length === 0;
+      const draftHeading = isBenchDraft
+        ? `Draft Day (Day 1) — Bench Sub Pick ${d.pickedIds.length + 1} of ${d.deckSize} (1-of-${offerCount}, Outfield)`
+        : isGkPick
+          ? `Draft Day (Day 1) — Pick 1 of 7: Goalkeeper (1-of-2 GK · Locked Slot)`
+          : `Draft Day (Day 1) — Outfield Pick ${d.pickedIds.length + 1} of 7 (1-of-${offerCount}, Pure GKs Excluded)`;
       const offersHtml = `
         <div class="grid-3" style="margin-top:10px;">
           ${offerCards
@@ -1121,6 +1425,8 @@ export function renderCampaignATab(container, ctx) {
         </div>
       `;
     }
+  } else if (run.phase === "pre_match" && styled) {
+    bodyHtml = renderRetroCalendarPhone(run, getMobileViewportPreset(), "play");
   } else if (run.phase === "pre_match") {
     const sc = getCampaignAScoutingForecast(run, ctx.cardsData, chemistryData);
     const starters = run.starterIds.map((id) => cardsById.get(id)).filter(Boolean);
@@ -1196,6 +1502,8 @@ export function renderCampaignATab(container, ctx) {
       }
       bodyHtml = renderCampaignViewToggleBar("campA", setup) + renderMatchShell(view, ctx, { idPrefix: "campA", tacticalSubPanelHtml: tacPanel });
     }
+  } else if (run.phase === "post_match" && styled) {
+    bodyHtml = renderRetroPostWinSpinPhone(run, ctx);
   } else if (run.phase === "post_match") {
     const ms = run.lastMatchSummary;
     const nextNode = run.calendar.nodes[run.nodeIndex + 1];
@@ -1330,6 +1638,10 @@ export function renderCampaignATab(container, ctx) {
       ${spinPanelHtml}
       ${renderForecastComparisonHtml(`Post-Match Squad Comparison`, run.ladder[run.matchIndex], ms.comparison)}
     `;
+  } else if (run.phase === "training" && styled && cs.trainingCalendarGateA) {
+    bodyHtml = renderRetroCalendarPhone(run, getMobileViewportPreset(), "train");
+  } else if (run.phase === "training" && styled) {
+    bodyHtml = renderRetroWhiteboardPhone(run, ctx);
   } else if (run.phase === "training") {
     const shop = getCampaignAShopState(run, ctx.cardsData);
     const allSquad = [...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id)).filter(Boolean);
@@ -1497,7 +1809,9 @@ export function renderCampaignATab(container, ctx) {
         }</div>`
       : "";
 
-  container.innerHTML = setupHtml + statusBarHtml + squadDrawerHtml + socialNotice + bodyHtml;
+  const isRetroCalendarView =
+    styled && (run.phase === "pre_match" || (run.phase === "training" && cs.trainingCalendarGateA));
+  container.innerHTML = setupHtml + (isRetroCalendarView ? "" : statusBarHtml + squadDrawerHtml) + (styled ? "" : socialNotice) + bodyHtml;
 
   if (showMatchA) {
     bindCampaignViewToggleBar("campA", ctx);
@@ -1510,6 +1824,10 @@ export function renderCampaignATab(container, ctx) {
         statMeta,
         revealOwnStats: setup.revealOwnStats,
         viewportPreset: getMobileViewportPreset(),
+        socialOutcome: run.matchIndex === 5 && !cs.socialDismissedMatchA ? run.lastSocialOutcome : null,
+        onDismissSocial: () => {
+          cs.socialDismissedMatchA = true;
+        },
         onSetDeckOrder: (orderedCardIds) => {
           cs.runA = setCampaignADeckOrder(cs.runA, orderedCardIds);
         },
@@ -1544,6 +1862,11 @@ export function renderCampaignATab(container, ctx) {
   bindCampaignADevSettingsEvents(cs, ctx);
   document.getElementById("btnCampAStart")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
+    cs.trainingCalendarGateA = false;
+    cs.postWinSpinAnimatingA = false;
+    cs.postWinSwapSelectedIdA = null;
+    cs.shopRespinPickingA = false;
+    cs.socialDismissedMatchA = false;
     cs.runA = createCampaignARun({
       pool: cs.poolA,
       cardsData: ctx.cardsData,
@@ -1551,6 +1874,11 @@ export function renderCampaignATab(container, ctx) {
       seed: cs.seedA,
       config: buildCampaignAConfigFromDev(ctx),
     });
+    ctx.onRender();
+  });
+  document.getElementById("btnCampACalTrain")?.addEventListener("click", () => {
+    cs.trainingCalendarGateA = false;
+    cs.shopRespinPickingA = false;
     ctx.onRender();
   });
   document.getElementById("btnCampAToggleSquad")?.addEventListener("click", () => {
@@ -1588,6 +1916,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAPlayMatch")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
+    cs.socialDismissedMatchA = false;
     cs.runA = startCampaignAMatch(cs.runA, ctx.cardsData, chemistryData);
     ctx.onRender();
   });
@@ -1636,6 +1965,50 @@ export function renderCampaignATab(container, ctx) {
     cs.runA = spinCampaignAPostWinRoster(cs.runA, ctx.cardsData);
     ctx.onRender();
   });
+  document.getElementById("btnCampAPostWinSpinRetro")?.addEventListener("click", () => {
+    if (cs.postWinSpinAnimatingA) return;
+    cs.postWinSpinAnimatingA = true;
+    cs.postWinSwapSelectedIdA = null;
+    ctx.onRender();
+    setTimeout(() => {
+      cs.postWinSpinAnimatingA = false;
+      if (cs.runA?.phase === "post_match" && cs.runA?.pendingPostWinSpin?.status === "ready") {
+        cs.runA = spinCampaignAPostWinRoster(cs.runA, ctx.cardsData);
+      }
+      ctx.onRender();
+    }, 750);
+  });
+  document.getElementById("btnCampAPostWinSkipDirect")?.addEventListener("click", () => {
+    clearMobileScopeState("campaign-a");
+    cs.postWinSwapSelectedIdA = null;
+    cs.runA = advanceCampaignAFromPostMatch(cs.runA);
+    if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    ctx.onRender();
+  });
+  container.querySelectorAll("[data-spin-slot]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.spinSlot;
+      cs.postWinSwapSelectedIdA = cs.postWinSwapSelectedIdA === id ? null : id;
+      ctx.onRender();
+    });
+  });
+  document.getElementById("btnCampAPostWinSwapRetro")?.addEventListener("click", () => {
+    if (!cs.postWinSwapSelectedIdA) return;
+    clearMobileScopeState("campaign-a");
+    cs.runA = resolveCampaignAPostWinSpin(cs.runA, { replaceCardId: cs.postWinSwapSelectedIdA });
+    cs.postWinSwapSelectedIdA = null;
+    cs.runA = advanceCampaignAFromPostMatch(cs.runA);
+    if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    ctx.onRender();
+  });
+  document.getElementById("btnCampAPostWinSkipRetro")?.addEventListener("click", () => {
+    clearMobileScopeState("campaign-a");
+    cs.runA = resolveCampaignAPostWinSpin(cs.runA, { skip: true });
+    cs.postWinSwapSelectedIdA = null;
+    cs.runA = advanceCampaignAFromPostMatch(cs.runA);
+    if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    ctx.onRender();
+  });
   document.getElementById("btnCampAPostWinSwap")?.addEventListener("click", () => {
     const replaceCardId = document.getElementById("campAPostWinReplace")?.value;
     if (replaceCardId) {
@@ -1651,6 +2024,28 @@ export function renderCampaignATab(container, ctx) {
   document.getElementById("btnCampANextNode")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
+    if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    ctx.onRender();
+  });
+
+  // Whiteboard Retro Shop handlers
+  document.getElementById("btnWbOpenRespin")?.addEventListener("click", () => {
+    cs.shopRespinPickingA = true;
+    ctx.onRender();
+  });
+  document.getElementById("btnWbCancelPick")?.addEventListener("click", () => {
+    cs.shopRespinPickingA = false;
+    ctx.onRender();
+  });
+  container.querySelectorAll("[data-wb-respin-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cs.shopRespinPickingA = false;
+      cs.runA = buyCampaignAShopRespin(cs.runA, btn.dataset.wbRespinId, ctx.cardsData);
+      ctx.onRender();
+    });
+  });
+  document.getElementById("btnWbBuySkipSocial")?.addEventListener("click", () => {
+    cs.runA = buyCampaignAShopSkipSocial(cs.runA);
     ctx.onRender();
   });
 
@@ -1871,6 +2266,8 @@ export function renderCampaignBTab(container, ctx) {
       });
       bodyHtml = renderCampaignViewToggleBar("campB", setup) + renderMatchShell(view, ctx, { idPrefix: "campB" });
     }
+  } else if (run.phase === "post_match" && styled) {
+    bodyHtml = renderRetroPostWinSpinPhone(run, ctx);
   } else if (run.phase === "post_match") {
     const ms = run.lastMatchSummary;
     const redraftNext = (run.matchIndex + 1) % 2 === 0;

@@ -47,7 +47,7 @@ export const POOL_TRAINING_DAYS = Object.freeze({
 
 // Progression sequence:
 // Draft (Day 1) -> M1 (Day 3) -> M2 (Day 6) -> Shop1 (Day 8) -> M3 (Day 10) -> M4 (Day 13)
-// -> Shop2 (Day 15) -> M5 (Day 17) -> Wed Social (Day 24) -> M6 Final (Day 27)
+// -> Shop2 (Day 15) -> M5 (Day 17) -> Wed Social (Day 24, shown on calendar & triggered in M6 pre-battle) -> M6 Final (Day 27)
 const CAMPAIGN_A_NODES = Object.freeze([
   { id: "match_1", day: 3, type: "match", matchIndex: 0, label: "Match 1 (Wed)" },
   { id: "match_2", day: 6, type: "match", matchIndex: 1, label: "Match 2 (Sat)" },
@@ -56,7 +56,6 @@ const CAMPAIGN_A_NODES = Object.freeze([
   { id: "match_4", day: 13, type: "match", matchIndex: 3, label: "Match 4 (Sat)" },
   { id: "training_2", day: 15, type: "training", shopNumber: 2, label: "Training Shop #2 (Mon)" },
   { id: "match_5", day: 17, type: "match", matchIndex: 4, label: "Match 5 (Wed)" },
-  { id: "social", day: 24, type: "social", label: "Wednesday Social (Wed)" },
   { id: "match_6", day: 27, type: "match", matchIndex: 5, label: "Match 6 Final (Sat)" },
 ]);
 
@@ -78,7 +77,10 @@ export function buildCampaignACalendar(pool = "Mixed") {
     let label = isTrainingWeekday ? "Training Day" : "Rest";
     if (day === 1) {
       eventType = "draft";
-      label = "Draft Day (7+3)";
+      label = "Draft Day (7+1)";
+    } else if (day === 24) {
+      eventType = "social";
+      label = "Wednesday Social";
     } else if (node) {
       eventType = node.type;
       label = node.label;
@@ -416,7 +418,9 @@ export function createCampaignARun({
     starterIds: [],
     benchIds: [],
     gkCardId: null,
+    draftStage: "starters", // "starters" | "bench" | "done"
     draftState,
+    skipSocialPurchased: false,
     activeMatch: null,
     pendingShopAction: null,
     pendingPostWinSpin: null,
@@ -436,16 +440,112 @@ export function createCampaignARun({
   };
 }
 
+function createBenchDraftState({
+  cards,
+  pool,
+  benchSize,
+  excludePlayerIds,
+  offerSize,
+  rngState,
+  firstTeamWeight = null,
+  playerTeamMap = null,
+}) {
+  const draw = drawRandomPoolCards({
+    cards,
+    pool,
+    count: offerSize,
+    excludePlayerIds,
+    rngState,
+    firstTeamWeight,
+    playerTeamMap,
+  });
+  return {
+    pool,
+    deckSize: benchSize,
+    offerSize,
+    excludePlayerIds: [...(excludePlayerIds || [])],
+    pickedIds: [],
+    pickedPlayerIds: [],
+    currentOffer: draw.cardIds,
+    complete: false,
+    rngState: draw.rngState,
+    isBenchDraft: true,
+  };
+}
+
 /**
- * Pick one starter candidate during the Campaign A draft.
- * Automatically deals random subs upon picking the 7th starter.
+ * Pick one starter (or bench sub) candidate during the Campaign A draft.
+ * Starts with 7 starters (Pick #1 = 1-of-2 GK, Picks #2-#7 = outfield), then transitions
+ * to a 1-of-2 bench sub draft for `campaignABenchSize` (default 1) outfield subs.
  */
 export function pickCampaignADraftCard(run, cardId, cardsData) {
   if (run.phase !== "draft" || !run.draftState) {
     throw new Error(`Cannot pick draft card in phase "${run.phase}"`);
   }
-  const { cards } = indexCards(cardsData);
+  const { cards, cardsById } = indexCards(cardsData);
   const draftCards = filterDraftPoolByTier(cards, run.draftTierFilter || "all");
+  const isBenchStage = run.draftStage === "bench";
+
+  if (isBenchStage) {
+    const bd = run.draftState;
+    if (!bd.currentOffer.includes(cardId)) {
+      throw new Error(`Card ${cardId} is not in current bench draft offer`);
+    }
+    const chosenCard = cardsById.get(cardId);
+    if (!chosenCard) {
+      throw new Error(`Unknown bench card ${cardId}`);
+    }
+    const pickedIds = [...bd.pickedIds, cardId];
+    const pickedPlayerIds = [...bd.pickedPlayerIds, chosenCard.playerId];
+    const excludePids = [...(bd.excludePlayerIds || []), ...pickedPlayerIds];
+    if (pickedIds.length >= bd.deckSize) {
+      const firstNode = run.calendar.nodes[0];
+      return {
+        ...run,
+        benchIds: pickedIds,
+        draftStage: "done",
+        draftState: {
+          ...bd,
+          pickedIds,
+          pickedPlayerIds,
+          currentOffer: [],
+          complete: true,
+        },
+        nodeIndex: 0,
+        currentDay: firstNode.day,
+        matchIndex: 0,
+        phase: "pre_match",
+      };
+    }
+    const starterPids = new Set(
+      (run.starterIds || []).map((id) => cardsById.get(id)?.playerId).filter(Boolean)
+    );
+    const outfieldBenchPool = draftCards.filter(
+      (c) => (!c.isGK || c.isHybridGK) && !starterPids.has(c.playerId)
+    );
+    const nextDraw = drawRandomPoolCards({
+      cards: outfieldBenchPool,
+      pool: run.pool,
+      count: bd.offerSize || 2,
+      excludePlayerIds: excludePids,
+      rngState: bd.rngState,
+      firstTeamWeight: run.firstTeamWeight ?? null,
+      playerTeamMap: run.playerTeamMap ?? null,
+    });
+    return {
+      ...run,
+      draftState: {
+        ...bd,
+        pickedIds,
+        pickedPlayerIds,
+        currentOffer: nextDraw.cardIds,
+        complete: false,
+        rngState: nextDraw.rngState,
+      },
+      rngState: nextDraw.rngState,
+    };
+  }
+
   const nextDraft = pickDraftCandidate(run.draftState, cardId, draftCards, run.config);
 
   if (!nextDraft.complete) {
@@ -456,30 +556,52 @@ export function pickCampaignADraftCard(run, cardId, cardsData) {
     };
   }
 
-  const benchSize = Math.max(0, Number(run.config.campaign.campaignABenchSize ?? 3));
-  const outfieldBenchPool = draftCards.filter((c) => !c.isGK || c.isHybridGK);
-  const benchDraw = drawRandomPoolCards({
+  const benchSize = Math.max(0, Number(run.config.campaign.campaignABenchSize ?? 1));
+  const starterIds = [...nextDraft.pickedIds];
+  const gkCardId = nextDraft.pickedIds[0] || null;
+  const firstNode = run.calendar.nodes[0];
+
+  if (benchSize <= 0) {
+    return {
+      ...run,
+      starterIds,
+      benchIds: [],
+      gkCardId,
+      draftStage: "done",
+      draftState: nextDraft,
+      nodeIndex: 0,
+      currentDay: firstNode.day,
+      matchIndex: 0,
+      phase: "pre_match",
+      rngState: nextDraft.rngState,
+    };
+  }
+
+  const starterPidSet = new Set(nextDraft.pickedPlayerIds || []);
+  const outfieldBenchPool = draftCards.filter(
+    (c) => (!c.isGK || c.isHybridGK) && !starterPidSet.has(c.playerId)
+  );
+  const benchOfferSize = Math.max(2, Math.min(5, Number(run.draftState.offerSize) || 2));
+  const benchDraft = createBenchDraftState({
     cards: outfieldBenchPool,
     pool: run.pool,
-    count: benchSize,
+    benchSize,
     excludePlayerIds: nextDraft.pickedPlayerIds,
+    offerSize: benchOfferSize,
     rngState: nextDraft.rngState,
     firstTeamWeight: run.firstTeamWeight ?? null,
     playerTeamMap: run.playerTeamMap ?? null,
   });
 
-  const firstNode = run.calendar.nodes[0];
   return {
     ...run,
-    starterIds: [...nextDraft.pickedIds],
-    benchIds: [...benchDraw.cardIds],
-    gkCardId: nextDraft.pickedIds[0] || null,
-    draftState: nextDraft,
-    nodeIndex: 0,
-    currentDay: firstNode.day,
-    matchIndex: 0,
-    phase: "pre_match",
-    rngState: benchDraw.rngState,
+    starterIds,
+    benchIds: [],
+    gkCardId,
+    draftStage: "bench",
+    draftState: benchDraft,
+    phase: "draft",
+    rngState: benchDraft.rngState,
   };
 }
 
@@ -547,6 +669,8 @@ export function getCampaignAScoutingForecast(run, cardsData, chemistryData) {
 
 /**
  * Start the current Campaign A Best-of-7 match (with 1 mid-match tactical sub available).
+ * Before Match 6 Final, automatically applies Wednesday Social (skip if purchased at Training,
+ * otherwise remove 1 random non-GK player — promoting a bench sub if a starter is removed).
  */
 export function startCampaignAMatch(run, cardsData, chemistryData) {
   if (run.phase !== "pre_match") {
@@ -558,27 +682,88 @@ export function startCampaignAMatch(run, cardsData, chemistryData) {
   }
 
   const runCfg = buildRunConfig(run);
-  const gkId = getGkCardId(run);
+  let starterIds = [...run.starterIds];
+  let benchIds = [...run.benchIds];
+  let gkId = getGkCardId(run);
+  let rngState = run.rngState;
+  let lastSocialOutcome = run.lastSocialOutcome;
+
+  if (fixture.matchNumber === 6 && !lastSocialOutcome) {
+    if (run.skipSocialPurchased) {
+      lastSocialOutcome = {
+        decision: "skip",
+        costPaid: runCfg.campaign.socialSkipCost,
+        removedCardId: null,
+        promotedBenchCardId: null,
+        lostCardId: null,
+        replacementCardId: null,
+        slotType: null,
+      };
+    } else {
+      const removable = [...starterIds.filter((id) => id !== gkId), ...benchIds];
+      const pick = pickRandom(removable, rngState);
+      rngState = pick.rngState;
+      const removedCardId = pick.item;
+      const sIdx = starterIds.indexOf(removedCardId);
+      if (sIdx >= 0) {
+        let promotedBenchCardId = null;
+        if (benchIds.length > 0) {
+          const bPick = pickRandom(benchIds, rngState);
+          rngState = bPick.rngState;
+          promotedBenchCardId = bPick.item;
+          starterIds[sIdx] = promotedBenchCardId;
+          benchIds = benchIds.filter((id) => id !== promotedBenchCardId);
+        } else {
+          starterIds = starterIds.filter((id) => id !== removedCardId);
+        }
+        lastSocialOutcome = {
+          decision: "attend",
+          costPaid: 0,
+          removedCardId,
+          promotedBenchCardId,
+          lostCardId: removedCardId,
+          replacementCardId: promotedBenchCardId,
+          slotType: "starter",
+        };
+      } else {
+        benchIds = benchIds.filter((id) => id !== removedCardId);
+        lastSocialOutcome = {
+          decision: "attend",
+          costPaid: 0,
+          removedCardId,
+          promotedBenchCardId: null,
+          lostCardId: removedCardId,
+          replacementCardId: null,
+          slotType: "bench",
+        };
+      }
+    }
+  }
+
   let match = createMatch({
     mode: "campaign_a",
-    deckSize: runCfg.campaign.campaignADeckSize,
+    deckSize: starterIds.length,
     pool: run.pool,
-    deckA: run.starterIds,
+    deckA: starterIds,
     deckB: fixture.deckIds,
-    benchA: run.benchIds,
+    benchA: benchIds,
     maxTacticalSubsA: Math.max(0, Number(runCfg.campaign.campaignAMaxTacticalSubs ?? 1)),
     lockedHandCardIdsA: gkId ? [gkId] : [],
     cardsData,
     chemistry: chemistryData,
-    seed: (run.rngState + fixture.matchNumber * 101) >>> 0,
+    seed: (rngState + fixture.matchNumber * 101) >>> 0,
     config: runCfg,
   });
 
   match = advanceMatchAiIfNeeded(match, fixture.aiDifficulty, cardsData, chemistryData);
   return {
     ...run,
+    starterIds,
+    benchIds,
+    lastSocialOutcome,
     activeMatch: match,
     phase: "in_match",
+    rngState: match.rngState,
   };
 }
 
@@ -874,14 +1059,23 @@ export function getCampaignAShopState(run, cardsData) {
     drills: [
       {
         id: "respin_player",
-        name: "Individual Re-spin (Keep or Swap)",
+        name: "Give it a go",
         cost: costs.respinPlayer,
         available: poolRespinCount >= 1,
         affordable: poolRespinCount >= 1 && run.bucsPoints >= costs.respinPlayer,
       },
       {
+        id: "skip_social",
+        name: "Skip social",
+        cost: run.config.campaign.socialSkipCost,
+        purchased: Boolean(run.skipSocialPurchased),
+        available: !run.skipSocialPurchased,
+        affordable: !run.skipSocialPurchased && run.bucsPoints >= run.config.campaign.socialSkipCost,
+      },
+      {
         id: "buy_rarity",
         name: "Trial Specific Rarity",
+        hiddenInRetroUi: true,
         costs: {
           Prime: costs.buyRarityPrime,
           EUSA: costs.buyRarityEusa,
@@ -895,6 +1089,7 @@ export function getCampaignAShopState(run, cardsData) {
       {
         id: "chemistry_drill",
         name: "Chemistry Drill (+2 Run Adjacency Link)",
+        hiddenInRetroUi: true,
         cost: costs.chemistryDrill,
         linkTier: run.config.campaign.chemistryDrillTier,
         available: getAllSquadCardIds(run).length >= 2,
@@ -903,6 +1098,7 @@ export function getCampaignAShopState(run, cardsData) {
       {
         id: "bench_upgrade",
         name: "Bench Upgrade (1-of-3 Sub Re-roll)",
+        hiddenInRetroUi: true,
         cost: costs.benchUpgrade,
         available: run.benchIds.length > 0 && poolRespinCount >= 3,
         affordable: run.benchIds.length > 0 && poolRespinCount >= 3 && run.bucsPoints >= costs.benchUpgrade,
@@ -918,6 +1114,29 @@ function assertShopReady(run) {
   if (run.pendingShopAction) {
     throw new Error("Resolve current pending Training Shop selection first");
   }
+}
+
+/**
+ * Buy Drill: Skip social — grants immunity from the Match 6 Wednesday Social (max 1 per run).
+ */
+export function buyCampaignAShopSkipSocial(run) {
+  assertShopReady(run);
+  if (run.skipSocialPurchased) {
+    throw new Error("Skip Social has already been purchased this run");
+  }
+  const cost = run.config.campaign.socialSkipCost;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for Skip social (have ${run.bucsPoints})`);
+  }
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    skipSocialPurchased: true,
+    shopPurchasesThisVisit: [
+      ...run.shopPurchasesThisVisit,
+      { type: "skip_social", cost },
+    ],
+  };
 }
 
 /**

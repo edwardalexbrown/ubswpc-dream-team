@@ -8,17 +8,17 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
 - **Loss rule:** **Sudden-death** — losing a match ends the monthly run immediately.
 - **Starting squad:**
   - **Pick #1 (Mandatory GK):** The first of the 7 starters is always a **`1 of 2` Goalkeeper** pick (`isGK === true`). The goalkeeper slot is **locked** and **cannot be subbed out** (blocked from pre-match bench swaps, mid-match tactical subs, Wednesday Social removal, and non-GK replacements).
-  - **Picks #2–#7 & Subs:** Remaining 6 starters (`1 of 3` choices) and **3 randomly dealt subs** exclude pure GKs (`!isGK || isHybridGK`).
-  - Players may swap **outfield** subs freely between matches, plus use **1 mid-match tactical sub per match** (swap an outfield hand card with a bench player *after* seeing the round's stat question).
+  - **Picks #2–#7 & Bench Sub:** Remaining 6 starters (`1 of 2` choices) and **`1` bench sub** (`1 of 2` choice) exclude pure GKs (`!isGK || isHybridGK`).
+  - Players may swap **outfield** subs inside the match (`arrange_deck`), plus use **1 mid-match tactical sub per match** (swap an outfield hand card with a bench player *after* seeing the round's stat question).
   - **Max 1 copy per player (`playerId`):** Draft offers and bench slots never allow two versions of the same player in a Campaign squad.
-- **Calendar & schedule:** Presented as a **1-month calendar** (squad inspectable anytime from a menu):
+- **Calendar & schedule:** Presented as a **rolling vertical 7-day planner** on the pub wall chalkboard starting from the current day (no BUCS Points, win count, or squad inspector on the calendar; single `PLAY` / `TRAIN` button at the bottom):
   - **6 matches** on **Wednesdays and Saturdays**.
-  - **Trainings = in-campaign shop** on fixed days per pool:
+  - **Trainings = poolside whiteboard shop** on fixed days per pool:
     - Men: Monday / Friday / Sunday
     - Women: Monday / Tuesday / Friday
     - Mixed: blend of both
-  - **Wednesday Social (before Match 6):** The Wednesday immediately before the final match is a **Social**: you may **pay BUCS Points** (default `2` pts, tunable) to **skip the Social**, or attend — attending removes **1 random squad player and automatically re-spins them into a replacement** (preserving Global Max 1 copy/`playerId`).
-  - **Pacing:** `2 games -> Training Shop -> 2 games -> Training Shop -> Game 5 -> Wednesday Social (skip for BUCS Pts or lose + re-spin 1 random player) -> Game 6 (Final)`.
+  - **Wednesday Social (Day 24, triggered inside Match 6 pre-battle):** Shown on Week 4 of the calendar and resolved on the pub table right before finalising your Match 6 deck (`arrange_deck`). Unless you bought **Skip social** during Training (`2` pts, max 1/run), **1 random non-GK squad player** misses the Final — if a **starter** is hit, your bench sub automatically replaces them in the Starting 7; if the **bench sub** is hit, your Starting 7 stays unchanged.
+  - **Pacing:** `2 games -> Training Shop -> 2 games -> Training Shop -> Game 5 -> Game 6 Final (Wednesday Social resolved before deck lock)`.
 - **Run-exclusive currency:** Wins earn **`+3` BUCS Points** (exclusive to that run and lost when the run ends) to spend inside Training Shops (default shop item costs `2–5` pts, tunable).
 - **Post-Win Roster Spin (Campaign A / Draft Campaign only):**
   - After winning **Matches 1–5** (before advancing to the next calendar node; not triggered after the Match 6 Final since the run ends), the player may click **"Spin Beaten Roster"** for **1 free spin** from the **beaten team's full match-day roster** (all players on that historic match sheet, not limited to the 7 cards drawn into the opponent's hand).
@@ -30,12 +30,14 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
     - Pure GK spun cards may only replace the locked GK slot (`#1`).
     - Hybrid GK spun cards may replace either the locked GK slot (`#1`) or any outfield starter/bench sub.
   - **Mode restriction:** Strictly exclusive to **Campaign A (Monthly Calendar / Draft Campaign)** — never triggered in Campaign B (Collection) or Campaign C (Daily Challenge).
-- **Training Shop options** *(all active options are shown on every Training day; players may buy as many as they can afford; water polo drill names `[TBD]` by dev)*:
-  - **Stage 2 active options:**
-    - Re-spin an individual player (get a **keep or swap** choice).
-    - Buy a random player of a **specific rarity** (opportunity to trial **`Prime`**, **`EUSA`**, **`Talisman`**, or **`Immortal`** cards).
-    - **Chemistry Drill** — add a permanent run-only link between two squad players.
-    - **Bench Upgrade** — re-roll a weak sub via a `1 of 3` choice.
+- **Training Shop options** *(shown on the **Poolside Whiteboard** with marker-style `BUCS PTS`; players may buy as many as they can afford)*:
+  - **Active Retro UI options:**
+    - **Give it a go** (`2` BUCS Pts) — re-spin an individual player (keep or swap).
+    - **Skip social** (`2` BUCS Pts, max 1/run) — buy immunity from Match 6's Wednesday Social (only purchasable at Training).
+  - **Hidden / parked legacy Stage 2 options** *(kept in engine while additional drills are designed)*:
+    - Trial specific rarity (`Prime`, `EUSA`, `Talisman`, `Immortal`).
+    - Chemistry Drill (`+2` permanent run-only link).
+    - Bench Upgrade (`1 of 3` sub re-roll).
   - **Deferred (`[TBD]` — do not implement in Stage 2):**
     - Upgrade a player into an **`Immortal`** card.
     - Designate a player as **`Talisman`**.

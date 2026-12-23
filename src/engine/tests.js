@@ -60,6 +60,7 @@ import {
   resolveCampaignAPostWinSpin,
   getCampaignAShopState,
   buyCampaignAShopRespin,
+  buyCampaignAShopSkipSocial,
   buyCampaignAShopRarity,
   buyCampaignAShopChemistryDrill,
   buyCampaignAShopBenchUpgrade,
@@ -1132,22 +1133,22 @@ export function runEngineTests(cardsData, chemistryData) {
 
       while (run.phase === "draft") {
         const offer = run.draftState.currentOffer;
-        assert(offer.length === 2, "Outfield picks #2-#7 must offer 2 cards");
+        assert(offer.length === 2, "Starters #2-#7 and bench sub picks must offer 2 cards");
         for (const id of offer) {
           const c = cardsById.get(id);
-          assert(!c.isGK || c.isHybridGK, `Outfield offer must exclude pure GKs, got ${c.name}`);
+          assert(!c.isGK || c.isHybridGK, `Outfield/bench offer must exclude pure GKs, got ${c.name}`);
         }
         run = pickCampaignADraftCard(run, offer[0], cardsData);
       }
-      assert(run.phase === "pre_match", "Completing 7 starter picks must enter pre_match");
-      assert(run.starterIds.length === 7 && run.benchIds.length === 3, "Must have 7 starters and 3 subs");
+      assert(run.phase === "pre_match", "Completing 7 starter + 1 bench picks must enter pre_match");
+      assert(run.starterIds.length === 7 && run.benchIds.length === 1, `Must have 7 starters and 1 sub (got ${run.starterIds.length}+${run.benchIds.length})`);
       for (const id of run.benchIds) {
         const c = cardsById.get(id);
         assert(!c.isGK || c.isHybridGK, `Bench must exclude pure GKs, got ${c.name}`);
       }
 
-      const all10 = [...run.starterIds, ...run.benchIds];
-      assert(new Set(all10.map((id) => cardsById.get(id).playerId)).size === 10, "All 10 squad cards must be unique playerIds");
+      const all8 = [...run.starterIds, ...run.benchIds];
+      assert(new Set(all8.map((id) => cardsById.get(id).playerId)).size === 8, "All 8 squad cards must be unique playerIds");
 
       // GK (starterIds[0]) cannot be subbed out; outfield (starterIds[1]) can
       let gkSwapBlocked = false;
@@ -1253,10 +1254,22 @@ export function runEngineTests(cardsData, chemistryData) {
       run = advanceCampaignAFromPostMatch(run);
       assert(run.phase === "training" && run.bucsPoints === 6, `Expected training shop with 6 BUCS pts, got ${run.phase}/${run.bucsPoints}`);
 
-      // Give extra BUCS points to test all 4 drills in one Training Shop visit (multi-buy)
+      // Give extra BUCS points to test active drills + legacy drills in one Training Shop visit (multi-buy)
       run = { ...run, bucsPoints: 20 };
       const shop = getCampaignAShopState(run, cardsData);
-      assert(shop.drills.length === 4, `Expected 4 active Training Shop drills, got ${shop.drills.length}`);
+      assert(shop.drills.length === 5, `Expected 5 Training Shop drills (2 retro + 3 hidden), got ${shop.drills.length}`);
+      assert(shop.drills[0].name === "Give it a go" && shop.drills[1].id === "skip_social", "Retro drills must be Give it a go & Skip social");
+
+      // 0) Skip social (max 1 per run)
+      run = buyCampaignAShopSkipSocial(run);
+      assert(run.skipSocialPurchased === true, "Skip social must mark skipSocialPurchased=true");
+      let doubleSkipBlocked = false;
+      try {
+        buyCampaignAShopSkipSocial(run);
+      } catch (_e) {
+        doubleSkipBlocked = true;
+      }
+      assert(doubleSkipBlocked, "Skip social must only be purchasable once per run");
 
       // 1) Re-spin GK slot -> must draw another GK
       const targetId = run.starterIds[0];
@@ -1287,13 +1300,13 @@ export function runEngineTests(cardsData, chemistryData) {
       run = resolveCampaignAShopAction(run, { pickedCardId: newSub });
       assert(run.benchIds[0] === newSub, "Bench Upgrade must replace chosen sub");
 
-      const all10Pids = new Set([...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id).playerId));
-      assert(all10Pids.size === 10, "Shop actions must preserve 10 unique playerIds");
+      const all8Pids = new Set([...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id).playerId));
+      assert(all8Pids.size === 8, "Shop actions must preserve 8 unique playerIds");
 
       run = leaveCampaignATrainingShop(run);
       assert(run.phase === "pre_match" && run.matchIndex === 2, "Leaving Training Shop #1 must advance to Match 3");
 
-      return "All 4 Training Shop drills bought in 1 visit (20->9 BUCS pts), 10 unique players preserved";
+      return "Skip social + Give it a go + legacy drills bought in 1 visit, 8 unique players preserved";
     })
   );
 
@@ -1320,19 +1333,28 @@ export function runEngineTests(cardsData, chemistryData) {
           winRun = leaveCampaignATrainingShop(winRun);
         }
       }
-      assert(winRun.phase === "social", `Expected Wednesday Social before Match 6, got ${winRun.phase}`);
+      assert(winRun.phase === "pre_match" && winRun.matchIndex === 5, `Expected Match 6 pre_match after Match 5, got ${winRun.phase}/${winRun.matchIndex}`);
+      assert(winRun.calendar.days.find((d) => d.day === 24)?.eventType === "social", "Day 24 must still show Wednesday Social on calendar");
 
-      // Test Attend Social on a branch
-      const attended = resolveCampaignASocial(winRun, "attend", cardsData);
-      assert(attended.phase === "pre_match" && attended.matchIndex === 5, "Attending Social must advance to Match 6");
-      assert(attended.lastSocialOutcome.lostCardId !== attended.lastSocialOutcome.replacementCardId, "Attend must swap 1 random player");
-      const attPids = new Set([...attended.starterIds, ...attended.benchIds].map((id) => cardsById.get(id).playerId));
-      assert(attPids.size === 10, "Social auto-respin must preserve 10 unique playerIds");
+      // Branch A: Match 6 without Skip Social -> removes 1 non-GK (starter replaced by bench sub, or bench removed)
+      const gkBefore = winRun.starterIds[0];
+      const startersBefore = [...winRun.starterIds];
+      const attendedMatchRun = startCampaignAMatch(winRun, cardsData, chemistryData);
+      const outA = attendedMatchRun.lastSocialOutcome;
+      assert(outA && outA.decision === "attend", "Match 6 without Skip Social must record attend outcome");
+      assert(outA.removedCardId !== gkBefore, "GK must remain protected from Wednesday Social");
+      assert(attendedMatchRun.starterIds.length === 7 && attendedMatchRun.benchIds.length === 0, `Expected 7 starters + 0 bench after Social, got ${attendedMatchRun.starterIds.length}+${attendedMatchRun.benchIds.length}`);
+      if (outA.slotType === "bench") {
+        assert(JSON.stringify(attendedMatchRun.starterIds) === JSON.stringify(startersBefore), "Bench removal must keep Starting 7 unchanged");
+      } else {
+        assert(outA.promotedBenchCardId && attendedMatchRun.starterIds.includes(outA.promotedBenchCardId), "Starter removal must promote bench sub into Starting 7");
+      }
 
-      // Test Skip Social and finish Match 6
-      const ptsBeforeSkip = winRun.bucsPoints;
-      let skipped = resolveCampaignASocial(winRun, "skip", cardsData);
-      assert(skipped.bucsPoints === ptsBeforeSkip - 2, "Skipping Social must cost 2 BUCS Points");
+      // Branch B: Match 6 with Skip Social bought at Training -> full 7+1 squad preserved
+      let skipped = { ...winRun, skipSocialPurchased: true };
+      skipped = startCampaignAMatch(skipped, cardsData, chemistryData);
+      assert(skipped.lastSocialOutcome?.decision === "skip", "Skip Social purchased must skip Match 6 Social");
+      assert(skipped.starterIds.length === 7 && skipped.benchIds.length === 1, "Skipped Social must preserve full 7+1 squad");
       skipped = devAutoWinCampaignAMatch(skipped, cardsData, chemistryData);
       assert(skipped.status === "won" && skipped.phase === "finished", "6th win must finish Monthly Campaign as won");
       assert(skipped.bucsPoints === 0, "Run-exclusive BUCS Points must clear to 0 when run finishes");
@@ -1603,6 +1625,7 @@ export function runEngineTests(cardsData, chemistryData) {
         ...run1s,
         starterIds: weakOpen7,
         benchIds: [],
+        skipSocialPurchased: true,
         matchIndex: 5,
         phase: "pre_match",
       };
@@ -1726,7 +1749,7 @@ export function runEngineTests(cardsData, chemistryData) {
 
       const gkId = run.starterIds[0];
       const outId = run.starterIds[2];
-      const inId = run.benchIds[1];
+      const inId = run.benchIds[0];
 
       let gkBlocked = false;
       try {
@@ -1738,8 +1761,8 @@ export function runEngineTests(cardsData, chemistryData) {
 
       run = swapCampaignAArrangeBench(run, outId, inId, cardsData);
       assert(run.activeMatch.handA[2] === inId, "In-arrange swap must place bench card at exact starter slot");
-      assert(run.activeMatch.benchA[1] === outId, "In-arrange swap must move starter to exact bench slot");
-      assert(run.starterIds[2] === inId && run.benchIds[1] === outId, "In-arrange swap must sync run.starterIds and run.benchIds");
+      assert(run.activeMatch.benchA[0] === outId, "In-arrange swap must move starter to exact bench slot");
+      assert(run.starterIds[2] === inId && run.benchIds[0] === outId, "In-arrange swap must sync run.starterIds and run.benchIds");
       assert(run.activeMatch.tacticalSubsUsedA === 0, "In-arrange swap must not consume mid-match tactical sub");
 
       run = lockCampaignADeckOrder(run, cardsData, chemistryData);
@@ -1827,7 +1850,7 @@ export function runEngineTests(cardsData, chemistryData) {
       }
 
       const uniqueAfterSwap = new Set([...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id).playerId));
-      assert(uniqueAfterSwap.size === 10, "Squad must preserve 10 unique playerIds after post-win swap");
+      assert(uniqueAfterSwap.size === 8, "Squad must preserve 8 unique playerIds after post-win swap");
 
       // Advance to Match 2, win, then test Skip
       run = advanceCampaignAFromPostMatch(run);

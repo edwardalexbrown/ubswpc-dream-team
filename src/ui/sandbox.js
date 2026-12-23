@@ -118,7 +118,7 @@ const appState = {
     devSettingsA: {
       firstTeamBalance: "natural",
       draftOfferSize: 2,
-      benchSize: 3,
+      benchSize: 1,
       guaranteeGk: false,
       draftTierFilter: "all",
       startingBucsPoints: 0,
