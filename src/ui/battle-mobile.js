@@ -634,7 +634,7 @@ function renderCategoryChoiceArena(view, statMeta, styledCards = false) {
     return `
       <button type="button" class="bm-cat-btn" data-choose-cat="${esc(key)}">
         <span class="bm-cat-btn-title">${esc(meta.label)}</span>
-        <span class="bm-cat-btn-meta">${esc(bucket)} · ${esc(dir)}</span>
+        ${styledCards ? "" : `<span class="bm-cat-btn-meta">${esc(bucket)} · ${esc(dir)}</span>`}
       </button>
     `;
   };
@@ -1005,7 +1005,7 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
           ${benchSwapBtn}
         </div>
         <button type="button" data-bm-action="lock-deck" class="primary bm-lock-rail-btn">
-          Lock Order &amp; Start
+          Lock Starting 7
         </button>
       </div>
     `;
