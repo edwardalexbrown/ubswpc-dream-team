@@ -67,7 +67,7 @@
       <select id="modeSelect">
         <option value="quick">Quick Match</option>
         <option value="draft" selected>Blind Draft</option>
-        <option value="calendar">Calendar Mode</option>
+        <option value="calendar">Campaign</option>
       </select>
     </div>
 
@@ -162,7 +162,7 @@
       subWrap.classList.toggle("hidden", isCalendar);
       draftInput.disabled = !isDraft;
       submitBtn.textContent = isCalendar
-        ? "Start Calendar Mode"
+        ? "Start Campaign"
         : isDraft
           ? "Start Blind Draft"
           : "Start Match";
@@ -172,7 +172,7 @@
       if (modeSelect.value === "calendar") {
         e.preventDefault();
         const pool = encodeURIComponent(poolSelect.value || "Mixed");
-        window.location.href = `./src/ui/sandbox.html?tab=campaign-a&pool=${pool}&autostart=1`;
+        window.location.href = `./src/ui/sandbox.html?tab=campaign-a&pool=${pool}&autostart=1&play=1`;
       }
     });
 

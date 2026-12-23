@@ -1482,7 +1482,22 @@ async function init() {
 
     document.getElementById("datasetStatus").textContent =
       `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;
-    if (isFullscreenPlay) {
+    const requestedTab = params.get("tab");
+    if (isFullscreenPlay && requestedTab === "campaign-a") {
+      appState.activeTab = "campaign-a";
+      if (params.get("autostart") === "1") {
+        const p = params.get("pool");
+        const pool = ["Mixed", "Open", "Female"].includes(p) ? p : "Mixed";
+        appState.campaignState.poolA = pool;
+        appState.campaignState.runA = createCampaignARun({
+          pool,
+          cardsData: appState.cardsData,
+          chemistryData: appState.chemistryData,
+          seed: appState.campaignState.seedA,
+          config: getRuntimeConfig(),
+        });
+      }
+    } else if (isFullscreenPlay) {
       appState.activeTab = "battle-mobile";
     } else if (params.get("autorun") === "tests") {
       appState.activeTab = "tests";

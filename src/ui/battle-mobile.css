@@ -113,6 +113,8 @@ body.bm-fullscreen-play {
 }
 
 .bm-fullscreen-play #tabBattleMobile,
+.bm-fullscreen-play #tabCampaignA,
+.bm-fullscreen-play #campAMobileMount,
 .bm-fullscreen-play .bm-root,
 .bm-fullscreen-play #bmStandaloneMount,
 .bm-fullscreen-play .bm-stage-wrap {
@@ -126,6 +128,11 @@ body.bm-fullscreen-play {
   display: flex;
   justify-content: center;
   align-items: stretch;
+}
+
+.bm-fullscreen-play #tabCampaignA > .panel,
+.bm-fullscreen-play #tabCampaignA > .alert {
+  display: none !important;
 }
 
 .bm-fullscreen-play .bm-phone {

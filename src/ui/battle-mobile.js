@@ -1823,7 +1823,7 @@ function renderToolbarHtml(sources, activeSource) {
         <button id="bmQuickBo5">New Bo5</button>
         <button id="bmQuickBo7">New Bo7</button>
         <button id="bmQuickSub">New Bo7 + Sub</button>
-        <button id="bmCalendarMode">Calendar Mode</button>
+        <button id="bmCalendarMode">Campaign</button>
         <button id="bmResetDraft" class="primary">Reset Draft</button>
         <a id="bmFullscreenLink" class="bm-fullscreen-link" href="${esc(playUrl)}">Full-Screen Play ↗</a>
       </div>
