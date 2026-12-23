@@ -1050,14 +1050,12 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
 
 function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCards) {
   if (showingResult || isFinished) {
-    const peekBtnHtml = styledCards
-      ? ""
-      : `<button type="button" data-bm-action="open-peek" ${view.ownHand.length === 0 ? "disabled" : ""}>Peek Hand</button>`;
+    if (styledCards) return "";
     return `
       <div class="bm-hand-dock">
         <div class="bm-hand-collapsed">
           <span><strong>Your Hand:</strong> ${view.ownHand.length} card${view.ownHand.length === 1 ? "" : "s"} left</span>
-          ${peekBtnHtml}
+          <button type="button" data-bm-action="open-peek" ${view.ownHand.length === 0 ? "disabled" : ""}>Peek Hand</button>
         </div>
       </div>
     `;
