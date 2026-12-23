@@ -1107,7 +1107,7 @@ export function runEngineTests(cardsData, chemistryData) {
     })
   );
 
-  // 18. Campaign A draft (Pick #1 = 1-of-2 GK, Picks #2-#7 = 1-of-3 outfield, 3 subs, opponent GKs, locked GK swap guard)
+  // 18. Campaign A draft (Pick #1 = 1-of-2 GK, Picks #2-#7 = 1-of-2 outfield, 3 subs, opponent GKs, locked GK swap guard)
   results.push(
     runTestCase("Campaign A 1-of-2 GK draft, opponent GKs & locked GK swap", () => {
       for (const pool of ["Open", "Female", "Mixed"]) {
@@ -1132,7 +1132,7 @@ export function runEngineTests(cardsData, chemistryData) {
 
       while (run.phase === "draft") {
         const offer = run.draftState.currentOffer;
-        assert(offer.length === 3, "Outfield picks #2-#7 must offer 3 cards");
+        assert(offer.length === 2, "Outfield picks #2-#7 must offer 2 cards");
         for (const id of offer) {
           const c = cardsById.get(id);
           assert(!c.isGK || c.isHybridGK, `Outfield offer must exclude pure GKs, got ${c.name}`);

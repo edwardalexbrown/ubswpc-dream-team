@@ -67,7 +67,7 @@ const mobileTabState = {
   standaloneAiDeckIds: [],
   standaloneDeckSize: 5,
   standaloneWithBench: false,
-  standaloneOfferSize: 3, // 2 = 1 of 2, 3 = 1 of 3
+  standaloneOfferSize: 2, // 2 = 1 of 2, 3 = 1 of 3
   standaloneLabel: "Quick H2H Bo5",
   standalonePool: "Mixed",
   standaloneAi: "club_knowledge",
@@ -258,6 +258,51 @@ function esc(str) {
 function fmtStat(val) {
   if (val === null || val === undefined || Number.isNaN(val)) return "—";
   return String(val);
+}
+
+const STAT_UNITS = {
+  gpg: " gpg",
+  bestSeasonGpg: " gpg",
+  gpgVsWelsh: " gpg",
+  gpgVsTop3: " gpg",
+  winRate: "%",
+  awayWinRate: "%",
+  bestGameGoals: " goals",
+  scoringStreak: " streak",
+  concededPerGame: " conc/g",
+  cleanestGame: " conc",
+  goalDiffPerGame: " gd/g",
+  biggestWinMargin: " margin",
+  appearances: " apps",
+  appsPerSeason: " apps/s",
+  cupApps: " cup",
+  teammatesCount: " mates",
+};
+
+function formatStatUnit(categoryKey) {
+  return STAT_UNITS[categoryKey] || "";
+}
+
+const PILE_OFFSETS_X = [0, 6, -3, 7, 1, -4, 5];
+const PILE_ROTS = [-8, 6, -4, 9, -6, 5, -9];
+
+function renderPileStackHtml(count, sideClass, label) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  if (safeCount === 0) return "";
+  const cards = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    const x = PILE_OFFSETS_X[i % PILE_OFFSETS_X.length];
+    const y = i * 10;
+    const rot = PILE_ROTS[i % PILE_ROTS.length];
+    cards.push(
+      `<div class="bm-pile-card" style="--pile-x:${x}px;--pile-y:${y}px;--pile-rot:${rot}deg;z-index:${i + 1};"></div>`
+    );
+  }
+  return `<div class="bm-won-pile ${sideClass}" role="img" aria-label="${esc(label)}: ${safeCount}">${cards.join("")}</div>`;
+}
+
+function renderWonPilesHtml(pileA, pileB) {
+  return `${renderPileStackHtml(pileA, "bm-won-pile-player", "Your won rounds")}${renderPileStackHtml(pileB, "bm-won-pile-opp", "Opponent won rounds")}`;
 }
 
 function formatRoleBadges(card) {
@@ -523,7 +568,7 @@ function renderHudHtml(view, showingResult, resultRecord, clashStatRevealed = tr
   `;
 }
 
-function renderOpponentRowHtml(view, showingResult, resultRecord) {
+function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = false) {
   let count = view.opponentHandCount;
   let hasLocked = !showingResult && view.phase === "select_cards" && view.currentRound?.picks?.B === "LOCKED";
 
@@ -549,12 +594,14 @@ function renderOpponentRowHtml(view, showingResult, resultRecord) {
 
   let catBarHtml = "";
   if (view.phase === "arrange_deck") {
-    const oppReady = view.arrangeLocks?.B ? "Opponent ready" : "Opponent arranging";
-    catBarHtml = `
-      <div class="bm-cat-bar">
-        Pre-Battle Row <span class="bm-cat-sub">(${esc(oppReady)} · Stats Hidden)</span>
-      </div>
-    `;
+    if (!styledCards) {
+      const oppReady = view.arrangeLocks?.B ? "Opponent ready" : "Opponent arranging";
+      catBarHtml = `
+        <div class="bm-cat-bar">
+          Pre-Battle Row <span class="bm-cat-sub">(${esc(oppReady)} · Stats Hidden)</span>
+        </div>
+      `;
+    }
   } else if (catLabel) {
     const dir = view.statMeta?.[catKey]?.direction === "lower" ? "Lower wins" : "Higher wins";
     const tieTag = (showingResult ? resultRecord?.isTiebreaker : view.currentRound?.isTiebreaker)
@@ -567,10 +614,10 @@ function renderOpponentRowHtml(view, showingResult, resultRecord) {
     `;
   }
 
+  const oppRowHtml = `<div class="bm-opp-row">${cards.join("") || '<span class="muted">No cards left</span>'}</div>`;
   return `
     <div class="bm-opp-area">
-      <div class="bm-opp-row">${cards.join("") || '<span class="muted">No cards left</span>'}</div>
-      ${catBarHtml}
+      ${styledCards ? `${catBarHtml}${oppRowHtml}` : `${oppRowHtml}${catBarHtml}`}
     </div>
   `;
 }
@@ -799,6 +846,7 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
     const statLabel = record.categoryLabel || catMeta.label || record.category;
     const isLowerWins = catMeta.direction === "lower";
 
+    const statUnit = formatStatUnit(record.category);
     const oppCardHtml = renderClashCardHtml(oppFull, getCardDesignOpts(oppFull), {
       sideLabel: "Opponent",
       outcome: isTie ? "tie" : oppWon ? "win" : "lose",
@@ -809,6 +857,7 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       battleScore: record.B.battleScore,
       isLowerWins,
       revealStat: clashStatRevealed,
+      statUnit,
     });
 
     const youCardHtml = renderClashCardHtml(youFull, getCardDesignOpts(youFull), {
@@ -821,6 +870,7 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       battleScore: record.A.battleScore,
       isLowerWins,
       revealStat: clashStatRevealed,
+      statUnit,
     });
 
     const interactiveAttrs = clashStatRevealed
@@ -880,7 +930,26 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
   `;
 }
 
-function renderFinishedArena(match, view, scope, { canSpin, footerHtml }) {
+function renderFinishedArena(match, view, scope, {
+  canSpin,
+  footerHtml,
+  styledCards = false,
+  hasPlayAgain = false,
+}) {
+  if (styledCards) {
+    if (hasPlayAgain) {
+      return `
+        <div class="bm-finished-minimal">
+          <button type="button" data-bm-action="play-again" class="primary bm-next-btn bm-play-again-btn">Play Again</button>
+        </div>
+      `;
+    }
+    if (footerHtml) {
+      return `<div class="bm-finished-minimal">${footerHtml}</div>`;
+    }
+    return "";
+  }
+
   const outcome = view.winner === "A"
     ? "Victory!"
     : view.winner === "B"
@@ -928,7 +997,9 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
     const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: view.deckSize * 3 };
     const benchSwapBtn = hasArrangeBenchSwap && view.canArrangeBenchSwap
       ? `<button type="button" data-bm-action="open-pre-sub" class="bm-sub-btn">Bench Swap (${view.benchA.length})</button>`
-      : `<span class="muted" style="font-size:11px;">Chem ${summary.totalTier}/${summary.maxPossibleTier}</span>`;
+      : styledCards
+        ? ""
+        : `<span class="muted" style="font-size:11px;">Chem ${summary.totalTier}/${summary.maxPossibleTier}</span>`;
     return `
       <div class="bm-action-rail">
         <div class="bm-action-left">
@@ -948,7 +1019,7 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
     : "";
 
   let hintText = "";
-  if (view.phase === "choose_category" && scope.previewCardId) {
+  if (view.phase === "choose_category" && scope.previewCardId && !styledCards) {
     const pCard = view.ownHand.find((c) => c.id === scope.previewCardId);
     if (pCard) {
       const chem = getHandCardChemSummary(pCard);
@@ -979,11 +1050,14 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
 
 function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCards) {
   if (showingResult || isFinished) {
+    const peekBtnHtml = styledCards
+      ? ""
+      : `<button type="button" data-bm-action="open-peek" ${view.ownHand.length === 0 ? "disabled" : ""}>Peek Hand</button>`;
     return `
       <div class="bm-hand-dock">
         <div class="bm-hand-collapsed">
           <span><strong>Your Hand:</strong> ${view.ownHand.length} card${view.ownHand.length === 1 ? "" : "s"} left</span>
-          <button type="button" data-bm-action="open-peek" ${view.ownHand.length === 0 ? "disabled" : ""}>Peek Hand</button>
+          ${peekBtnHtml}
         </div>
       </div>
     `;
@@ -1007,6 +1081,8 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
         chemTier: chem.tier,
         chemPct: chem.pct,
         dataAttr: `data-hand-card="${esc(card.id)}"`,
+        forceRect: true,
+        fullName: true,
       });
     }).join("");
 
@@ -1203,16 +1279,30 @@ export function mountEmbeddedMobileBattle(mountEl, {
     arenaHtml = renderFinishedArena(match, view, scope, {
       canSpin,
       footerHtml: finishedFooterHtml,
+      styledCards,
+      hasPlayAgain: Boolean(onPlayAgain),
     });
   }
 
   const showActionRail = !hasPendingResult && !isFinished;
+  const pileScores = hasPendingResult && resultRecord
+    ? clashStatRevealed
+      ? resultRecord.scoreAfter
+      : {
+          A: resultRecord.scoreAfter.A - (resultRecord.winner === "A" ? 1 : 0),
+          B: resultRecord.scoreAfter.B - (resultRecord.winner === "B" ? 1 : 0),
+        }
+    : view.score;
+  const wonPilesHtml = styledCards
+    ? renderWonPilesHtml(pileScores?.A || 0, pileScores?.B || 0)
+    : "";
 
   mountEl.innerHTML = `
     <div class="bm-stage-wrap">
       <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
-        ${renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
-        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord)}
+        ${styledCards ? "" : renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
+        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards)}
+        ${wonPilesHtml}
         <div class="bm-arena">${arenaHtml}</div>
         ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards) : ""}
         ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
@@ -1399,7 +1489,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
               scope.clashRevealedForIndex = nextIdx;
               onRender();
             }
-          }, 3000);
+          }, 1500);
         } else {
           scope.clashRevealedForIndex = nextIdx;
         }
@@ -1585,7 +1675,7 @@ function buildFullscreenPlayUrl() {
   if (mobileTabState.standaloneWithBench) params.set("sub", "1");
   if (mobileTabState.standaloneDraft && !mobileTabState.standaloneDraft.complete) {
     params.set("draft", "1");
-    params.set("offer", String(mobileTabState.standaloneOfferSize === 2 ? 2 : 3));
+    params.set("offer", String(mobileTabState.standaloneOfferSize === 3 ? 3 : 2));
   }
   return `./sandbox.html?${params.toString()}`;
 }
@@ -1658,6 +1748,82 @@ function renderToolbarHtml(sources, activeSource) {
   `;
 }
 
+export function renderPubDraftPhoneHtml({
+  draft,
+  cardsById,
+  statMeta,
+  chemistryData,
+  config,
+  revealOwnStats = false,
+  viewportPreset = mobileTabState.viewportPreset,
+  pickAttr = "data-draft-pick",
+  pickBtnClass = "",
+} = {}) {
+  const [vw, vh] = String(viewportPreset || "390x780").split("x");
+  const pickedCards = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
+  const offerCards = (draft?.currentOffer || []).map((id) => cardsById.get(id)).filter(Boolean);
+
+  const gridCls =
+    offerCards.length <= 2
+      ? "bm-draft-grid bm-draft-grid-2"
+      : offerCards.length === 3
+        ? "bm-draft-grid bm-draft-grid-3"
+        : "bm-draft-grid";
+
+  const cardsHtml = offerCards.map((raw) => {
+    const card = sanitizeCard(raw, { revealStats: revealOwnStats });
+    const cardMarkup = renderCardHtml(card, getCardDesignOpts(card), {
+      compact: true,
+      hideStats: !revealOwnStats,
+      footerHtml: "",
+      cardClass: "bm-draft-cl-card",
+    });
+    const cls = ["bm-draft-styled-btn", pickBtnClass].filter(Boolean).join(" ");
+    return `
+      <button type="button" class="${esc(cls)}" ${pickAttr}="${esc(card.id)}" title="${esc(card.name)}">
+        ${cardMarkup}
+      </button>
+    `;
+  }).join("");
+
+  const chemEval = pickedCards.length > 0
+    ? evaluateHandChemistry(pickedCards, chemistryData, configForSide(config, "A"))
+    : { byCardId: {} };
+
+  const dockCardsHtml = pickedCards.map((c) => {
+    const chem = chemEval.byCardId?.[c.id] || { tier: 0, pct: 0 };
+    return renderMiniCardTopHtml(c, getCardDesignOpts(c), {
+      selected: false,
+      isStatic: true,
+      chemTier: chem.tier || 0,
+      chemPct: chem.pct || 0,
+      forceRect: true,
+      fullName: true,
+    });
+  }).join("");
+
+  const dockCls = pickedCards.length === 0
+    ? "bm-hand-dock bm-hand-dock-styled bm-draft-dock-empty"
+    : "bm-hand-dock bm-hand-dock-styled";
+
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone bm-phone-styled" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="bm-arena">
+          <div class="bm-draft-list">
+            <div class="${gridCls}">${cardsHtml}</div>
+          </div>
+        </div>
+        <div class="${dockCls}">
+          <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${Math.max(1, pickedCards.length)};">
+            ${dockCardsHtml}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderStandaloneDraftPhone(mountEl, ctx) {
   const draft = mobileTabState.standaloneDraft;
   const cfg = ctx.getRuntimeConfig();
@@ -1666,33 +1832,18 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
   const pickedCards = draft.pickedIds.map((id) => ctx.cardsById.get(id)).filter(Boolean);
   const offerCards = draft.currentOffer.map((id) => ctx.cardsById.get(id)).filter(Boolean);
 
-  let offersContainerHtml = "";
   if (styledCards) {
-    const gridCls =
-      offerCards.length <= 2
-        ? "bm-draft-grid bm-draft-grid-2"
-        : offerCards.length === 3
-          ? "bm-draft-grid bm-draft-grid-3"
-          : "bm-draft-grid";
-    const cardsHtml = offerCards.map((raw) => {
-      const card = sanitizeCard(raw, { revealStats: mobileTabState.revealOwnStats });
-      const ov = getCardChemistryOverview(raw, [...pickedCards, raw], ctx.statMeta, ctx.chemistryData, cfg);
-      const chemTier = ov?.tier || 0;
-      const chemTxt = chemTier > 0 ? `${chemTier}/3 (+${Math.round((ov.pct || 0) * 100)}%)` : "Chem 0/3";
-      const footerHtml = formatBattleFooterHtml(card, chemTxt, chemTier);
-      const cardMarkup = renderCardHtml(card, getCardDesignOpts(card), {
-        compact: true,
-        hideStats: !mobileTabState.revealOwnStats,
-        footerHtml,
-        cardClass: "bm-draft-cl-card",
-      });
-      return `
-        <button type="button" class="bm-draft-styled-btn" data-draft-pick="${esc(card.id)}" title="Tap to pick ${esc(card.name)}">
-          ${cardMarkup}
-        </button>
-      `;
-    }).join("");
-    offersContainerHtml = `<div class="${gridCls}">${cardsHtml}</div>`;
+    mountEl.innerHTML = renderPubDraftPhoneHtml({
+      draft,
+      cardsById: ctx.cardsById,
+      statMeta: ctx.statMeta,
+      chemistryData: ctx.chemistryData,
+      config: cfg,
+      revealOwnStats: mobileTabState.revealOwnStats,
+      viewportPreset: mobileTabState.viewportPreset,
+      pickAttr: "data-draft-pick",
+      pickBtnClass: "",
+    });
   } else {
     const offersHtml = offerCards.map((raw) => {
       const card = sanitizeCard(raw, { revealStats: mobileTabState.revealOwnStats });
@@ -1714,71 +1865,50 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
         </button>
       `;
     }).join("");
-    offersContainerHtml = offersHtml;
-  }
 
-  let bottomHtml = "";
-  if (pickedCards.length === 0) {
-    bottomHtml = `
-      <div class="bm-hand-dock">
-        <div class="bm-hand-collapsed">
-          <span><strong>Drafted:</strong> 0 / ${draft.deckSize} cards</span>
-          <span class="muted">${esc(draft.pool)} Pool</span>
-        </div>
-      </div>
-    `;
-  } else if (styledCards) {
-    bottomHtml = `
-      <div class="bm-hand-dock bm-hand-dock-styled">
-        <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${pickedCards.length};">
-          ${pickedCards.map((c) => {
-            const ov = getCardChemistryOverview(c, pickedCards, ctx.statMeta, ctx.chemistryData, cfg);
-            return renderMiniCardTopHtml(c, getCardDesignOpts(c), {
-              selected: false,
-              isStatic: true,
-              chemTier: ov?.tier || 0,
-              chemPct: ov?.pct || 0,
-            });
-          }).join("")}
-        </div>
-      </div>
-    `;
-  } else {
-    bottomHtml = `
-      <div class="bm-hand-dock">
-        <div class="bm-hand-grid" style="--bm-hand-count:${pickedCards.length};">
-          ${pickedCards.map((c) => `
-            <div class="bm-hand-card bm-hand-card-static" title="${esc(c.name)}">
-              <span class="bm-hand-vname">${esc(c.name)}</span>
-            </div>
-          `).join("")}
-        </div>
-      </div>
-    `;
-  }
-
-  const formatLabel = `Bo${draft.deckSize}${mobileTabState.standaloneWithBench ? "+Sub" : ""}`;
-  mountEl.innerHTML = `
-    <div class="bm-stage-wrap">
-      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
-        <div class="bm-hud">
-          <span class="bm-hud-score">Draft (1 of ${draft.offerSize})</span>
-          <span class="bm-hud-round">Pick ${pickedCards.length + 1} / ${draft.deckSize}</span>
-          <span class="bm-hud-pill">${esc(formatLabel)}</span>
-        </div>
-        <div class="bm-arena" style="justify-content:flex-start;">
-          <div class="bm-draft-list">
-            ${offersContainerHtml}
-            <div class="bm-draft-actions">
-              <button type="button" id="bmAutoFinishDraft">Auto-Finish Draft</button>
-              <button type="button" id="bmPhoneResetDraft">Reset Draft</button>
-            </div>
+    const bottomHtml = pickedCards.length === 0
+      ? `
+        <div class="bm-hand-dock">
+          <div class="bm-hand-collapsed">
+            <span><strong>Drafted:</strong> 0 / ${draft.deckSize} cards</span>
+            <span class="muted">${esc(draft.pool)} Pool</span>
           </div>
         </div>
-        ${bottomHtml}
+      `
+      : `
+        <div class="bm-hand-dock">
+          <div class="bm-hand-grid" style="--bm-hand-count:${pickedCards.length};">
+            ${pickedCards.map((c) => `
+              <div class="bm-hand-card bm-hand-card-static" title="${esc(c.name)}">
+                <span class="bm-hand-vname">${esc(c.name)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+
+    const formatLabel = `Bo${draft.deckSize}${mobileTabState.standaloneWithBench ? "+Sub" : ""}`;
+    mountEl.innerHTML = `
+      <div class="bm-stage-wrap">
+        <div class="bm-phone" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+          <div class="bm-hud">
+            <span class="bm-hud-score">Draft (1 of ${draft.offerSize})</span>
+            <span class="bm-hud-round">Pick ${pickedCards.length + 1} / ${draft.deckSize}</span>
+            <span class="bm-hud-pill">${esc(formatLabel)}</span>
+          </div>
+          <div class="bm-arena" style="justify-content:flex-start;">
+            <div class="bm-draft-list">
+              ${offersHtml}
+              <div class="bm-draft-actions">
+                <button type="button" id="bmPhoneResetDraft">Reset Draft</button>
+              </div>
+            </div>
+          </div>
+          ${bottomHtml}
+        </div>
       </div>
-    </div>
-  `;
+    `;
+  }
 
   mountEl.querySelectorAll("[data-draft-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1795,17 +1925,6 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
       }
       ctx.onRender();
     });
-  });
-
-  mountEl.querySelector("#bmAutoFinishDraft")?.addEventListener("click", () => {
-    let d = mobileTabState.standaloneDraft;
-    while (d && !d.complete) {
-      d = pickDraftCandidate(d, d.currentOffer[0], ctx.cardsData.cards, cfg);
-    }
-    if (d?.complete) {
-      finalizeStandaloneDraft(ctx, d.pickedIds);
-    }
-    ctx.onRender();
   });
 
   mountEl.querySelector("#bmPhoneResetDraft")?.addEventListener("click", () => {
@@ -1827,7 +1946,7 @@ export function renderBattleMobileTab(container, ctx) {
       startStandaloneDraft(ctx, {
         deckSize: launch.deckSize || 5,
         withBench: Boolean(launch.withBench),
-        offerSize: launch.offerSize || 3,
+        offerSize: launch.offerSize || 2,
       });
     } else {
       startQuickStandaloneMatch(ctx, {

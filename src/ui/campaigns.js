@@ -59,6 +59,7 @@ import {
   mountEmbeddedMobileBattle,
   renderDraftOfferCardHtml,
   renderDraftPickedDeckHtml,
+  renderPubDraftPhoneHtml,
 } from "./battle-mobile.js";
 import { getStyledCardsEnabled, getCardDesignOpts } from "./card-designs.js";
 import { LAB_TIERS, renderCardHtml } from "./card-renderer.js";
@@ -804,7 +805,7 @@ function loadNotepadDefaults(ctx) {
 function getDefaultDevSettingsA() {
   const base = {
     firstTeamBalance: "natural",
-    draftOfferSize: 3,
+    draftOfferSize: 2,
     benchSize: 3,
     guaranteeGk: false,
     draftTierFilter: "all",
@@ -832,7 +833,7 @@ function buildCampaignAConfigFromDev(ctx) {
     campaign: {
       ...base.campaign,
       campaignAFirstTeamWeight: weight,
-      campaignADraftOfferSize: Number(s.draftOfferSize) || 3,
+      campaignADraftOfferSize: Number(s.draftOfferSize) || 2,
       campaignABenchSize: Math.max(0, Number(s.benchSize ?? 3)),
       campaignAGuaranteeGk: Boolean(s.guaranteeGk),
       campaignADraftTierFilter: s.draftTierFilter || "all",
@@ -1069,48 +1070,27 @@ export function renderCampaignATab(container, ctx) {
   if (run.phase === "draft") {
     const d = run.draftState;
     const styled = getStyledCardsEnabled();
-    const pickedCards = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
-    const offerCards = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
-    const benchCount = run.config.campaign.campaignABenchSize ?? 3;
-    const offerCount = d.offerSize || 3;
-    const isGkPick = d.pickedIds.length === 0;
-    const draftHeading = isGkPick
-      ? `Draft Day (Day 1) — Pick 1 of 7: Goalkeeper (1-of-2 GK · Locked Slot)`
-      : `Draft Day (Day 1) — Outfield Pick ${d.pickedIds.length + 1} of 7 (1-of-${offerCount}, Pure GKs Excluded)`;
-
-    let offersHtml = "";
-    let pickedHtml = "";
     if (styled) {
-      const gridCls = offerCards.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid";
-      offersHtml = `
-        <div class="${gridCls}">
-          ${offerCards
-            .map((raw) =>
-              renderDraftOfferCardHtml(raw, {
-                pickedCards,
-                statMeta,
-                chemistryData,
-                config: run.config,
-                revealOwnStats: setup.revealOwnStats,
-                buttonClass: "campA-draft-pick",
-                buttonLabel: isGkPick ? "Draft GK" : "Draft Starter",
-                extraStatsHtml: setup.revealOwnStats
-                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
-                  : "",
-              })
-            )
-            .join("")}
-        </div>
-      `;
-      pickedHtml = renderDraftPickedDeckHtml(pickedCards, {
+      bodyHtml = renderPubDraftPhoneHtml({
+        draft: d,
+        cardsById,
         statMeta,
         chemistryData,
         config: run.config,
-        lockFirstGk: true,
-        emptyText: "None drafted yet.",
+        revealOwnStats: setup.revealOwnStats,
+        viewportPreset: getMobileViewportPreset(),
+        pickAttr: "data-card-id",
+        pickBtnClass: "campA-draft-pick",
       });
     } else {
-      offersHtml = `
+      const pickedCards = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+      const offerCards = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
+      const offerCount = d.offerSize || 2;
+      const isGkPick = d.pickedIds.length === 0;
+      const draftHeading = isGkPick
+        ? `Draft Day (Day 1) — Pick 1 of 7: Goalkeeper (1-of-2 GK · Locked Slot)`
+        : `Draft Day (Day 1) — Outfield Pick ${d.pickedIds.length + 1} of 7 (1-of-${offerCount}, Pure GKs Excluded)`;
+      const offersHtml = `
         <div class="grid-3" style="margin-top:10px;">
           ${offerCards
             .map((raw) => {
@@ -1129,20 +1109,18 @@ export function renderCampaignATab(container, ctx) {
             .join("")}
         </div>
       `;
-      pickedHtml = `<ol>${pickedCards.map((c, idx) => `<li><strong>${esc(c.name)}</strong> ${idx === 0 ? '<span class="badge badge-gk">GK Locked</span> ' : ""}${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
-    }
-
-    bodyHtml = `
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;">
-          <h3>${draftHeading}</h3>
-          <button id="btnCampAAutoDraft">Auto-Draft Starters${benchCount > 0 ? ` + Deal ${benchCount} Subs` : ""}</button>
+      const pickedHtml = `<ol>${pickedCards.map((c, idx) => `<li><strong>${esc(c.name)}</strong> ${idx === 0 ? '<span class="badge badge-gk">GK Locked</span> ' : ""}${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
+      bodyHtml = `
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <h3>${draftHeading}</h3>
+          </div>
+          ${offersHtml}
+          <h4 style="margin-top:10px;">Drafted Starters (${pickedCards.length}/7)</h4>
+          ${pickedHtml}
         </div>
-        ${offersHtml}
-        <h4 style="margin-top:10px;">Drafted Starters (${pickedCards.length}/7)</h4>
-        ${pickedHtml}
-      </div>
-    `;
+      `;
+    }
   } else if (run.phase === "pre_match") {
     const sc = getCampaignAScoutingForecast(run, ctx.cardsData, chemistryData);
     const starters = run.starterIds.map((id) => cardsById.get(id)).filter(Boolean);
@@ -1830,30 +1808,22 @@ export function renderCampaignBTab(container, ctx) {
   if (run.phase === "draft") {
     const d = run.draftState;
     const styled = getStyledCardsEnabled();
-    const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
-    const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
-    const offersHtml = styled
-      ? `
-        <div class="dt-draft-grid">
-          ${offers
-            .map((raw) =>
-              renderDraftOfferCardHtml(raw, {
-                pickedCards: picked,
-                statMeta,
-                chemistryData,
-                config: run.config,
-                revealOwnStats: setup.revealOwnStats,
-                buttonClass: "campB-draft-pick",
-                buttonLabel: "Draft Card",
-                extraStatsHtml: setup.revealOwnStats
-                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
-                  : "",
-              })
-            )
-            .join("")}
-        </div>
-      `
-      : `
+    if (styled) {
+      bodyHtml = renderPubDraftPhoneHtml({
+        draft: d,
+        cardsById,
+        statMeta,
+        chemistryData,
+        config: run.config,
+        revealOwnStats: setup.revealOwnStats,
+        viewportPreset: getMobileViewportPreset(),
+        pickAttr: "data-card-id",
+        pickBtnClass: "campB-draft-pick",
+      });
+    } else {
+      const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+      const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
+      const offersHtml = `
         <div class="grid-2" style="margin-top:10px;">
           ${offers
             .map((raw) => {
@@ -1871,26 +1841,18 @@ export function renderCampaignBTab(container, ctx) {
             .join("")}
         </div>
       `;
-    const pickedHtml = styled
-      ? renderDraftPickedDeckHtml(picked, {
-          statMeta,
-          chemistryData,
-          config: run.config,
-          emptyText: "None selected yet.",
-        })
-      : `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None selected yet.</li>'}</ol>`;
-
-    bodyHtml = `
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;">
-          <h3>Collection Draft Block #${run.draftBlock} — Pick ${d.pickedIds.length + 1} of 5 (1-of-2, No GK Guarantee)</h3>
-          <button id="btnCampBAutoDraft">Auto-Draft 5-Card Team</button>
+      const pickedHtml = `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None selected yet.</li>'}</ol>`;
+      bodyHtml = `
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <h3>Collection Draft Block #${run.draftBlock} — Pick ${d.pickedIds.length + 1} of 5 (1-of-2, No GK Guarantee)</h3>
+          </div>
+          ${offersHtml}
+          <h4 style="margin-top:10px;">Active 5-Card Team (${picked.length}/5)</h4>
+          ${pickedHtml}
         </div>
-        ${offersHtml}
-        <h4 style="margin-top:10px;">Active 5-Card Team (${picked.length}/5)</h4>
-        ${pickedHtml}
-      </div>
-    `;
+      `;
+    }
   } else if (run.phase === "pre_match") {
     const sc = getCampaignBScoutingForecast(run, ctx.cardsData, chemistryData);
     bodyHtml = `
@@ -2105,30 +2067,31 @@ export function renderCampaignCTab(container, ctx) {
   if (run && run.phase === "draft") {
     const d = run.draftState;
     const styled = getStyledCardsEnabled();
-    const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
-    const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
-    const offersHtml = styled
-      ? `
-        <div class="${offers.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid"}">
-          ${offers
-            .map((raw) =>
-              renderDraftOfferCardHtml(raw, {
-                pickedCards: picked,
-                statMeta,
-                chemistryData,
-                config: run.config,
-                revealOwnStats: setup.revealOwnStats,
-                buttonClass: "campC-draft-pick",
-                buttonLabel: "Draft Card",
-                extraStatsHtml: setup.revealOwnStats
-                  ? renderStatsGrid(sanitizeCard(raw, { revealStats: true }), statMeta)
-                  : "",
-              })
-            )
-            .join("")}
+    if (styled) {
+      bodyHtml = `
+        <div class="panel row" style="margin-bottom:8px;">
+          <strong>Dev Sim:</strong>
+          <button id="btnCampCSim40">4–0</button>
+          <button id="btnCampCSim42">4–2</button>
+          <button id="btnCampCSim34">3–4</button>
+          <button id="btnCampCSim14">1–4</button>
         </div>
-      `
-      : `
+        ${renderPubDraftPhoneHtml({
+          draft: d,
+          cardsById,
+          statMeta,
+          chemistryData,
+          config: run.config,
+          revealOwnStats: setup.revealOwnStats,
+          viewportPreset: getMobileViewportPreset(),
+          pickAttr: "data-card-id",
+          pickBtnClass: "campC-draft-pick",
+        })}
+      `;
+    } else {
+      const picked = d.pickedIds.map((id) => cardsById.get(id)).filter(Boolean);
+      const offers = d.currentOffer.map((id) => cardsById.get(id)).filter(Boolean);
+      const offersHtml = `
         <div class="grid-3" style="margin-top:10px;">
           ${offers
             .map((raw) => {
@@ -2146,32 +2109,24 @@ export function renderCampaignCTab(container, ctx) {
             .join("")}
         </div>
       `;
-    const pickedHtml = styled
-      ? renderDraftPickedDeckHtml(picked, {
-          statMeta,
-          chemistryData,
-          config: run.config,
-          emptyText: "None drafted yet.",
-        })
-      : `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
-
-    bodyHtml = `
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;">
-          <h3>Daily Blind Draft — Pick ${d.pickedIds.length + 1} of 7 (${esc(f.pool)} Pool)</h3>
-          <div class="row">
-            <button id="btnCampCAutoDraft">Auto-Draft &amp; Start Match</button>
-            <button id="btnCampCSim40">Dev Sim: 4–0</button>
-            <button id="btnCampCSim42">Dev Sim: 4–2</button>
-            <button id="btnCampCSim34">Dev Sim: 3–4</button>
-            <button id="btnCampCSim14">Dev Sim: 1–4</button>
+      const pickedHtml = `<ol>${picked.map((c) => `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)}</li>`).join("") || '<li class="muted">None drafted yet.</li>'}</ol>`;
+      bodyHtml = `
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <h3>Daily Blind Draft — Pick ${d.pickedIds.length + 1} of 7 (${esc(f.pool)} Pool)</h3>
+            <div class="row">
+              <button id="btnCampCSim40">Dev Sim: 4–0</button>
+              <button id="btnCampCSim42">Dev Sim: 4–2</button>
+              <button id="btnCampCSim34">Dev Sim: 3–4</button>
+              <button id="btnCampCSim14">Dev Sim: 1–4</button>
+            </div>
           </div>
+          ${offersHtml}
+          <h4 style="margin-top:10px;">Drafted Deck (${picked.length}/7)</h4>
+          ${pickedHtml}
         </div>
-        ${offersHtml}
-        <h4 style="margin-top:10px;">Drafted Deck (${picked.length}/7)</h4>
-        ${pickedHtml}
-      </div>
-    `;
+      `;
+    }
   } else if (showMatchC) {
     const devSimBarHtml = run.phase === "in_match"
       ? `

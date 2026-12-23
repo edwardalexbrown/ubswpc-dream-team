@@ -164,7 +164,7 @@ export function startDailyChallenge({
     deckSize: featured.deckSize,
     seed: normSeed,
     config,
-    offerSize: 3,
+    offerSize: 2,
     guaranteeGk: true,
   });
 

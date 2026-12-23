@@ -1169,45 +1169,32 @@ body.bm-fullscreen-play {
 }
 
 .bm-clash-spotlight {
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.52);
   color: #ffffff;
-  border: 1.5px solid var(--cl-border, #facc15);
+  border: none;
   border-radius: 4px;
   padding: 3px 5px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   z-index: 2;
-}
-
-.bm-clash-win .bm-clash-spotlight {
-  border-color: #4ade80;
-  background: rgba(6, 78, 59, 0.88);
-}
-
-.bm-clash-lose .bm-clash-spotlight {
-  border-color: #f87171;
-  background: rgba(127, 29, 29, 0.85);
-}
-
-.bm-clash-tie .bm-clash-spotlight {
-  border-color: #fbbf24;
-  background: rgba(120, 53, 15, 0.88);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .bm-clash-stat-score {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
   line-height: 1.05;
 }
 
 .bm-clash-stat-break {
   font-size: 8px;
-  opacity: 0.92;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  opacity: 0.94;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.2;
 }
 
 /* Dedicated Mini Card Top (5-7 Cards in 390px Bottom Dock) */
@@ -2135,7 +2122,15 @@ body.bm-fullscreen-play {
 
 /* Disable arena scrollbar in Styled battle states (scroll only summaries/drafts) */
 .bm-phone-styled .bm-arena {
+  position: relative;
+  z-index: 5;
   overflow: hidden;
+}
+
+.bm-phone-styled .bm-cat-choices {
+  max-width: min(252px, calc(100% - 96px));
+  position: relative;
+  z-index: 6;
 }
 
 .bm-phone-styled .bm-arena:has(.bm-summary),
@@ -2159,12 +2154,13 @@ body.bm-fullscreen-play {
 .bm-phone-styled .bm-hand-dock-styled {
   background: transparent;
   border-top: none;
-  padding: 4px 13px clamp(70px, calc(var(--bm-h, 780px) * 0.114), 98px);
+  padding: 4px 4px clamp(66px, calc(var(--bm-h, 780px) * 0.11), 94px);
 }
 
 /* Opponent face-down cards resting on upper wood planks */
 .bm-phone-styled .bm-opp-area {
-  padding: clamp(34px, calc(var(--bm-h, 780px) * 0.116 - 42px), 56px) 13px 4px;
+  padding: 16px 13px 4px;
+  gap: 6px;
 }
 
 .bm-phone-styled .bm-opp-row {
@@ -2201,22 +2197,37 @@ body.bm-fullscreen-play {
     4px 10px 12px rgba(0, 0, 0, 0.48);
 }
 
-/* Player bottom hand cards resting directly on lower wood planks */
+/* Player bottom hand cards resting directly on lower wood planks (rectangular, larger, overlapping, full names) */
 .bm-phone-styled .bm-hand-grid-styled {
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  gap: 5px;
+  gap: 0;
   height: auto;
-  min-height: 72px;
+  min-height: 92px;
 }
 
 .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn {
-  flex: 0 0 calc((100% - 30px) / 7);
-  width: calc((100% - 30px) / 7);
-  max-width: 52px;
+  flex: 0 0 60px;
+  width: 60px;
+  max-width: 60px;
   height: auto;
   aspect-ratio: 47 / 72;
+  z-index: 1;
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn + .bm-mini-card-btn {
+  margin-left: -10px;
+}
+
+@media (max-width: 375px) {
+  .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn + .bm-mini-card-btn {
+    margin-left: -13px;
+  }
+}
+
+.bm-phone-styled .bm-mini-card-rect {
+  border-radius: 2px;
 }
 
 .bm-phone-styled .bm-mini-card {
@@ -2242,10 +2253,29 @@ body.bm-fullscreen-play {
   padding: 1px;
 }
 
+.bm-phone-styled .bm-mini-name-full {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+  font-size: 6px;
+  line-height: 1.08;
+  padding: 2px 2px;
+  box-sizing: border-box;
+}
+
 .bm-phone-styled .bm-mini-card.cl-typo-p2p .bm-mini-name {
   font-size: 5px;
   line-height: 1.2;
   padding: 1.5px 1px;
+}
+
+.bm-phone-styled .bm-mini-card.cl-typo-p2p .bm-mini-name-full {
+  font-size: 4.5px;
+  line-height: 1.25;
+  padding: 2px 1.5px;
 }
 
 .bm-phone-styled .bm-mini-shell {
@@ -2257,6 +2287,7 @@ body.bm-fullscreen-play {
 
 .bm-phone-styled .bm-mini-card-btn:hover:not(.is-static) {
   transform: translateY(-6px) rotate(0deg);
+  z-index: 5;
 }
 
 .bm-phone-styled .bm-mini-card-btn:hover:not(.is-static) .bm-mini-shell {
@@ -2268,7 +2299,7 @@ body.bm-fullscreen-play {
 
 .bm-phone-styled .bm-mini-card-btn.is-selected {
   transform: translateY(-12px) scale(1.03) rotate(0deg);
-  z-index: 4;
+  z-index: 6;
 }
 
 .bm-phone-styled .bm-mini-card-btn.is-selected .bm-mini-shell {
@@ -2280,7 +2311,49 @@ body.bm-fullscreen-play {
 
 .bm-phone-styled .bm-mini-card-btn.is-dragging {
   transform: translateY(-16px) scale(1.06) rotate(-1deg);
-  z-index: 8;
+  z-index: 10;
+}
+
+/* Won-Round Messy Face-Down Piles (Player Left, Opponent Right) */
+.bm-won-pile {
+  position: absolute;
+  width: 38px;
+  height: 110px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bm-won-pile-player {
+  left: 10px;
+  top: 48%;
+}
+
+.bm-won-pile-opp {
+  right: 10px;
+  top: 24%;
+}
+
+.bm-pile-card {
+  position: absolute;
+  top: 0;
+  width: 34px;
+  height: 50px;
+  border: 2px solid #2b0a14;
+  border-radius: 2px;
+  background: #8f1d40;
+  box-shadow:
+    inset 0 0 0 2px #f5d0a9,
+    0 1px 0 #1a0b04,
+    2px 4px 0 rgba(12, 5, 2, 0.65);
+  transform: translate(var(--pile-x, 0px), var(--pile-y, 0px)) rotate(var(--pile-rot, 0deg));
+}
+
+.bm-won-pile-player .bm-pile-card {
+  left: 0;
+}
+
+.bm-won-pile-opp .bm-pile-card {
+  right: 0;
 }
 
 .bm-phone-styled .bm-mini-card-btn.is-dragging .bm-mini-shell {
@@ -2385,6 +2458,17 @@ body.bm-fullscreen-play {
 }
 
 /* Draft offer cards placed on the pub table */
+.bm-phone-styled .bm-draft-grid {
+  justify-content: center;
+  gap: 10px;
+  padding: 0 6px;
+  box-sizing: border-box;
+}
+
+.bm-phone-styled .bm-draft-dock-empty .bm-hand-grid-styled {
+  min-height: 92px;
+}
+
 .bm-phone-styled .bm-draft-styled-btn .cl-card-shell {
   filter:
     drop-shadow(0 2px 0 rgba(20, 9, 3, 0.95))
@@ -2443,4 +2527,17 @@ body.bm-fullscreen-play {
 
 .bm-phone-styled .bm-summary .muted {
   color: #e5d3b3;
+}
+
+.bm-phone-styled .bm-finished-minimal {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.bm-phone-styled .bm-play-again-btn {
+  width: auto;
+  min-width: 150px;
+  padding: 10px 20px;
 }

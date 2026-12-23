@@ -41,6 +41,7 @@ import {
   renderBattleMobileTab,
   renderDraftOfferCardHtml,
   renderDraftPickedDeckHtml,
+  renderPubDraftPhoneHtml,
 } from "./battle-mobile.js";
 import { getStyledCardsEnabled } from "./card-designs.js";
 import {
@@ -116,7 +117,7 @@ const appState = {
     devSettingsAOpen: false,
     devSettingsA: {
       firstTeamBalance: "natural",
-      draftOfferSize: 3,
+      draftOfferSize: 2,
       benchSize: 3,
       guaranteeGk: false,
       draftTierFilter: "all",
@@ -467,81 +468,59 @@ function renderBlindDraftView() {
   const d = appState.draftState;
   const cfg = getRuntimeConfig();
   const styled = getStyledCardsEnabled();
-  const pickedCards = d.pickedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
-  const offerCards = d.currentOffer.map((id) => appState.cardsById.get(id)).filter(Boolean);
-
-  let offersSectionHtml = "";
-  let pickedSectionHtml = "";
-
   if (styled) {
-    const gridCls = offerCards.length === 3 ? "dt-draft-grid dt-draft-grid-3" : "dt-draft-grid";
-    const cardsHtml = offerCards
-      .map((rawCard) => {
-        const devStats = appState.setup.revealOwnStats
-          ? renderCardStatsBlock(sanitizeCard(rawCard, { revealStats: true }))
-          : "";
-        return renderDraftOfferCardHtml(rawCard, {
-          pickedCards,
-          statMeta: appState.statMeta,
-          chemistryData: appState.chemistryData,
-          config: cfg,
-          revealOwnStats: appState.setup.revealOwnStats,
-          buttonClass: "btn-draft-pick",
-          buttonLabel: "Draft Card",
-          extraStatsHtml: devStats,
-        });
-      })
-      .join("");
-    offersSectionHtml = `<div class="${gridCls}">${cardsHtml}</div>`;
-    pickedSectionHtml = renderDraftPickedDeckHtml(pickedCards, {
+    return renderPubDraftPhoneHtml({
+      draft: d,
+      cardsById: appState.cardsById,
       statMeta: appState.statMeta,
       chemistryData: appState.chemistryData,
       config: cfg,
-      emptyText: "No cards drafted yet.",
+      revealOwnStats: appState.setup.revealOwnStats,
+      pickAttr: "data-card-id",
+      pickBtnClass: "btn-draft-pick",
     });
-  } else {
-    const offerHtml = offerCards
-      .map((rawCard) => {
-        const card = sanitizeCard(rawCard, { revealStats: appState.setup.revealOwnStats });
-        const previewHand = [...pickedCards, rawCard];
-        const overview = getCardChemistryOverview(rawCard, previewHand, appState.statMeta, appState.chemistryData, cfg);
-        return `
-          <div class="panel">
-            <div><strong>${esc(card.name)}</strong></div>
-            <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
-            <div class="muted" style="margin:6px 0;">With drafted hand: ${formatChemSummary(overview)}</div>
-            ${renderCardStatsBlock(card)}
-            <div style="margin-top:8px;">
-              <button class="primary btn-draft-pick" data-card-id="${esc(card.id)}">Draft Card</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-
-    const pickedHtml = pickedCards.length
-      ? pickedCards
-          .map((c) => {
-            const ov = getCardChemistryOverview(c, pickedCards, appState.statMeta, appState.chemistryData, cfg);
-            return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
-          })
-          .join("")
-      : `<li class="muted">No cards drafted yet.</li>`;
-
-    offersSectionHtml = `<div class="grid-3" style="margin-top:10px;">${offerHtml}</div>`;
-    pickedSectionHtml = `<ol>${pickedHtml}</ol>`;
   }
+
+  const pickedCards = d.pickedIds.map((id) => appState.cardsById.get(id)).filter(Boolean);
+  const offerCards = d.currentOffer.map((id) => appState.cardsById.get(id)).filter(Boolean);
+
+  const offerHtml = offerCards
+    .map((rawCard) => {
+      const card = sanitizeCard(rawCard, { revealStats: appState.setup.revealOwnStats });
+      const previewHand = [...pickedCards, rawCard];
+      const overview = getCardChemistryOverview(rawCard, previewHand, appState.statMeta, appState.chemistryData, cfg);
+      return `
+        <div class="panel">
+          <div><strong>${esc(card.name)}</strong></div>
+          <div style="margin:4px 0;">${roleBadgesHtml(card)}</div>
+          <div class="muted" style="margin:6px 0;">With drafted hand: ${formatChemSummary(overview)}</div>
+          ${renderCardStatsBlock(card)}
+          <div style="margin-top:8px;">
+            <button class="primary btn-draft-pick" data-card-id="${esc(card.id)}">Draft Card</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pickedHtml = pickedCards.length
+    ? pickedCards
+        .map((c) => {
+          const ov = getCardChemistryOverview(c, pickedCards, appState.statMeta, appState.chemistryData, cfg);
+          return `<li><strong>${esc(c.name)}</strong> ${roleBadgesHtml(c)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
+        })
+        .join("")
+    : `<li class="muted">No cards drafted yet.</li>`;
 
   return `
     <div class="panel">
       <div class="row" style="justify-content:space-between;">
         <h3>Blind Draft — Pick ${d.pickedIds.length + 1} of ${d.deckSize} (${esc(d.pool)} Pool)</h3>
-        <button id="btnAutoDraft">Auto-Draft Remaining</button>
       </div>
       <div class="muted">Stats are hidden during draft — use player names, tiers, seasons, GK/Captain tags, and chemistry previews.</div>
-      ${offersSectionHtml}
+      <div class="grid-3" style="margin-top:10px;">${offerHtml}</div>
       <h4 style="margin-top:12px;">Your Drafted Deck (${pickedCards.length}/${d.deckSize})</h4>
-      ${pickedSectionHtml}
+      <ol>${pickedHtml}</ol>
     </div>
   `;
 }
@@ -1465,7 +1444,7 @@ async function init() {
       draft: params.get("draft") === "1",
       deckSize: params.get("deck") === "7" ? 7 : 5,
       withBench: params.get("sub") === "1",
-      offerSize: params.get("offer") === "2" ? 2 : 3,
+      offerSize: params.get("offer") === "3" ? 3 : 2,
       pool: ["Mixed", "Open", "Female"].includes(params.get("pool")) ? params.get("pool") : "Mixed",
       ai: ["club_knowledge", "random", "optimal"].includes(params.get("ai")) ? params.get("ai") : "club_knowledge",
     };

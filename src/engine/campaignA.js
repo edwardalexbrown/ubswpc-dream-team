@@ -376,7 +376,7 @@ export function createCampaignARun({
     typeof cCfg.campaignAFirstTeamWeight === "number" && Number.isFinite(cCfg.campaignAFirstTeamWeight)
       ? Math.max(0, Math.min(1, cCfg.campaignAFirstTeamWeight))
       : null;
-  const offerSize = Math.max(2, Math.min(5, Number(cCfg.campaignADraftOfferSize) || 3));
+  const offerSize = Math.max(2, Math.min(5, Number(cCfg.campaignADraftOfferSize) || 2));
   const maxLives = Math.max(1, Number(cCfg.campaignAMaxLives) || 1);
   const startingBucsPoints = Math.max(0, Number(cCfg.campaignAStartingBucsPoints) || 0);
 

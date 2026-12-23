@@ -1283,6 +1283,7 @@ export function renderClashCardHtml(card, opts, {
   battleScore = null,
   isLowerWins = false,
   revealStat = true,
+  statUnit = "",
 } = {}) {
   const {
     theme = "fut",
@@ -1327,14 +1328,15 @@ export function renderClashCardHtml(card, opts, {
     banner.hasFg ? "cl-banner-has-fg" : "",
   ].filter(Boolean).join(" ");
 
-  const chemStr = chemPct > 0
-    ? `+${chemPct}%${chemPartner ? ` (${esc(shortSurname(chemPartner))})` : ""}`
-    : "+0%";
+  const chemStr = `${chemPct}% chemistry`;
+  const scoreDisplay =
+    battleScore === null || battleScore === undefined
+      ? "—"
+      : `${fmtStat(battleScore)}${statUnit}`;
   const metaTxt = [card.season, card.team, card.isGK ? "GK" : ""].filter(Boolean).join(" · ");
 
   return `
     <div class="bm-clash-card-wrap ${outcomeCls}" data-card-id="${esc(card.id)}" data-card-tier="${esc(card.tier || "")}">
-      ${revealStat ? `<span class="bm-clash-outcome bm-clash-outcome-${outcome}">${outcomeText}</span>` : ""}
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-clash-shell" style="${colorStyle}">
         <div
           class="cl-card bm-clash-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${fxClass} ${padTopCut} ${padBotCut}"
@@ -1351,8 +1353,8 @@ export function renderClashCardHtml(card, opts, {
           </div>
           ${revealStat ? `
           <div class="bm-clash-spotlight">
-            <div class="bm-clash-stat-score">${esc(fmtStat(battleScore))}</div>
-            <div class="bm-clash-stat-break">Base ${esc(fmtStat(rawStat))} · ${chemStr}</div>
+            <div class="bm-clash-stat-score">${esc(scoreDisplay)}</div>
+            <div class="bm-clash-stat-break">${esc(fmtStat(rawStat))} + ${esc(chemStr)}</div>
           </div>
           ` : ""}
         </div>
@@ -1371,6 +1373,8 @@ export function renderMiniCardTopHtml(card, opts, {
   chemTier = 0,
   chemPct = 0,
   dataAttr = "",
+  forceRect = false,
+  fullName = false,
 } = {}) {
   const {
     theme = "fut",
@@ -1385,13 +1389,15 @@ export function renderMiniCardTopHtml(card, opts, {
     customSilhouette = null,
   } = opts || {};
 
-  // Use the same top edge cut and bodyShape bottom edge as the full card
-  const pts = getCardPolygonPoints(topShape, bodyShape);
+  // Use the same top edge cut and bodyShape bottom edge as the full card unless forceRect is enabled
+  const pts = forceRect
+    ? getCardPolygonPoints("flt", "rect")
+    : getCardPolygonPoints(topShape, bodyShape);
   const clipPath = polygonToClipPath(pts);
-  const padBotCut = DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
+  const padBotCut = !forceRect && DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
   const { colorStyle } = buildShellStyle(opts);
   const patClass = pattern && pattern !== "non" ? `cl-pat-${pattern}` : "";
-  const surname = shortSurname(card.name);
+  const displayName = fullName ? String(card.name || "") : shortSurname(card.name);
   const tag = isStatic ? "div" : "button";
   const typeAttr = isStatic ? "" : 'type="button"';
   const tierCount = Math.max(0, Math.min(3, Number(chemTier) || 0));
@@ -1404,7 +1410,7 @@ export function renderMiniCardTopHtml(card, opts, {
     <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")}) · Chem ${tierCount}/3" data-card-tier="${esc(card.tier || "")}">
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-mini-shell" style="${colorStyle}">
         <div
-          class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${padBotCut}"
+          class="cl-card bm-mini-card ${forceRect ? "bm-mini-card-rect" : ""} cl-theme-${theme} cl-typo-${typography} ${patClass} ${padBotCut}"
           style="clip-path:${clipPath}; -webkit-clip-path:${clipPath};"
         >
           ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
@@ -1414,7 +1420,7 @@ export function renderMiniCardTopHtml(card, opts, {
           <div class="bm-mini-sil">
             ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg")}
           </div>
-          <div class="bm-mini-name">${esc(surname)}</div>
+          <div class="bm-mini-name ${fullName ? "bm-mini-name-full" : ""}">${esc(displayName)}</div>
         </div>
       </div>
     </${tag}>
