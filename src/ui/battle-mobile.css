@@ -995,6 +995,14 @@ body.bm-fullscreen-play {
   justify-content: center;
   width: 100%;
   max-width: 162px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bm-draft-styled-btn:focus,
+.bm-draft-styled-btn:focus-visible,
+.bm-draft-styled-btn:active {
+  outline: none;
+  background: transparent;
 }
 
 .bm-draft-styled-btn .cl-card-wrap {

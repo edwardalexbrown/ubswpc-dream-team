@@ -745,7 +745,6 @@ function renderArrangeCenterArena(view, scope, styledCards) {
         <button type="button" class="bm-staged-styled-btn" data-bm-action="dismiss-arrange-card" title="Tap to close preview">
           ${cardHtml}
         </button>
-        ${receivedHtml}
       </div>
     `;
   }
