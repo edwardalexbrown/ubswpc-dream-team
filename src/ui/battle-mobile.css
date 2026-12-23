@@ -143,7 +143,7 @@ body.bm-fullscreen-play {
 @media (max-width: 520px) {
   html.bm-fullscreen-play,
   body.bm-fullscreen-play {
-    background: #ffffff;
+    background: #1c0c04;
   }
   .bm-fullscreen-play .bm-phone {
     width: 100%;
