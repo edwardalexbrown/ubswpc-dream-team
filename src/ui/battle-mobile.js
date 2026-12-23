@@ -2146,10 +2146,18 @@ export function renderBattleMobileTab(container, ctx) {
       }
     },
     onPlayAgain: () => {
-      startQuickStandaloneMatch(ctx, {
+      const opts = {
         deckSize: match.deckSize,
         withBench: (match.maxTacticalSubsA || 0) > 0,
-      });
+      };
+      if (match.mode === "blind_draft") {
+        startStandaloneDraft(ctx, {
+          ...opts,
+          offerSize: mobileTabState.standaloneOfferSize,
+        });
+      } else {
+        startQuickStandaloneMatch(ctx, opts);
+      }
     },
     onRender: ctx.onRender,
   });
