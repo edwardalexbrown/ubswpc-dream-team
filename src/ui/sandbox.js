@@ -64,7 +64,7 @@ const appState = {
     deckSize: 7,
     pool: "Open",
     aiDifficulty: "club_knowledge",
-    seed: "2026",
+    seed: String(Math.floor(Math.random() * 1e9)),
     revealOwnStats: false,
     peekAiHand: false,
     tier1Pct: 5,

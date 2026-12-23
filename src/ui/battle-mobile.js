@@ -72,7 +72,7 @@ const mobileTabState = {
   standaloneLabel: "Quick H2H Bo7",
   standalonePool: "Open",
   standaloneAi: "club_knowledge",
-  standaloneSeed: 2026,
+  standaloneSeed: Math.floor(Math.random() * 1e9),
   revealOwnStats: false,
   viewportPreset: "390x780",
   codesDrawerOpen: false,
