@@ -67,11 +67,12 @@
       <select id="modeSelect">
         <option value="quick">Quick Match</option>
         <option value="draft" selected>Blind Draft</option>
+        <option value="calendar">Calendar Mode</option>
       </select>
     </div>
 
-    <div class="row">
-      <div class="field">
+    <div class="row" id="deckOfferRow">
+      <div class="field" id="deckWrap">
         <label for="deckSelect">Deck Size</label>
         <select id="deckSelect" name="deck">
           <option value="5">Bo5 (5 cards)</option>
@@ -96,7 +97,7 @@
           <option value="Female">Female</option>
         </select>
       </div>
-      <div class="field">
+      <div class="field" id="aiWrap">
         <label for="aiSelect">AI</label>
         <select id="aiSelect" name="ai">
           <option value="club_knowledge">Club Knowledge</option>
@@ -106,7 +107,7 @@
       </div>
     </div>
 
-    <label class="check">
+    <label class="check" id="subWrap">
       <input type="checkbox" name="sub" value="1" />
       Enable Tactical Sub (+1 bench)
     </label>
@@ -135,19 +136,45 @@
   </details>
 
   <script>
+    const playForm = document.getElementById("playForm");
     const modeSelect = document.getElementById("modeSelect");
+    const deckWrap = document.getElementById("deckWrap");
+    const deckSelect = document.getElementById("deckSelect");
     const offerWrap = document.getElementById("offerWrap");
     const offerSelect = document.getElementById("offerSelect");
+    const aiWrap = document.getElementById("aiWrap");
+    const aiSelect = document.getElementById("aiSelect");
+    const subWrap = document.getElementById("subWrap");
     const draftInput = document.getElementById("draftInput");
+    const poolSelect = document.getElementById("poolSelect");
     const submitBtn = document.querySelector("#playForm button[type='submit']");
 
     function syncMode() {
-      const isDraft = modeSelect.value === "draft";
+      const mode = modeSelect.value;
+      const isDraft = mode === "draft";
+      const isCalendar = mode === "calendar";
+      deckWrap.classList.toggle("hidden", isCalendar);
+      deckSelect.disabled = isCalendar;
       offerWrap.classList.toggle("hidden", !isDraft);
       offerSelect.disabled = !isDraft;
+      aiWrap.classList.toggle("hidden", isCalendar);
+      aiSelect.disabled = isCalendar;
+      subWrap.classList.toggle("hidden", isCalendar);
       draftInput.disabled = !isDraft;
-      submitBtn.textContent = isDraft ? "Start Blind Draft" : "Start Match";
+      submitBtn.textContent = isCalendar
+        ? "Start Calendar Mode"
+        : isDraft
+          ? "Start Blind Draft"
+          : "Start Match";
     }
+
+    playForm.addEventListener("submit", (e) => {
+      if (modeSelect.value === "calendar") {
+        e.preventDefault();
+        const pool = encodeURIComponent(poolSelect.value || "Mixed");
+        window.location.href = `./src/ui/sandbox.html?tab=campaign-a&pool=${pool}&autostart=1`;
+      }
+    });
 
     modeSelect.addEventListener("change", syncMode);
     syncMode();

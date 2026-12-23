@@ -24,6 +24,7 @@ import {
   spinDeckReward,
   executeDeckSpin,
   DECK_SPIN_COST_KEYS,
+  createCampaignARun,
   createEconomyState,
   grantKeys,
   addUnopenedPack,
@@ -1488,6 +1489,18 @@ async function init() {
       appState.testReport = runEngineTests(appState.cardsData, appState.chemistryData);
     } else if (params.get("tab")) {
       appState.activeTab = params.get("tab");
+      if (appState.activeTab === "campaign-a" && params.get("autostart") === "1") {
+        const p = params.get("pool");
+        const pool = ["Mixed", "Open", "Female"].includes(p) ? p : "Mixed";
+        appState.campaignState.poolA = pool;
+        appState.campaignState.runA = createCampaignARun({
+          pool,
+          cardsData: appState.cardsData,
+          chemistryData: appState.chemistryData,
+          seed: appState.campaignState.seedA,
+          config: getRuntimeConfig(),
+        });
+      }
     }
     render();
   } catch (err) {
