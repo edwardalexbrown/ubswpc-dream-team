@@ -11,7 +11,7 @@ To change the default settings for **Campaign A (Draft / Monthly)** and **Campai
 | Setting | Key in `src/engine/config.js` | Current Default |
 | :--- | :--- | :--- |
 | Starters count | `campaignADeckSize` | `7` |
-| Bench subs count | `campaignABenchSize` | `3` |
+| Bench subs count | `campaignABenchSize` | `1` |
 | Matches per run | `campaignAMatches` | `6` |
 | Choices per outfield draft pick | `campaignADraftOfferSize` | `2` (`1 of 2`) |
 | Extra GK guarantee | `campaignAGuaranteeGk` | `false` *(Pick #1 is always a 1-of-2 GK)* |

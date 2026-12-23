@@ -4,7 +4,7 @@
  */
 
 import { SNAKE_SCHEDULES, mergeConfig, configForSide } from "./config.js";
-import { normalizeSeed, pickRandom } from "./rng.js";
+import { normalizeSeed, nextInt, pickRandom } from "./rng.js";
 import {
   evaluateHandChemistry,
   getCardAdjacencyChemistry,
@@ -836,28 +836,40 @@ export function getPublicMatchView(
 }
 
 /**
- * Return eligible Deck Spin cards for a finished Blind Draft match.
+ * Return eligible Deck Spin Career cards for a finished Blind Draft match.
+ * Always maps each drafted player to their `Career` card (fallback to drafted card if missing).
  */
 export function getDeckSpinCandidates(state, player, cardsData) {
   if (state.mode !== "blind_draft" || state.phase !== "finished") {
     return [];
   }
-  const { cardsById } = indexCards(cardsData);
+  const { cards, cardsById } = indexCards(cardsData);
   const deckIds = player === "A" ? state.initialDeckA : state.initialDeckB;
-  return deckIds.map((id) => getCardOrThrow(cardsById, id));
+  return deckIds.map((id) => {
+    const drafted = getCardOrThrow(cardsById, id);
+    if (drafted.tier === "Career") return drafted;
+    const careerCard = cards.find(
+      (c) => c.playerId === drafted.playerId && c.tier === "Career"
+    );
+    return careerCard || drafted;
+  });
 }
 
 /**
- * Spin and claim 1 random card from the player's finished Blind Draft deck.
+ * Spin and claim 1 random Career card from the player's finished Blind Draft deck.
  */
 export function spinDeckReward(state, player, cardsData, rngState) {
   const candidates = getDeckSpinCandidates(state, player, cardsData);
   if (candidates.length === 0) {
     throw new Error("Deck Spin is only available after a finished Blind Draft match");
   }
-  const pick = pickRandom(candidates, rngState ?? state.rngState);
+  const nextPick = nextInt(rngState ?? state.rngState, candidates.length);
+  const winningIndex = nextPick.value;
   return {
-    rewardCard: pick.item,
-    rngState: pick.rngState,
+    rewardCard: candidates[winningIndex],
+    candidates,
+    winningIndex,
+    costKeys: 5,
+    rngState: nextPick.rngState,
   };
 }

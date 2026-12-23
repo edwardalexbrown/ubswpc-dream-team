@@ -35,7 +35,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   blindDraftOfferSize: 3,
   percentCappedStats: Object.freeze(["winRate", "awayWinRate"]),
   signedStats: Object.freeze(["goalDiffPerGame"]),
-  chemistryMode: "current",
   runLinks: Object.freeze({}),
   campaign: Object.freeze({
     bucsPointsPerWin: 3,
@@ -61,7 +60,6 @@ export const DEFAULT_CONFIG = Object.freeze({
     campaignAMaxTacticalSubs: 1,
     campaignAMaxLives: 1,
     campaignAAiDifficultyOverride: "escalating",
-    campaignAChemistryMode: "current",
     campaignBDeckSize: 5,
     campaignBMatches: 6,
     campaignBMatchesPerDraft: 2,

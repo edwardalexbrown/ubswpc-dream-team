@@ -22,6 +22,12 @@ import {
   getPublicMatchView,
   getDeckSpinCandidates,
   spinDeckReward,
+  executeDeckSpin,
+  DECK_SPIN_COST_KEYS,
+  createEconomyState,
+  grantKeys,
+  addUnopenedPack,
+  getOwnedCardIds,
   stepAiTurn,
   formatDayKey,
 } from "../engine/index.js";
@@ -29,6 +35,8 @@ import { runEngineTests } from "../engine/tests.js";
 import { LAB_TIERS } from "./card-renderer.js";
 import { renderCardLabTab } from "./card-lab.js";
 import { renderStarting7Tab } from "./starting7.js";
+import { renderCollectionTab } from "./collection.js";
+import { renderEconomyTab } from "./economy.js";
 import {
   renderBattleMobileTab,
   renderDraftOfferCardHtml,
@@ -99,6 +107,7 @@ const appState = {
     collectionSearch: "",
     collectionTierFilter: "All",
   },
+  economyState: createEconomyState({ keys: 0, rngState: 2026 }),
   campaignState: {
     poolA: "Mixed",
     seedA: "2026",
@@ -370,14 +379,21 @@ function handlePlayCard(cardId) {
   render();
 }
 
-function handleDeckSpin() {
-  const res = spinDeckReward(
-    appState.matchState,
-    "A",
-    appState.cardsData,
-    (appState.matchState.rngState + Date.now()) >>> 0
-  );
-  appState.spinResult = res.rewardCard;
+function handleDeckSpin(freeDevMode = false) {
+  try {
+    const res = executeDeckSpin({
+      matchState: appState.matchState,
+      player: "A",
+      cardsData: appState.cardsData,
+      economyState: appState.economyState,
+      rngState: (appState.matchState.rngState + Date.now()) >>> 0,
+      freeDevMode,
+    });
+    setEconomyState(res.economyState, `Deck Spin: ${res.rewardCard.name} (${res.rewardCard.tier}, ${freeDevMode ? "Free" : `-${DECK_SPIN_COST_KEYS}K`})`);
+    appState.spinResult = res.rewardCard;
+  } catch (err) {
+    alert(err.message);
+  }
   render();
 }
 
@@ -713,7 +729,8 @@ function renderMatchView() {
         <div class="row" style="margin-top:8px;">
           <button id="btnRematch" class="primary">Play Another Match</button>
           ${view.mode === "blind_draft" && spinCands.length > 0
-            ? `<button id="btnDeckSpin">Test Free Post-Match Deck Spin (1 Key Sim)</button>`
+            ? `<button id="btnDeckSpin" ${appState.devState.keys >= DECK_SPIN_COST_KEYS ? "" : "disabled"}>Deck Spin (${DECK_SPIN_COST_KEYS} Keys — Career Card)</button>
+               <button id="btnDeckSpinFree">Dev Free Deck Spin (Career)</button>`
             : `<span class="muted">Deck Spin is available in Blind Draft mode only.</span>`}
         </div>
         ${appState.spinResult
@@ -935,7 +952,8 @@ function bindPlayEvents() {
   document.getElementById("btnAutoSquad")?.addEventListener("click", handleAutoPickClubSquad);
   document.getElementById("btnStartSquadMatch")?.addEventListener("click", handleStartClubSquadMatch);
   document.getElementById("btnRematch")?.addEventListener("click", startBlindDraftOrSquad);
-  document.getElementById("btnDeckSpin")?.addEventListener("click", handleDeckSpin);
+  document.getElementById("btnDeckSpin")?.addEventListener("click", () => handleDeckSpin(false));
+  document.getElementById("btnDeckSpinFree")?.addEventListener("click", () => handleDeckSpin(true));
 
   document.querySelectorAll(".btn-draft-pick").forEach((btn) => {
     btn.addEventListener("click", () => handleDraftPick(btn.dataset.cardId));
@@ -1280,20 +1298,65 @@ function renderTestsTab() {
   });
 }
 
+function syncEconomyWithDevState() {
+  const eco = appState.economyState;
+  const devIds = appState.devState.ownedCardIds || [];
+  const devSet = new Set(devIds);
+  const nextCounts = {};
+  for (const [id, cnt] of Object.entries(eco.ownedCounts || {})) {
+    if (devSet.has(id) && cnt > 0) nextCounts[id] = cnt;
+  }
+  for (const id of devIds) {
+    if (!nextCounts[id]) nextCounts[id] = 1;
+  }
+  appState.economyState = {
+    ...eco,
+    keys: Math.max(0, Math.floor(Number(appState.devState.keys) || 0)),
+    ownedCounts: nextCounts,
+  };
+}
+
+function setEconomyState(nextEco, logMsg = null) {
+  appState.economyState = nextEco;
+  appState.devState.keys = nextEco.keys;
+  appState.devState.ownedCardIds = getOwnedCardIds(nextEco);
+  if (logMsg) {
+    appState.devState.rewardLog.push(logMsg);
+  }
+  render();
+}
+
 function applyRewardDelta(sourceLabel, delta = {}) {
   const keys = Number(delta.keys || 0);
   const packs = Number(delta.packs || 0);
   const parts = [];
   if (keys > 0) {
     appState.devState.keys += keys;
+    appState.economyState = grantKeys(appState.economyState, keys);
     parts.push(`+${keys} Key${keys === 1 ? "" : "s"}`);
   }
   if (packs > 0) {
     appState.devState.packs.total += packs;
     const pt = String(delta.packType || "").toLowerCase();
-    if (pt.includes("bonus")) appState.devState.packs.bonus += packs;
-    else if (pt.includes("consolation")) appState.devState.packs.consolation += packs;
-    else appState.devState.packs.campaign += packs;
+    let packId = "regular_single";
+    if (pt.includes("bonus")) {
+      appState.devState.packs.bonus += packs;
+      packId = "daily_targeted_pack";
+    } else if (pt.includes("consolation")) {
+      appState.devState.packs.consolation += packs;
+      packId = "regular_single";
+    } else {
+      appState.devState.packs.campaign += packs;
+      packId = "regular_single";
+    }
+    for (let i = 0; i < packs; i += 1) {
+      appState.economyState = addUnopenedPack(
+        appState.economyState,
+        packId,
+        appState.setup.pool === "Open" || appState.setup.pool === "Female" ? appState.setup.pool : "Mixed",
+        sourceLabel
+      );
+    }
     parts.push(`+${packs} ${delta.packType || "Pack"}`);
   }
   if (delta.exclusiveCard) {
@@ -1320,6 +1383,10 @@ function getCampaignContext() {
     setup: appState.setup,
     getRuntimeConfig,
     devState: appState.devState,
+    economyState: appState.economyState,
+    setEconomyState,
+    syncEconomyWithDevState,
+    matchState: appState.matchState,
     campaignState: appState.campaignState,
     applyRewardDelta,
     onRender: render,
@@ -1327,6 +1394,7 @@ function getCampaignContext() {
 }
 
 function render() {
+  syncEconomyWithDevState();
   const invEl = document.getElementById("devInventoryBar");
   if (invEl && appState.cardsData && !appState.fullscreenPlay) {
     renderDevInventoryBar(invEl, getCampaignContext());
@@ -1338,6 +1406,8 @@ function render() {
   document.getElementById("tabCampaignB").classList.toggle("hidden", appState.activeTab !== "campaign-b");
   document.getElementById("tabCampaignC").classList.toggle("hidden", appState.activeTab !== "campaign-c");
   document.getElementById("tabStarting7").classList.toggle("hidden", appState.activeTab !== "starting7");
+  document.getElementById("tabCollection").classList.toggle("hidden", appState.activeTab !== "collection");
+  document.getElementById("tabEconomy").classList.toggle("hidden", appState.activeTab !== "economy");
   document.getElementById("tabInspector").classList.toggle("hidden", appState.activeTab !== "inspector");
   document.getElementById("tabCardLab").classList.toggle("hidden", appState.activeTab !== "card-lab");
   document.getElementById("tabTests").classList.toggle("hidden", appState.activeTab !== "tests");
@@ -1348,6 +1418,8 @@ function render() {
   document.getElementById("tabBtnCampaignB").classList.toggle("tab-active", appState.activeTab === "campaign-b");
   document.getElementById("tabBtnCampaignC").classList.toggle("tab-active", appState.activeTab === "campaign-c");
   document.getElementById("tabBtnStarting7").classList.toggle("tab-active", appState.activeTab === "starting7");
+  document.getElementById("tabBtnCollection").classList.toggle("tab-active", appState.activeTab === "collection");
+  document.getElementById("tabBtnEconomy").classList.toggle("tab-active", appState.activeTab === "economy");
   document.getElementById("tabBtnInspector").classList.toggle("tab-active", appState.activeTab === "inspector");
   document.getElementById("tabBtnCardLab").classList.toggle("tab-active", appState.activeTab === "card-lab");
   document.getElementById("tabBtnTests").classList.toggle("tab-active", appState.activeTab === "tests");
@@ -1371,6 +1443,12 @@ function render() {
       appState.chemistryData,
       appState.cardsById
     );
+  }
+  else if (appState.activeTab === "collection") {
+    renderCollectionTab(document.getElementById("tabCollection"), getCampaignContext());
+  }
+  else if (appState.activeTab === "economy") {
+    renderEconomyTab(document.getElementById("tabEconomy"), getCampaignContext());
   }
   else if (appState.activeTab === "inspector") renderInspectorTab();
   else if (appState.activeTab === "card-lab") renderCardLabTab(document.getElementById("tabCardLab"), appState.cardsData);
@@ -1420,6 +1498,7 @@ async function init() {
     appState.cardsById = indexed.cardsById;
     appState.statMeta = indexed.statMeta;
     appState.devState.ownedCardIds = appState.cardsData.cards.map((c) => c.id);
+    syncEconomyWithDevState();
 
     document.getElementById("datasetStatus").textContent =
       `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;

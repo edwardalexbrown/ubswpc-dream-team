@@ -23,11 +23,11 @@
 
 ## Straight-Row Adjacency Chemistry & Talisman Aura
 - **Unified `0/3–3/3` card tier (replaces Attack/Defence split):** Each card in your current remaining hand gets a single chemistry tier (`0` to `3`, capped at `3/3`) equal to `min(3, leftEdgePts + rightEdgePts + talismanBonusPts)` based on its immediate neighbours in the straight row (`index - 1` and `index + 1`; row ends have `1` neighbour).
-- **Adjacency edge points (`+0 / +1 / +2`):** Evaluated strictly between adjacent remaining cards across their overlapping `activeSeasons` (`Prime` / `EUSA` / `Talisman` = single card season; `Career` = all played seasons):
-  - **`+0`:** Zero overlapping `activeSeasons`.
-  - **`+1`:** `1+` overlapping `activeSeasons` (works across `1s`/`2s` and Men's/Women's in Mixed mode).
-  - **`+2`:** `1+` shared game where **both scored** (`bySeason[sk].g >= 1` across overlapping seasons), **OR** either card is a Goalkeeper (`isGK === true`) with `1+` shared match (`bySeason[sk].m >= 1` across overlapping seasons), **OR** an active Campaign A run-only **Chemistry Drill** link (`config.runLinks`).
-- **Talisman (`isCaptainCard`) team-wide aura (`+1`):** While a Talisman remains in the hand, every other remaining card in the same hand that played in that Talisman's `season` and `team` (`bySeason[talisman.season].m >= 1` and `.t` includes `talisman.team`) gains `+1` chemistry point regardless of position; once the Talisman is played, its aura leaves the hand.
+- **Adjacency edge points (`+0 / +1 / +2`):** Evaluated strictly between adjacent remaining cards using each player's **Career card full season/match history** across **all card types** (`Career`, `Prime`, `EUSA`, `Talisman`, `Immortal`, `Debut`, `Hattrick Hero`, `Iron Man`, `Fresher`, etc.) — not restricted to a card's single displayed season:
+  - **`+0`:** Zero overlapping Career seasons.
+  - **`+1`:** `1+` overlapping Career seasons (works across `1s`/`2s` and Men's/Women's in Mixed mode).
+  - **`+2`:** `1+` shared game where **both scored** (`bySeason[sk].g >= 1` across overlapping Career seasons), **OR** either card is a Goalkeeper (`isGK === true`) with `1+` shared match (`bySeason[sk].m >= 1` across overlapping Career seasons), **OR** an active Campaign A run-only **Chemistry Drill** link (`config.runLinks`).
+- **Talisman (`isCaptainCard`) across-deck boost (`+1`):** While a Talisman remains in the deck/hand, any teammate in the same hand who **appeared in that captain's team during the season they were captain** (evaluated against the teammate's full player history, regardless of which card type/season version of that teammate is in the deck and regardless of position) gains `+1` chemistry point (`min(3, leftEdgePts + rightEdgePts + talismanBonusPts)`). Once the Talisman is played, its boost leaves the hand.
 - **Collapsing row & slot preservation:**
   - Playing a card in a decisive round removes it from the row so its left and right neighbours slide adjacent and immediately form a new link.
   - **Ties** return cards at their **original row index** (never reordered to the end).

@@ -44,10 +44,99 @@ export function getActiveSeasons(card) {
   return [];
 }
 
+const playerHistoryCache = new WeakMap();
+
 /**
- * Evaluate the Battle Mode straight-row adjacency edge between two cards:
- * - +0: zero overlapping activeSeasons
- * - +1: 1+ overlapping activeSeasons (works across 1s/2s and Men's/Women's in Mixed mode)
+ * Build (and cache per chemistry object) each player's full Career season & team-season history
+ * from `chemistry.pairs`.
+ */
+function getPlayerHistoryIndex(chemistry) {
+  if (!chemistry || typeof chemistry !== "object") {
+    return {
+      seasonsByPlayer: new Map(),
+      teamSeasonsByPlayer: new Map(),
+    };
+  }
+  const cached = playerHistoryCache.get(chemistry);
+  if (cached) return cached;
+
+  const seasonsByPlayer = new Map();
+  const teamSeasonsByPlayer = new Map();
+
+  const addSeason = (pid, season) => {
+    if (!pid || !season) return;
+    let set = seasonsByPlayer.get(pid);
+    if (!set) {
+      set = new Set();
+      seasonsByPlayer.set(pid, set);
+    }
+    set.add(season);
+  };
+
+  const addTeamSeason = (pid, season, team) => {
+    if (!pid || !season || !team) return;
+    let set = teamSeasonsByPlayer.get(pid);
+    if (!set) {
+      set = new Set();
+      teamSeasonsByPlayer.set(pid, set);
+    }
+    set.add(`${season}|${team}`);
+  };
+
+  const pairs = chemistry.pairs || {};
+  for (const [pairKey, pair] of Object.entries(pairs)) {
+    const [pidA, pidB] = pairKey.split("|");
+    if (!pidA || !pidB || !pair) continue;
+    if (pair.bySeason && typeof pair.bySeason === "object") {
+      for (const [sk, entry] of Object.entries(pair.bySeason)) {
+        addSeason(pidA, sk);
+        addSeason(pidB, sk);
+        if ((entry?.m || 0) >= 1 && Array.isArray(entry.t)) {
+          for (const team of entry.t) {
+            addTeamSeason(pidA, sk, team);
+            addTeamSeason(pidB, sk, team);
+          }
+        }
+      }
+    } else if (Array.isArray(pair.s)) {
+      for (const sk of pair.s) {
+        addSeason(pidA, sk);
+        addSeason(pidB, sk);
+        if ((pair.m || 0) >= 1 && Array.isArray(pair.t)) {
+          for (const team of pair.t) {
+            addTeamSeason(pidA, sk, team);
+            addTeamSeason(pidB, sk, team);
+          }
+        }
+      }
+    }
+  }
+
+  const index = { seasonsByPlayer, teamSeasonsByPlayer };
+  playerHistoryCache.set(chemistry, index);
+  return index;
+}
+
+/**
+ * Return a player's full Career season list for Battle Mode links across all card types.
+ */
+function getCareerSeasonsForCard(card, chemistry) {
+  const result = new Set(getActiveSeasons(card));
+  const { seasonsByPlayer } = getPlayerHistoryIndex(chemistry);
+  const hist = card?.playerId ? seasonsByPlayer.get(card.playerId) : null;
+  if (hist) {
+    for (const s of hist) {
+      result.add(s);
+    }
+  }
+  return [...result];
+}
+
+/**
+ * Evaluate the Battle Mode straight-row adjacency edge between two cards.
+ * Every card type forms adjacent links using each player's full Career season/match history:
+ * - +0: zero overlapping Career seasons
+ * - +1: 1+ overlapping Career seasons (works across 1s/2s and Men's/Women's in Mixed mode)
  * - +2: 1+ shared game where both scored (bySeason[sk].g >= 1) OR either card is GK (isGK === true)
  *       with 1+ shared match (bySeason[sk].m >= 1) OR an active Campaign A run-only Chemistry Drill link.
  */
@@ -70,14 +159,9 @@ export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
 
   const config = mergeConfig(rawConfig);
   const pair = getPairData(chemistry, cardA.playerId, cardB.playerId);
-  const seasonsA = getActiveSeasons(cardA);
-  const seasonsBSet = new Set(getActiveSeasons(cardB));
-  const overlapSeasons =
-    config.chemistryMode === "career_all" && pair?.bySeason
-      ? Object.keys(pair.bySeason)
-      : config.chemistryMode === "career_all" && Array.isArray(pair?.s)
-        ? pair.s
-        : seasonsA.filter((s) => seasonsBSet.has(s));
+  const seasonsA = getCareerSeasonsForCard(cardA, chemistry);
+  const seasonsBSet = new Set(getCareerSeasonsForCard(cardB, chemistry));
+  const overlapSeasons = seasonsA.filter((s) => seasonsBSet.has(s));
 
   let m = 0;
   let bothScoredGames = 0;
@@ -150,22 +234,22 @@ export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
 }
 
 /**
- * Evaluate Talisman team-wide aura for `card` from all other remaining cards in `remainingHand`.
- * While a Talisman (`isCaptainCard`) remains in hand, every other remaining card in hand that
- * played in that Talisman's `season` and `team` (`bySeason[talisman.season].m >= 1` and `.t` includes `talisman.team`)
- * gains +1 chemistry point (configurable via `captainAuraBonusTiers`).
+ * Evaluate Talisman across-deck boost for `card` from all other remaining cards in `remainingHand`.
+ * While a Talisman (`isCaptainCard`) remains in hand, any teammate in the deck/hand who appeared
+ * in that captain's team during the season they were captain (evaluated against the teammate's
+ * player history, regardless of card type/season version or position) gains +1 chemistry point
+ * (configurable via `captainAuraBonusTiers`).
  */
 export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) {
   const config = mergeConfig(rawConfig);
   const bonusPerTalisman = config.captainAuraBonusTiers ?? 1;
   if (!card || !Array.isArray(remainingHand) || bonusPerTalisman <= 0) {
-    return { talismanBonusPts: 0, talismanMinTier: 0, talismanSources: [] };
+    return { talismanBonusPts: 0, talismanSources: [] };
   }
 
-  const cardIdx = remainingHand.findIndex((c) => c && c.id === card.id);
+  const { seasonsByPlayer, teamSeasonsByPlayer } = getPlayerHistoryIndex(chemistry);
   const talismanSources = [];
   let talismanBonusPts = 0;
-  let talismanMinTier = 0;
 
   for (let i = 0; i < remainingHand.length; i += 1) {
     const other = remainingHand[i];
@@ -176,38 +260,23 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
       continue;
     }
 
-    const pair = getPairData(chemistry, card.playerId, other.playerId);
-    let matched = false;
-    if (pair?.bySeason && typeof pair.bySeason === "object") {
-      const entry = pair.bySeason[other.season];
-      matched = Boolean(entry && (entry.m || 0) >= 1);
-    } else if (pair) {
-      matched = Boolean(
-        (pair.m || 0) >= 1 &&
-          Array.isArray(pair.s) &&
-          pair.s.includes(other.season)
-      );
-    }
+    const matched = other.team
+      ? Boolean(teamSeasonsByPlayer.get(card.playerId)?.has(`${other.season}|${other.team}`))
+      : Boolean(seasonsByPlayer.get(card.playerId)?.has(other.season));
 
     if (matched) {
-      const isAdjacent = cardIdx !== -1 && Math.abs(cardIdx - i) === 1;
-      if (isAdjacent) {
-        talismanMinTier = 3;
-      } else {
-        talismanBonusPts += bonusPerTalisman;
-      }
+      talismanBonusPts += bonusPerTalisman;
       talismanSources.push({
         id: other.id,
         playerId: other.playerId,
         name: other.name,
         season: other.season,
         team: other.team,
-        isAdjacent,
       });
     }
   }
 
-  return { talismanBonusPts, talismanMinTier, talismanSources };
+  return { talismanBonusPts, talismanSources };
 }
 
 /**
@@ -243,10 +312,10 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
     const rightEdge = i < hand.length - 1 ? edges[i] : null;
     const leftPts = leftEdge?.pts || 0;
     const rightPts = rightEdge?.pts || 0;
-    const { talismanBonusPts, talismanMinTier, talismanSources } = evaluateTalismanAura(card, hand, chemistry, config);
+    const { talismanBonusPts, talismanSources } = evaluateTalismanAura(card, hand, chemistry, config);
 
     const rawPts = leftPts + rightPts + talismanBonusPts;
-    const tier = Math.min(3, Math.max(rawPts, talismanMinTier || 0));
+    const tier = Math.min(3, rawPts);
     const pct = config.chemTierBoosts[tier] ?? 0;
 
     const contribNames = [];

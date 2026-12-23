@@ -561,7 +561,7 @@ export function renderDevInventoryBar(container, ctx) {
       <div class="row">
         <strong>Dev Sandbox Inventory:</strong>
         <span class="badge badge-ok">Keys: <strong>${devState.keys}</strong></span>
-        <span class="badge">Packs: <strong>${devState.packs.total}</strong> (Camp ${devState.packs.campaign} · Bonus ${devState.packs.bonus} · Consol ${devState.packs.consolation})</span>
+        <span class="badge">Packs: <strong>${ctx.economyState ? ctx.economyState.unopenedPacks.length : devState.packs.total}</strong> (Camp ${devState.packs.campaign} · Bonus ${devState.packs.bonus} · Consol ${devState.packs.consolation})</span>
         <span class="badge badge-cap">Exclusive Cards: <strong>${devState.exclusiveCards.length}</strong></span>
         <span class="badge ${ownedPlayers.size >= 20 ? "badge-ok" : "badge-warn"}">Test Collection: ${devState.ownedCardIds.length} cards / ${ownedPlayers.size} players</span>
         <span class="badge">Sim Day: <strong>${esc(devState.simulatedDayKey)}</strong></span>
@@ -598,8 +598,11 @@ export function renderDevInventoryBar(container, ctx) {
   });
   document.getElementById("btnDevResetDaily")?.addEventListener("click", () => {
     delete devState.dailyClaims[devState.simulatedDayKey];
+    if (ctx.economyState?.dailySpinClaims) {
+      delete ctx.economyState.dailySpinClaims[devState.simulatedDayKey];
+    }
     ctx.campaignState.runC = null;
-    devState.rewardLog.push(`Dev: Reset Daily Challenge for ${devState.simulatedDayKey}`);
+    devState.rewardLog.push(`Dev: Reset Daily Challenge & Daily Spin for ${devState.simulatedDayKey}`);
     ctx.onRender();
   });
   document.getElementById("btnDevNextDay")?.addEventListener("click", () => {
@@ -616,6 +619,11 @@ export function renderDevInventoryBar(container, ctx) {
     devState.keys = 0;
     devState.packs = { total: 0, campaign: 0, bonus: 0, consolation: 0 };
     devState.exclusiveCards = [];
+    if (ctx.economyState) {
+      ctx.economyState.keys = 0;
+      ctx.economyState.unopenedPacks = [];
+      ctx.economyState.pendingPick = null;
+    }
     devState.rewardLog = ["Dev: Inventory reset"];
     ctx.onRender();
   });
@@ -770,8 +778,31 @@ function renderCrossEraLadderDetails(run) {
   `;
 }
 
+let notepadDefaultsCache = null;
+let notepadDefaultsPromise = null;
+
+function loadNotepadDefaults(ctx) {
+  if (notepadDefaultsPromise) return notepadDefaultsPromise;
+  if (typeof fetch !== "function") return Promise.resolve(null);
+  notepadDefaultsPromise = fetch("../../CAMPAIGN_SETTINGS.txt", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data && typeof data === "object") {
+        notepadDefaultsCache = data;
+        const cs = ctx?.campaignState;
+        if (cs && !cs.devSettingsACustomized) {
+          cs.devSettingsA = { ...getDefaultDevSettingsA(), ...data };
+          if (typeof ctx.render === "function") ctx.render();
+        }
+      }
+      return notepadDefaultsCache;
+    })
+    .catch(() => null);
+  return notepadDefaultsPromise;
+}
+
 function getDefaultDevSettingsA() {
-  return {
+  const base = {
     firstTeamBalance: "natural",
     draftOfferSize: 3,
     benchSize: 3,
@@ -787,9 +818,9 @@ function getDefaultDevSettingsA() {
     chemDrillCost: 3,
     benchUpgradeCost: 2,
     aiDifficultyOverride: "escalating",
-    chemistryMode: "current",
     maxLives: 1,
   };
+  return notepadDefaultsCache ? { ...base, ...notepadDefaultsCache } : base;
 }
 
 function buildCampaignAConfigFromDev(ctx) {
@@ -798,7 +829,6 @@ function buildCampaignAConfigFromDev(ctx) {
   const weight = s.firstTeamBalance === "natural" ? null : Number(s.firstTeamBalance) / 100;
   return {
     ...base,
-    chemistryMode: s.chemistryMode || "current",
     campaign: {
       ...base.campaign,
       campaignAFirstTeamWeight: weight,
@@ -811,7 +841,6 @@ function buildCampaignAConfigFromDev(ctx) {
       campaignAMaxTacticalSubs: Math.max(0, Number(s.maxTacticalSubs ?? 1)),
       socialSkipCost: Math.max(0, Number(s.socialSkipCost ?? 2)),
       campaignAAiDifficultyOverride: s.aiDifficultyOverride || "escalating",
-      campaignAChemistryMode: s.chemistryMode || "current",
       campaignAMaxLives: Math.max(1, Number(s.maxLives) || 1),
       shopCosts: {
         ...base.campaign.shopCosts,
@@ -888,13 +917,6 @@ function renderCampaignADevSettingsHtml(cs) {
               <option value="campaign_hard" ${s.aiDifficultyOverride === "campaign_hard" ? "selected" : ""}>All Hard</option>
             </select>
           </label>
-          <label class="field" style="gap:3px;">
-            <span>Chemistry Mode</span>
-            <select id="devAChemMode" class="select">
-              <option value="current" ${(s.chemistryMode || "current") === "current" ? "selected" : ""}>Current System</option>
-              <option value="career_all" ${s.chemistryMode === "career_all" ? "selected" : ""}>Career-All Links</option>
-            </select>
-          </label>
         </div>
 
         <div class="row">
@@ -933,7 +955,6 @@ function bindCampaignADevSettingsEvents(cs, ctx) {
   bindVal("devATacSubs", "maxTacticalSubs", Number);
   bindVal("devALives", "maxLives", Number);
   bindVal("devAAiDiff", "aiDifficultyOverride");
-  bindVal("devAChemMode", "chemistryMode");
   bindVal("devASocialCost", "socialSkipCost", Number);
   bindVal("devARespinCost", "respinCost", Number);
   bindVal("devAPrimeCost", "rarityPrimeCost", Number);
@@ -949,6 +970,7 @@ function bindCampaignADevSettingsEvents(cs, ctx) {
 export function renderCampaignATab(container, ctx) {
   const cs = ctx.campaignState;
   if (!cs.devSettingsA) cs.devSettingsA = getDefaultDevSettingsA();
+  loadNotepadDefaults(ctx);
   const { cardsById, statMeta, chemistryData, setup } = ctx;
   const run = cs.runA;
 
@@ -2064,8 +2086,8 @@ export function renderCampaignCTab(container, ctx) {
       <details style="margin-top:8px;">
         <summary>4-Tier Daily Reward Table (Best of 7)</summary>
         <div class="muted" style="margin-top:4px;">
-          4–0 / 4–1: <strong>+1 Key + 1 Bonus Pack</strong> ·
-          4–2 / 4–3: <strong>+1 Key</strong> ·
+          4–0 / 4–1: <strong>+3 Keys + 1 Bonus Pack</strong> ·
+          4–2 / 4–3: <strong>+3 Keys</strong> ·
           3–4 Close Loss: <strong>1 Consolation Pack</strong> ·
           0–4 / 1–4 / 2–4 Heavy Loss: <strong>No Reward</strong>
         </div>
@@ -2155,8 +2177,8 @@ export function renderCampaignCTab(container, ctx) {
       ? `
         <div class="panel row">
           <strong>Dev Quick-Finish Tiers:</strong>
-          <button id="btnCampCSim40">Sim 4–0 (+1 Key + Bonus Pack)</button>
-          <button id="btnCampCSim42">Sim 4–2 (+1 Key)</button>
+          <button id="btnCampCSim40">Sim 4–0 (+3 Keys + Bonus Pack)</button>
+          <button id="btnCampCSim42">Sim 4–2 (+3 Keys)</button>
           <button id="btnCampCSim34">Sim 3–4 (Consolation Pack)</button>
           <button id="btnCampCSim14">Sim 1–4 (No Reward)</button>
         </div>

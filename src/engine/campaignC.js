@@ -17,8 +17,8 @@ import {
 
 /**
  * Evaluate the 4-tier Best-of-7 Daily Challenge reward:
- * - Dominant Win (4-0 / 4-1): +1 Key + 1 Bonus Pack
- * - Standard Win (4-2 / 4-3): +1 Key
+ * - Dominant Win (4-0 / 4-1): +3 Keys + 1 Bonus Pack
+ * - Standard Win (4-2 / 4-3): +3 Keys
  * - Close Loss (3-4): 1 Consolation Pack
  * - Heavy Loss (0-4 / 1-4 / 2-4): None
  */
@@ -27,7 +27,7 @@ export function evaluateDailyReward(scoreA, scoreB) {
     return {
       tier: "dominant_win",
       label: "Dominant Win (4–0 / 4–1)",
-      keys: 1,
+      keys: 3,
       packs: 1,
       packType: "Bonus Pack",
     };
@@ -36,7 +36,7 @@ export function evaluateDailyReward(scoreA, scoreB) {
     return {
       tier: "standard_win",
       label: "Standard Win (4–2 / 4–3)",
-      keys: 1,
+      keys: 3,
       packs: 0,
       packType: null,
     };

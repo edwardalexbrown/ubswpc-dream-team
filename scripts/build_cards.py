@@ -1293,6 +1293,52 @@ def main() -> None:
 
     campaign_matches.sort(key=lambda x: (x["season"], x["team"], x["date"], x["id"]))
 
+    # Build Collection Binder team-season rosters (regular seasons 21-22..26-27 + EUSA 2023)
+    binder_rosters = []
+    for (sk, tk), ms in sorted(st_matches.items()):
+        app_counts: Counter = Counter()
+        for m in ms:
+            for pk in m["players"]:
+                if pk in eligible_set:
+                    pid = to_player_id(pk)
+                    if pid in career_by_pid:
+                        app_counts[pid] += 1
+        if not app_counts:
+            continue
+
+        cap_ids: list[str] = []
+        seen_caps: set[str] = set()
+        for ck in captains_map.get((sk, tk), []):
+            cpid = to_player_id(ck)
+            if cpid in app_counts and cpid not in seen_caps:
+                cap_ids.append(cpid)
+                seen_caps.add(cpid)
+
+        gender = "Female" if tk.startswith("w") else "Open"
+        is_eusa = sk == "EUSA 2023"
+        t_label = "EUSA 2023" if is_eusa else team_labels.get(tk, tk)
+        roster_players = [
+            {
+                "playerId": pid,
+                "apps": cnt,
+                "isGK": bool(career_by_pid[pid]["isGK"]),
+                "isHybridGK": bool(career_by_pid[pid]["isHybridGK"]),
+            }
+            for pid, cnt in app_counts.items()
+        ]
+        roster_players.sort(
+            key=lambda p: (-p["apps"], -(career_by_pid[p["playerId"]]["apps"] or 0), career_by_pid[p["playerId"]]["name"])
+        )
+        binder_rosters.append({
+            "season": sk,
+            "team": tk,
+            "teamLabel": t_label,
+            "gender": gender,
+            "isEusa": is_eusa,
+            "captainIds": cap_ids,
+            "players": roster_players,
+        })
+
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     write_json(CARDS_OUT, {
         "meta": {
@@ -1301,10 +1347,12 @@ def main() -> None:
             "eligiblePlayers": len(eligible),
             "cardCount": len(cards),
             "campaignMatchCount": len(campaign_matches),
+            "binderRosterCount": len(binder_rosters),
         },
         "statMeta": STAT_META,
         "cards": cards,
         "campaignMatches": campaign_matches,
+        "binderRosters": binder_rosters,
     }, compact=True)
     write_json(CHEM_OUT, {"meta": chem_meta, "pairs": chem_pairs}, compact=True)
 

@@ -79,6 +79,13 @@ const mobileTabState = {
   codesIsError: false,
 };
 
+function clearClashRevealTimer(scope) {
+  if (scope?.clashRevealTimer) {
+    clearTimeout(scope.clashRevealTimer);
+    scope.clashRevealTimer = null;
+  }
+}
+
 function getScopeState(scopeKey) {
   if (!scopeStates.has(scopeKey)) {
     scopeStates.set(scopeKey, {
@@ -88,6 +95,8 @@ function getScopeState(scopeKey) {
       draggingCardId: null,
       suppressClickUntil: 0,
       pendingResultIndex: null,
+      clashRevealedForIndex: null,
+      clashRevealTimer: null,
       activeSheet: null, // null | "powerup" | "sub" | "pre-sub" | "peek"
       subOutId: "",
       subInId: "",
@@ -100,12 +109,14 @@ function getScopeState(scopeKey) {
 
 export function clearMobileScopeState(scopeKey) {
   const s = getScopeState(scopeKey);
+  clearClashRevealTimer(s);
   s.stagedCardId = null;
   s.previewCardId = null;
   s.arrangeSelectedId = null;
   s.draggingCardId = null;
   s.suppressClickUntil = 0;
   s.pendingResultIndex = null;
+  s.clashRevealedForIndex = null;
   s.activeSheet = null;
   s.subOutId = "";
   s.subInId = "";
@@ -132,6 +143,7 @@ function syncScopeMatchKey(scopeKey, match) {
   const keyChanged = scope.cachedMatchKey !== refKey;
   if (keyChanged || (match && match.history.length === 0)) {
     if (keyChanged) {
+      clearClashRevealTimer(scope);
       scope.cachedMatchKey = refKey;
       scope.stagedCardId = null;
       scope.previewCardId = null;
@@ -140,8 +152,11 @@ function syncScopeMatchKey(scopeKey, match) {
       scope.activeSheet = null;
       scope.spinResult = null;
       scope.pendingResultIndex = null;
+      scope.clashRevealedForIndex = null;
     } else if (match && match.history.length === 0) {
+      clearClashRevealTimer(scope);
       scope.pendingResultIndex = null;
+      scope.clashRevealedForIndex = null;
     }
   }
   return scope;
@@ -446,7 +461,7 @@ function finalizeStandaloneDraft(ctx, pickedIds) {
   clearMobileScopeState("standalone");
 }
 
-function renderHudHtml(view, showingResult, resultRecord) {
+function renderHudHtml(view, showingResult, resultRecord, clashStatRevealed = true) {
   if (view.phase === "arrange_deck") {
     const totalTier = view.ownHandChemistrySummary?.totalTier || 0;
     const maxTier = view.ownHandChemistrySummary?.maxPossibleTier || view.deckSize * 3;
@@ -460,7 +475,14 @@ function renderHudHtml(view, showingResult, resultRecord) {
     `;
   }
 
-  const score = showingResult && resultRecord ? resultRecord.scoreAfter : view.score;
+  const score = showingResult && resultRecord
+    ? clashStatRevealed
+      ? resultRecord.scoreAfter
+      : {
+          A: resultRecord.scoreAfter.A - (resultRecord.winner === "A" ? 1 : 0),
+          B: resultRecord.scoreAfter.B - (resultRecord.winner === "B" ? 1 : 0),
+        }
+    : view.score;
   const roundNum = showingResult && resultRecord
     ? resultRecord.roundNumber
     : view.currentRound?.roundNumber || view.resolvedRoundNumber;
@@ -468,7 +490,9 @@ function renderHudHtml(view, showingResult, resultRecord) {
   let pillClass = "bm-hud-pill";
   let pillText = "Ready";
   if (showingResult && resultRecord) {
-    if (resultRecord.winner === "A") {
+    if (!clashStatRevealed) {
+      pillText = "Revealing...";
+    } else if (resultRecord.winner === "A") {
       pillClass += " bm-hud-pill-ok";
       pillText = "Round Won";
     } else if (resultRecord.winner === "B") {
@@ -551,7 +575,7 @@ function renderOpponentRowHtml(view, showingResult, resultRecord) {
   `;
 }
 
-function renderCategoryChoiceArena(view, statMeta) {
+function renderCategoryChoiceArena(view, statMeta, styledCards = false) {
   const opts = view.currentRound?.categoryOptions || [];
   const optA = opts[0];
   const optB = opts[1];
@@ -570,7 +594,7 @@ function renderCategoryChoiceArena(view, statMeta) {
 
   return `
     <div class="bm-cat-choices">
-      <div class="bm-cat-prompt">Your Turn — Choose Category</div>
+      ${styledCards ? "" : '<div class="bm-cat-prompt">Your Turn — Choose Category</div>'}
       ${renderBtn(optA)}
       <div class="bm-or-sep">Or</div>
       ${renderBtn(optB)}
@@ -629,6 +653,7 @@ function renderArrangeCenterArena(view, scope, styledCards) {
   const selected = hand.find((c) => c.id === scope.arrangeSelectedId) || null;
 
   if (!selected) {
+    if (styledCards) return "";
     return `
       <div class="bm-staged-wrap">
         <div class="bm-staged-empty">
@@ -694,6 +719,9 @@ function renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCard
   const catKey = view.currentRound?.category;
   const staged = view.ownHand.find((c) => c.id === scope.stagedCardId) || null;
   if (!staged) {
+    if (styledCards) {
+      return "";
+    }
     const oppLocked = view.currentRound?.picks?.B === "LOCKED";
     return `
       <div class="bm-staged-wrap">
@@ -731,9 +759,6 @@ function renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCard
           ${cardHtml}
         </button>
         ${devStatPill}
-        <div class="bm-staged-styled-actions">
-          <button type="button" class="bm-unstage-btn" data-bm-action="unstage">Cancel</button>
-        </div>
       </div>
     `;
   }
@@ -756,7 +781,7 @@ function renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCard
   `;
 }
 
-function renderResultArena(record, statMeta, isMatchFinished, styledCards, cardsById) {
+function renderResultArena(record, statMeta, isMatchFinished, styledCards, cardsById, clashStatRevealed = true) {
   const oppWon = record.winner === "B";
   const youWon = record.winner === "A";
   const isTie = record.winner === "tie";
@@ -783,6 +808,7 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       chemPartner: record.B.chem?.partnerName || "",
       battleScore: record.B.battleScore,
       isLowerWins,
+      revealStat: clashStatRevealed,
     });
 
     const youCardHtml = renderClashCardHtml(youFull, getCardDesignOpts(youFull), {
@@ -794,13 +820,18 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       chemPartner: record.A.chem?.partnerName || "",
       battleScore: record.A.battleScore,
       isLowerWins,
+      revealStat: clashStatRevealed,
     });
 
+    const interactiveAttrs = clashStatRevealed
+      ? `data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap either card for ${isMatchFinished ? "Match Summary" : "Next Round"}"`
+      : `aria-live="polite"`;
+
     return `
-      <div class="bm-clash-stack bm-clash-stack-styled" data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap either card for ${isMatchFinished ? "Match Summary" : "Next Round"}">
+      <div class="bm-clash-stack bm-clash-stack-styled" ${interactiveAttrs}>
         ${oppCardHtml}
         ${youCardHtml}
-        ${tieNote}
+        ${clashStatRevealed ? tieNote : ""}
       </div>
     `;
   }
@@ -871,8 +902,8 @@ function renderFinishedArena(match, view, scope, { canSpin, footerHtml }) {
     ? `
       <div class="bm-summary-banner" style="text-align:left;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong>Blind Draft Deck Spin</strong>
-          <button type="button" data-bm-action="deck-spin" class="primary">Spin (1 Key)</button>
+          <strong>Blind Draft Deck Spin (Career Card)</strong>
+          <button type="button" data-bm-action="deck-spin" class="primary">Spin (5 Keys · Dev Free)</button>
         </div>
         ${scope.spinResult ? `<div style="margin-top:6px;" class="badge badge-ok">Claimed: ${esc(scope.spinResult.name)} (${esc(scope.spinResult.tier)})</div>` : ""}
       </div>
@@ -892,7 +923,7 @@ function renderFinishedArena(match, view, scope, { canSpin, footerHtml }) {
   `;
 }
 
-function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false) {
+function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false, styledCards = false) {
   if (view.phase === "arrange_deck") {
     const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: view.deckSize * 3 };
     const benchSwapBtn = hasArrangeBenchSwap && view.canArrangeBenchSwap
@@ -926,15 +957,19 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
     }
   } else if (view.phase === "select_cards") {
     const catMeta = statMeta[view.currentRound?.category];
-    hintText = catMeta ? `Active: ${catMeta.label}` : "";
+    hintText = styledCards ? "" : (catMeta ? `Active: ${catMeta.label}` : "");
   }
+
+  const powerUpBtnHtml = styledCards
+    ? ""
+    : `<button type="button" data-bm-action="open-powerup" class="bm-diamond-btn" title="Power-Ups (Stage 6)">
+          <span class="bm-diamond-label">Power<br/>Up</span>
+        </button>`;
 
   return `
     <div class="bm-action-rail">
       <div class="bm-action-left">
-        <button type="button" data-bm-action="open-powerup" class="bm-diamond-btn" title="Power-Ups (Stage 6)">
-          <span class="bm-diamond-label">Power<br/>Up</span>
-        </button>
+        ${powerUpBtnHtml}
         ${subBtnHtml}
       </div>
       <div class="bm-peek-hint">${esc(hintText)}</div>
@@ -1149,6 +1184,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     scope.pendingResultIndex !== null &&
     Boolean(match.history[scope.pendingResultIndex]);
   const resultRecord = hasPendingResult ? match.history[scope.pendingResultIndex] : null;
+  const clashStatRevealed = !styledCards || scope.clashRevealedForIndex === scope.pendingResultIndex;
   const isFinished = !hasPendingResult && view.phase === "finished";
   const isArrange = !hasPendingResult && view.phase === "arrange_deck";
 
@@ -1156,11 +1192,11 @@ export function mountEmbeddedMobileBattle(mountEl, {
 
   let arenaHtml = "";
   if (hasPendingResult) {
-    arenaHtml = renderResultArena(resultRecord, statMeta, view.phase === "finished", styledCards, cardsById);
+    arenaHtml = renderResultArena(resultRecord, statMeta, view.phase === "finished", styledCards, cardsById, clashStatRevealed);
   } else if (isArrange) {
     arenaHtml = renderArrangeCenterArena(view, scope, styledCards);
   } else if (view.phase === "choose_category") {
-    arenaHtml = renderCategoryChoiceArena(view, statMeta);
+    arenaHtml = renderCategoryChoiceArena(view, statMeta, styledCards);
   } else if (view.phase === "select_cards") {
     arenaHtml = renderSelectCardArena(view, statMeta, scope, revealOwnStats, styledCards);
   } else {
@@ -1175,11 +1211,12 @@ export function mountEmbeddedMobileBattle(mountEl, {
   mountEl.innerHTML = `
     <div class="bm-stage-wrap">
       <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
-        ${renderHudHtml(view, hasPendingResult, resultRecord)}
+        ${renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
         ${renderOpponentRowHtml(view, hasPendingResult, resultRecord)}
         <div class="bm-arena">${arenaHtml}</div>
-        ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap)) : ""}
+        ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards) : ""}
         ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
+        ${styledCards && !isFinished ? `<button type="button" data-bm-action="open-powerup" class="bm-helo-hotspot" aria-label="Power-Ups" title="Power-Ups"></button>` : ""}
         ${renderSheetHtml(view, scope, styledCards, revealOwnStats)}
       </div>
     </div>
@@ -1351,7 +1388,21 @@ export function mountEmbeddedMobileBattle(mountEl, {
       scope.activeSheet = null;
       const nextMatch = onPlayCard(cardId);
       if (nextMatch && nextMatch.history.length > prevLen) {
-        scope.pendingResultIndex = nextMatch.history.length - 1;
+        const nextIdx = nextMatch.history.length - 1;
+        scope.pendingResultIndex = nextIdx;
+        clearClashRevealTimer(scope);
+        if (styledCards) {
+          scope.clashRevealedForIndex = null;
+          scope.clashRevealTimer = setTimeout(() => {
+            scope.clashRevealTimer = null;
+            if (scope.pendingResultIndex === nextIdx) {
+              scope.clashRevealedForIndex = nextIdx;
+              onRender();
+            }
+          }, 3000);
+        } else {
+          scope.clashRevealedForIndex = nextIdx;
+        }
       }
       onRender();
     });
@@ -1364,7 +1415,9 @@ export function mountEmbeddedMobileBattle(mountEl, {
 
   // State 3: Next round / Match Summary
   mountEl.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
+    clearClashRevealTimer(scope);
     scope.pendingResultIndex = null;
+    scope.clashRevealedForIndex = null;
     scope.activeSheet = null;
     onRender();
   });

@@ -1282,6 +1282,7 @@ export function renderClashCardHtml(card, opts, {
   chemPartner = "",
   battleScore = null,
   isLowerWins = false,
+  revealStat = true,
 } = {}) {
   const {
     theme = "fut",
@@ -1309,12 +1310,13 @@ export function renderClashCardHtml(card, opts, {
   const patClass = pattern && pattern !== "non" ? `cl-pat-${pattern}` : "";
   const padTopCut = topShape !== "flt" ? "cl-pad-top-cut" : "";
   const padBotCut = DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
-  const outcomeCls =
-    outcome === "win"
+  const outcomeCls = revealStat
+    ? outcome === "win"
       ? "bm-clash-win"
       : outcome === "lose"
         ? "bm-clash-lose"
-        : "bm-clash-tie";
+        : "bm-clash-tie"
+    : "bm-clash-pending";
   const outcomeText = outcome === "win" ? "WIN" : outcome === "lose" ? "LOST" : "TIE";
 
   const bannerCls = [
@@ -1332,10 +1334,7 @@ export function renderClashCardHtml(card, opts, {
 
   return `
     <div class="bm-clash-card-wrap ${outcomeCls}" data-card-id="${esc(card.id)}" data-card-tier="${esc(card.tier || "")}">
-      <div class="bm-clash-top-strip">
-        <span class="bm-clash-who">${esc(sideLabel)}</span>
-        <span class="bm-clash-outcome bm-clash-outcome-${outcome}">${outcomeText}</span>
-      </div>
+      ${revealStat ? `<span class="bm-clash-outcome bm-clash-outcome-${outcome}">${outcomeText}</span>` : ""}
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-clash-shell" style="${colorStyle}">
         <div
           class="cl-card bm-clash-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${fxClass} ${padTopCut} ${padBotCut}"
@@ -1343,23 +1342,19 @@ export function renderClashCardHtml(card, opts, {
         >
           ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
           ${topperSvg(topper, card.tier, topperTitle)}
-          <div class="bm-clash-mid">
-            <div class="bm-clash-sil">
-              ${elements.silhouette !== false ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text) : ""}
-            </div>
-            <div class="bm-clash-info">
-              <div class="${bannerCls}">
-                <div class="cl-card-name" title="${esc(card.name)}">${esc(card.name)}</div>
-                ${metaTxt ? `<div class="cl-card-meta">${esc(metaTxt)}</div>` : ""}
-              </div>
-              <div class="bm-clash-spotlight">
-                <div class="bm-clash-stat-lbl">${esc(statLabel)}${isLowerWins ? " (Low)" : ""}</div>
-                <div class="bm-clash-stat-score">${esc(fmtStat(battleScore))}</div>
-                <div class="bm-clash-stat-break">Base ${esc(fmtStat(rawStat))} · Chem ${chemStr}</div>
-              </div>
-            </div>
+          <div class="bm-clash-sil">
+            ${elements.silhouette !== false ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text) : ""}
           </div>
-          ${outcome === "lose" ? `<div class="bm-clash-cracked">CRACKED</div>` : ""}
+          <div class="${bannerCls}">
+            <div class="cl-card-name" title="${esc(card.name)}">${esc(card.name)}</div>
+            ${metaTxt ? `<div class="cl-card-meta">${esc(metaTxt)}</div>` : ""}
+          </div>
+          ${revealStat ? `
+          <div class="bm-clash-spotlight">
+            <div class="bm-clash-stat-score">${esc(fmtStat(battleScore))}</div>
+            <div class="bm-clash-stat-break">Base ${esc(fmtStat(rawStat))} · ${chemStr}</div>
+          </div>
+          ` : ""}
         </div>
       </div>
     </div>
@@ -1379,6 +1374,7 @@ export function renderMiniCardTopHtml(card, opts, {
 } = {}) {
   const {
     theme = "fut",
+    bodyShape = "rect",
     topShape = "flt",
     pattern = "non",
     frame = "sld",
@@ -1389,9 +1385,10 @@ export function renderMiniCardTopHtml(card, opts, {
     customSilhouette = null,
   } = opts || {};
 
-  // Use top edge cut with a flat bottom so the mini card sits cleanly in the bottom dock
-  const pts = getCardPolygonPoints(topShape, "rect");
+  // Use the same top edge cut and bodyShape bottom edge as the full card
+  const pts = getCardPolygonPoints(topShape, bodyShape);
   const clipPath = polygonToClipPath(pts);
+  const padBotCut = DEEP_BOTTOM_SHAPES.has(bodyShape) ? "cl-pad-bot-cut" : "";
   const { colorStyle } = buildShellStyle(opts);
   const patClass = pattern && pattern !== "non" ? `cl-pat-${pattern}` : "";
   const surname = shortSurname(card.name);
@@ -1407,7 +1404,7 @@ export function renderMiniCardTopHtml(card, opts, {
     <${tag} ${typeAttr} class="bm-mini-card-btn ${selected ? "is-selected" : ""} ${isStatic ? "is-static" : ""}" ${dataAttr} title="${esc(card.name)} (${esc(card.tier || "")}) · Chem ${tierCount}/3" data-card-tier="${esc(card.tier || "")}">
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-mini-shell" style="${colorStyle}">
         <div
-          class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass}"
+          class="cl-card bm-mini-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${padBotCut}"
           style="clip-path:${clipPath}; -webkit-clip-path:${clipPath};"
         >
           ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}

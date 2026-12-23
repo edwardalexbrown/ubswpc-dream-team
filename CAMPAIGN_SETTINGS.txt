@@ -1,0 +1,19 @@
+{
+  "firstTeamBalance": "natural",
+  "draftOfferSize": 2,
+  "benchSize": 1,
+  "guaranteeGk": false,
+  "draftTierFilter": "all",
+  "startingBucsPoints": 0,
+  "bucsPointsPerWin": 3,
+  "maxTacticalSubs": 1,
+  "socialSkipCost": 2,
+  "respinCost": 2,
+  "rarityPrimeCost": 4,
+  "rarityTalismanCost": 5,
+  "chemDrillCost": 3,
+  "benchUpgradeCost": 2,
+  "aiDifficultyOverride": "escalating",
+  "chemistryMode": "current",
+  "maxLives": 1
+}

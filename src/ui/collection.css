@@ -1,0 +1,609 @@
+/* Collection Binder (Football-Sticker-Album View) */
+
+.col-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.col-search-wrap {
+  position: relative;
+  min-width: 210px;
+  max-width: 300px;
+  flex: 1 1 210px;
+}
+
+.col-search-input {
+  width: 100%;
+}
+
+.col-search-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin-top: 2px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.col-search-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: none;
+  border-bottom: 1px solid #eef1f4;
+  background: #fff;
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.col-search-item:last-child {
+  border-bottom: none;
+}
+
+.col-search-item:hover {
+  background: #eef4fb;
+}
+
+.col-nav-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.col-nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.col-sec-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.col-page-select {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.col-page-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.col-page-chip {
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #f4f6f9;
+  border: 1px solid var(--border);
+  color: #1b1f23;
+}
+
+.col-page-chip.is-active {
+  background: #1b1f23;
+  color: #fff;
+  border-color: #1b1f23;
+}
+
+.col-page-chip.is-complete {
+  border-color: var(--ok);
+}
+
+/* Binder Album Page Surface */
+.col-binder-page {
+  position: relative;
+  background: linear-gradient(180deg, #fbfaf6 0%, #f3f1ea 100%);
+  border: 1px solid #d5cfc2;
+  border-left: 6px solid #7f1428;
+  border-radius: 4px 10px 10px 4px;
+  padding: 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.col-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #e2ddd0;
+}
+
+.col-page-title {
+  margin: 0;
+  font-size: 20px;
+  color: #1e242b;
+}
+
+.col-progress-box {
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+
+.col-progress-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2c343d;
+}
+
+.col-progress-track {
+  width: 170px;
+  height: 8px;
+  background: #dfd9cb;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.col-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7f1428, #b8223d);
+  border-radius: 999px;
+  transition: width 180ms ease;
+}
+
+.col-progress-fill.is-complete {
+  background: linear-gradient(90deg, #136f2d, #22a04a);
+}
+
+/* Sticker Album Grid */
+.col-binder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 14px 12px;
+  justify-items: center;
+  align-items: end;
+}
+
+.col-slot {
+  width: 100%;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  color: inherit;
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.col-slot:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.72);
+  border-color: #c7bfae;
+}
+
+.col-slot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.col-slot-pocket {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid #d7d1c3;
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.col-slot-locked .col-slot-pocket {
+  border-style: dashed;
+  border-color: #b7b1a3;
+  background: rgba(226, 223, 214, 0.55);
+}
+
+.col-slot-locked .cl-card-shell {
+  filter: grayscale(1) brightness(0.78);
+  opacity: 0.62;
+}
+
+.col-slot-hud {
+  min-height: 18px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+
+.col-cap-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: #fef3c7;
+  color: #78350f;
+  border: 1px solid #d97706;
+  line-height: 1.3;
+}
+
+.col-editions-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  z-index: 6;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(17, 24, 39, 0.84);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  line-height: 1.3;
+}
+
+.col-slot-footer {
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #36404a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Styled card sizing inside binder & modal */
+.col-cl-wrap {
+  display: inline-flex;
+}
+
+.col-cl-card {
+  width: 116px;
+  height: 156px;
+  padding: 8px 7px 7px;
+  cursor: inherit;
+}
+
+.col-cl-card.cl-pad-top-cut {
+  padding-top: 13px;
+}
+
+.col-cl-card.cl-pad-bot-cut {
+  padding-bottom: 13px;
+}
+
+.col-cl-card .cl-topper {
+  height: 12px;
+  margin-bottom: 1px;
+}
+
+.col-cl-card .cl-card-top {
+  font-size: 8.5px;
+}
+
+.col-cl-card .cl-cap-badge {
+  font-size: 7.5px;
+  padding: 1px 3px;
+}
+
+.col-cl-card .cl-silhouette-box {
+  margin: 2px 0;
+}
+
+.col-cl-card .cl-card-identity {
+  padding: 2px 3px;
+}
+
+.col-cl-card .cl-card-name {
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.col-cl-card .cl-card-meta {
+  font-size: 8px;
+  margin-top: 1px;
+}
+
+.col-cl-card.cl-typo-p2p .cl-card-name {
+  font-size: 6.5px;
+  line-height: 1.28;
+  font-weight: 400;
+}
+
+.col-cl-card.cl-typo-p2p .cl-card-meta {
+  font-size: 5px;
+  line-height: 1.25;
+}
+
+/* Plain UI fallback card box */
+.col-plain-card {
+  width: 116px;
+  height: 140px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #aeb8c2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: center;
+  font-size: 11px;
+}
+
+.col-slot-locked .col-plain-card,
+.col-modal-card-locked .col-plain-card {
+  background: #e5e7eb;
+  color: #6b7280;
+  border-style: dashed;
+}
+
+.col-plain-tier {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.col-plain-name {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.col-plain-meta {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Player Detail Modal */
+.col-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.col-modal {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3);
+  padding: 16px;
+}
+
+.col-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.col-modal-close {
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px 10px;
+}
+
+.col-modal-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.col-modal-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+  justify-items: center;
+}
+
+.col-modal-card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  width: 100%;
+  max-width: 168px;
+}
+
+.col-modal-card-locked .cl-card-shell {
+  filter: grayscale(1) brightness(0.78);
+  opacity: 0.62;
+}
+
+.col-modal-card-label {
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.col-bio-placeholder {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.col-bio-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.col-bio-stat {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.col-bio-stat-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.col-bio-stat-value {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+/* Mobile 390px optimisation */
+@media (max-width: 640px) {
+  .col-binder-page {
+    padding: 10px 8px;
+    border-left-width: 4px;
+  }
+
+  .col-page-title {
+    font-size: 16px;
+  }
+
+  .col-progress-box {
+    align-items: flex-start;
+    width: 100%;
+  }
+
+  .col-progress-track {
+    width: 100%;
+  }
+
+  .col-binder-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 6px;
+  }
+
+  .col-slot {
+    padding: 3px 1px;
+    gap: 3px;
+  }
+
+  .col-slot-pocket {
+    padding: 2px;
+  }
+
+  .col-cl-card {
+    width: 96px;
+    height: 128px;
+    padding: 6px 5px 5px;
+  }
+
+  .col-cl-card.cl-pad-top-cut {
+    padding-top: 10px;
+  }
+
+  .col-cl-card.cl-pad-bot-cut {
+    padding-bottom: 10px;
+  }
+
+  .col-cl-card .cl-topper {
+    height: 9px;
+    margin-bottom: 0;
+  }
+
+  .col-cl-card .cl-card-top {
+    font-size: 7px;
+  }
+
+  .col-cl-card .cl-cap-badge {
+    font-size: 6px;
+    padding: 0 2px;
+  }
+
+  .col-cl-card .cl-card-identity {
+    padding: 1px 2px;
+  }
+
+  .col-cl-card .cl-card-name {
+    font-size: 8.5px;
+  }
+
+  .col-cl-card .cl-card-meta {
+    font-size: 6.5px;
+    margin-top: 0;
+  }
+
+  .col-cl-card.cl-typo-p2p .cl-card-name {
+    font-size: 5.5px;
+    line-height: 1.22;
+  }
+
+  .col-cl-card.cl-typo-p2p .cl-card-meta {
+    font-size: 4.5px;
+    line-height: 1.2;
+  }
+
+  .col-plain-card {
+    width: 96px;
+    height: 118px;
+    padding: 5px;
+  }
+
+  .col-plain-name {
+    font-size: 10px;
+  }
+
+  .col-cap-pill {
+    font-size: 8.5px;
+    padding: 1px 5px;
+  }
+
+  .col-editions-badge {
+    font-size: 8.5px;
+    bottom: 4px;
+    right: 4px;
+    padding: 0 4px;
+  }
+
+  .col-slot-footer {
+    font-size: 10px;
+  }
+
+  .col-modal {
+    padding: 12px;
+    max-height: 92vh;
+  }
+
+  .col-modal-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}

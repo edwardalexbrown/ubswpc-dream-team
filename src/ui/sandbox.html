@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>UBSWPC Dream Team — Stage 2 Dev Sandbox</title>
+  <title>UBSWPC Dream Team — Stage 4 Dev Sandbox</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="./card-lab.css" />
   <link rel="stylesheet" href="./starting7.css" />
+  <link rel="stylesheet" href="./collection.css" />
+  <link rel="stylesheet" href="./economy.css" />
   <style>
     :root {
       --border: #c8cdd3;
@@ -144,7 +146,7 @@
 
     <div class="topbar">
       <div>
-        <h1>UBSWPC Dream Team — Dev Sandbox (Stage 2)</h1>
+        <h1>UBSWPC Dream Team — Dev Sandbox (Stage 4)</h1>
         <div id="datasetStatus" class="muted">Loading card &amp; chemistry datasets...</div>
       </div>
       <div class="tabs">
@@ -154,6 +156,8 @@
         <button id="tabBtnCampaignB" data-tab="campaign-b">Campaign B: Collection</button>
         <button id="tabBtnCampaignC" data-tab="campaign-c">Campaign C: Daily</button>
         <button id="tabBtnStarting7" data-tab="starting7">Starting 7</button>
+        <button id="tabBtnCollection" data-tab="collection">Collection</button>
+        <button id="tabBtnEconomy" data-tab="economy">Economy &amp; Packs</button>
         <button id="tabBtnInspector" data-tab="inspector">Card Inspector</button>
         <button id="tabBtnCardLab" data-tab="card-lab">Card Lab</button>
         <button id="tabBtnTests" data-tab="tests">Engine Self-Tests</button>
@@ -170,6 +174,8 @@
     <section id="tabCampaignB" class="hidden"></section>
     <section id="tabCampaignC" class="hidden"></section>
     <section id="tabStarting7" class="hidden"></section>
+    <section id="tabCollection" class="hidden"></section>
+    <section id="tabEconomy" class="hidden"></section>
     <section id="tabInspector" class="hidden"></section>
     <section id="tabCardLab" class="hidden"></section>
     <section id="tabTests" class="hidden"></section>

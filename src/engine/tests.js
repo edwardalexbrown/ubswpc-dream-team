@@ -77,6 +77,39 @@ import {
   startDailyChallenge,
   autoDraftDailyChallenge,
   devFinishDailyWithScore,
+  buildCollectionBinder,
+  resolveSeasonSlotCard,
+  getPlayerCards,
+  getPlayerCollectionProfile,
+  SPECIAL_BINDER_TIERS,
+  PACK_ORDER,
+  PACK_CATALOG,
+  DECK_SPIN_COST_KEYS,
+  PACK_TEASE_STEP_MS,
+  DAILY_SPIN_TILES,
+  KEY_ROULETTE_CONFIG,
+  createEconomyState,
+  grantKeys,
+  addCardsToInventory,
+  getPackEligibleCards,
+  buildPackTeaseClues,
+  openPack,
+  buyAndOpenPack,
+  claimPlayerPick,
+  simulatePackBatch,
+  executeDeckSpin,
+  getRotatingStoreOffers,
+  purchaseStoreOffer,
+  canClaimDailySpin,
+  spinDailyWheel,
+  computeKeyRouletteEV,
+  spinKeyRoulette,
+  simulateKeyRoulette,
+  getSbcCatalog,
+  validateSbcSubmission,
+  completeSbc,
+  findAutoFillSbcCards,
+  verifyKeySbcAntiLoop,
 } from "./index.js";
 
 function assert(condition, message) {
@@ -221,35 +254,48 @@ export function runEngineTests(cardsData, chemistryData) {
     })
   );
 
-  // 2. Adjacency edge chemistry: +0 (0 overlap), +1 (1+ overlap incl. Mixed & 1s/2s), +2 (both scored g >= 1)
+  // 2. Adjacency edge chemistry (Career-history links across all card types)
   results.push(
-    runTestCase("Adjacency edge chemistry (+0 / +1 era / +2 both-scored, Mixed & 1s/2s)", () => {
+    runTestCase("Adjacency edge chemistry (Career-history links across all card types)", () => {
       const benCareer = cardsById.get("career|ben-barnish");
       const charlieCareer = cardsById.get("career|charlie-shay");
       const benPrime24 = cardsById.get("prime|24-25|ben-barnish");
       const charliePrime23 = cardsById.get("prime|23-24|charlie-shay");
       const benNaishPrime22 = cardsById.get("prime|22-23|ben-naish");
-      assert(benCareer && charlieCareer && benPrime24 && charliePrime23 && benNaishPrime22, "Expected Charlie/Ben cards missing");
+      const cerysPrime24 = cardsById.get("prime|24-25|cerys-larsen");
+      const celina21 = cardsById.get("career|celina-dembinska-kenner");
+      const amas25 = cardsById.get("career|amas-law");
+      assert(
+        benCareer && charlieCareer && benPrime24 && charliePrime23 && benNaishPrime22 && cerysPrime24 && celina21 && amas25,
+        "Expected adjacency chemistry test cards missing"
+      );
 
       // Self-playerId guard across different card editions
       const selfEdge = evaluateBattleEdge(charlieCareer, charliePrime23, chemistryData);
       assert(selfEdge.pts === 0, `Same playerId across editions must be +0 (got +${selfEdge.pts})`);
 
-      // Cross-era isolation: 0 overlapping seasons -> +0
-      const crossEra = evaluateBattleEdge(benNaishPrime22, benPrime24, chemistryData);
-      assert(crossEra.pts === 0 && crossEra.sharedMatches === 0, `Cross-era Prime cards must be +0 / 0m (got +${crossEra.pts})`);
+      // Non-Career cards (Prime 22-23 vs Prime 24-25) use full Career histories -> overlap & both scored = +2
+      const crossSeasonPrimes = evaluateBattleEdge(benNaishPrime22, benPrime24, chemistryData);
+      assert(
+        crossSeasonPrimes.pts === 2 && crossSeasonPrimes.bothScoredGames >= 1,
+        `Non-Career cards with Career overlap + both scored must be +2 (got +${crossSeasonPrimes.pts}, g=${crossSeasonPrimes.bothScoredGames})`
+      );
+
+      // True different-era Career histories: 0 overlapping seasons -> +0
+      const trueDiffEra = evaluateBattleEdge(celina21, amas25, chemistryData);
+      assert(trueDiffEra.pts === 0 && trueDiffEra.sharedMatches === 0, `True different-era players must be +0 / 0m (got +${trueDiffEra.pts})`);
 
       // Overlapping season with g >= 1 (both scored in shared match) -> +2
       const benNaish23Cap = cardsById.get("captain|23-24|1st|ben-naish");
       const bothScoredEdge = evaluateBattleEdge(charliePrime23, benNaish23Cap, chemistryData);
       assert(bothScoredEdge.pts === 2 && bothScoredEdge.bothScoredGames >= 1, `Both scored g>=1 must be +2 (got +${bothScoredEdge.pts}, g=${bothScoredEdge.bothScoredGames})`);
 
-      // Mixed gender / 1s-2s overlap without shared both-scored game -> +1
-      const open24 = cards.find((c) => c.gender === "Open" && !c.isGK && c.seasons.includes("24-25"));
-      const fem24 = cards.find((c) => c.gender === "Female" && !c.isGK && c.seasons.includes("24-25"));
-      assert(open24 && fem24, "Expected 24-25 Open & Female outfield cards");
-      const mixedEraEdge = evaluateBattleEdge(open24, fem24, chemistryData);
-      assert(mixedEraEdge.pts === 1, `Mixed gender 24-25 overlap must be +1 (got +${mixedEraEdge.pts})`);
+      // Non-Career Mixed-gender cards with different card seasons (22-23 vs 24-25) whose Career histories overlap -> +1
+      const mixedNonCareerEdge = evaluateBattleEdge(benNaishPrime22, cerysPrime24, chemistryData);
+      assert(
+        mixedNonCareerEdge.pts === 1,
+        `Non-Career Mixed cards with overlapping Career history must be +1 (got +${mixedNonCareerEdge.pts})`
+      );
 
       // Same-gender overlapping season with g = 0 and no GK -> +1
       const synthChem = {
@@ -262,21 +308,29 @@ export function runEngineTests(cardsData, chemistryData) {
       const noGoalEdge = evaluateBattleEdge(cA, cB, synthChem);
       assert(noGoalEdge.pts === 1, `Shared matches with g=0 and no GK must be +1 (got +${noGoalEdge.pts})`);
 
-      return `Self=+0, Cross-era=+0, Mixed/g=0=+1, BothScored(${bothScoredEdge.bothScoredGames}g)=+2`;
+      return `Self=+0, TrueDiffEra=+0, MixedNonCareer=+1, CrossSeasonPrimes(+${crossSeasonPrimes.pts}), BothScored(${bothScoredEdge.bothScoredGames}g)=+2`;
     })
   );
 
-  // 3. GK +2 shared-match rule & cross-era GK isolation
+  // 3. GK +2 shared-match rule (Career-history across card versions)
   results.push(
-    runTestCase("GK +2 shared-match rule & cross-era isolation", () => {
+    runTestCase("GK +2 shared-match rule (Career-history across card versions)", () => {
       const gkCareer = cardsById.get("career|edward-handley");
       const gkPrime23 = cardsById.get("prime|23-24|edward-handley");
       const aaronCareer = cardsById.get("career|aaron-stevens");
-      assert(gkCareer?.isGK && gkPrime23?.isGK && aaronCareer, "Expected GK test cards missing");
+      const benPrime24 = cardsById.get("prime|24-25|ben-barnish");
+      assert(gkCareer?.isGK && gkPrime23?.isGK && aaronCareer && benPrime24, "Expected GK test cards missing");
 
       // GK + outfield with >=1 shared match in overlapping season -> +2 even if g=0
       const gkShared = evaluateBattleEdge(aaronCareer, gkCareer, chemistryData);
       assert(gkShared.pts === 2 && gkShared.isGkBonus, `GK with shared match must give +2 (got +${gkShared.pts})`);
+
+      // Non-Career GK Prime (23-24) + non-Career outfield Prime (24-25) sharing Career match -> +2
+      const gkPrimeDiffSeason = evaluateBattleEdge(gkPrime23, benPrime24, chemistryData);
+      assert(
+        gkPrimeDiffSeason.pts === 2 && gkPrimeDiffSeason.isGkBonus,
+        `Non-Career GK + diff-season outfield sharing Career match must be +2 (got +${gkPrimeDiffSeason.pts})`
+      );
 
       const synthChem = {
         pairs: {
@@ -292,33 +346,73 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(evaluateBattleEdge(synthGk, synthZeroM, synthChem).pts === 1, "GK + 0m overlapping season must be +1");
       assert(evaluateBattleEdge(synthGk, synthCross, synthChem).pts === 0, "GK + 0 overlapping seasons must be +0");
 
-      return `Real GK+Aaron=+${gkShared.pts}, GK+1m(g=0)=+2, GK+0m(era)=+1, CrossEra=+0`;
+      return `Real GK+Aaron=+${gkShared.pts}, PrimeGK(23)+PrimeOut(24)=+${gkPrimeDiffSeason.pts}, GK+1m(g=0)=+2, CrossEra=+0`;
     })
   );
 
-  // 4. Talisman team-wide +1 aura (same season & team) & removal on play
+  // 4. Talisman across-deck +1 boost (captain's team-season via player history) & removal on play
   results.push(
-    runTestCase("Talisman team-wide +1 aura & removal when played", () => {
+    runTestCase("Talisman across-deck +1 boost & removal when played", () => {
       const cap = cardsById.get("captain|24-25|1st|ben-barnish"); // season 24-25, team 1st
-      const charlieCareer = cardsById.get("career|charlie-shay"); // played 24-25 1st with Ben
-      const charliePrime23 = cardsById.get("prime|23-24|charlie-shay"); // 23-24 only -> no 24-25 1st match
+      const charlieCareer = cardsById.get("career|charlie-shay"); // played 24-25 1st
+      const charliePrime23 = cardsById.get("prime|23-24|charlie-shay"); // 23-24 card, but player history includes 24-25 1st
+      const alex2ndOnly = cardsById.get("career|alex-stretch"); // played 24-25 2nd only (never 1st)
+      const aaronNo24 = cardsById.get("career|aaron-stevens"); // never played 24-25 1st
       const femCard = cards.find((c) => c.gender === "Female" && c.seasons.includes("24-25"));
-      assert(cap && charlieCareer && charliePrime23 && femCard, "Talisman test cards missing");
+      const zachCap = cardsById.get("captain|25-26|1st|zachary-downer"); // 25-26 1st
+      const fredCareer = cardsById.get("career|fred-stein"); // appeared in 25-26 1st even though captain missed that match
+      assert(
+        cap && charlieCareer && charliePrime23 && alex2ndOnly && aaronNo24 && femCard && zachCap && fredCareer,
+        "Talisman test cards missing"
+      );
 
-      const handWithCap = [charlieCareer, femCard, charliePrime23, cap]; // cap is NOT adjacent to charlieCareer!
+      // Non-adjacent Career teammate gets +1; diff-team (2nd/Female) & non-24-25 get 0; self gets 0
+      const handWithCap = [charlieCareer, femCard, alex2ndOnly, aaronNo24, cap];
       const evalWithCap = evaluateHandChemistry(handWithCap, chemistryData);
-      const charlieChem = evalWithCap.byCardId[charlieCareer.id];
-      assert(charlieChem.talismanBonusPts === 1, `Same season+team non-adjacent teammate must get +1 Talisman aura (got +${charlieChem.talismanBonusPts})`);
-      assert(evalWithCap.byCardId[cap.id].talismanBonusPts === 0, "Talisman must not aura itself");
-      assert(evalWithCap.byCardId[femCard.id].talismanBonusPts === 0, "Different team card must not get Talisman aura");
-      assert(evalWithCap.byCardId[charliePrime23.id].talismanBonusPts === 0, "Different season card must not get Talisman aura");
+      assert(
+        evalWithCap.byCardId[charlieCareer.id].talismanBonusPts === 1,
+        `Non-adjacent 24-25 1st teammate must get +1 Talisman boost (got +${evalWithCap.byCardId[charlieCareer.id].talismanBonusPts})`
+      );
+      assert(evalWithCap.byCardId[cap.id].talismanBonusPts === 0, "Talisman must not boost itself");
+      assert(evalWithCap.byCardId[femCard.id].talismanBonusPts === 0, "Different team (Female) card must not get Talisman boost");
+      assert(evalWithCap.byCardId[alex2ndOnly.id].talismanBonusPts === 0, "24-25 2nd-only player must not get 1st Talisman boost");
+      assert(evalWithCap.byCardId[aaronNo24.id].talismanBonusPts === 0, "Player who never played 24-25 1st must not get Talisman boost");
 
-      // Removing Talisman removes the +1 aura
-      const handWithoutCap = [charlieCareer, femCard, charliePrime23];
+      // Non-adjacent different-season Prime card of teammate STILL gets +1 via player history
+      const handWithPrime = [charliePrime23, femCard, aaronNo24, cap];
+      const evalWithPrime = evaluateHandChemistry(handWithPrime, chemistryData);
+      assert(
+        evalWithPrime.byCardId[charliePrime23.id].talismanBonusPts === 1,
+        `Different-season Prime card of 24-25 1st teammate must get +1 Talisman boost (got +${evalWithPrime.byCardId[charliePrime23.id].talismanBonusPts})`
+      );
+
+      // Adjacent teammate gets uniform +1 (NOT forced to tier 3 when edge is +1)
+      const adjChem = {
+        pairs: {
+          "p_adj|p_cap": { bySeason: { "24-25": { m: 1, g: 0, t: ["1st"] } } },
+        },
+      };
+      const sCap = { id: "s_cap", playerId: "p_cap", name: "Cap", isGK: false, isCaptainCard: true, season: "24-25", team: "1st", seasons: ["24-25"] };
+      const sAdj = { id: "s_adj", playerId: "p_adj", name: "Adj", isGK: false, isCaptainCard: false, season: "22-23", seasons: ["22-23"] };
+      const evalAdj = evaluateHandChemistry([sCap, sAdj], adjChem);
+      assert(
+        evalAdj.byCardId[sAdj.id].talismanBonusPts === 1 && evalAdj.byCardId[sAdj.id].tier === 2,
+        `Adjacent Talisman with +1 edge must give +1 boost -> tier 2 (got bonus=${evalAdj.byCardId[sAdj.id].talismanBonusPts}, tier=${evalAdj.byCardId[sAdj.id].tier})`
+      );
+
+      // Teammate who appeared in captain's team-season even when captain missed that match
+      const evalZachFred = evaluateHandChemistry([fredCareer, femCard, zachCap], chemistryData);
+      assert(
+        evalZachFred.byCardId[fredCareer.id].talismanBonusPts === 1,
+        `Teammate in captain's team-season (Zach 25-26 1st / Fred) must get +1 (got +${evalZachFred.byCardId[fredCareer.id].talismanBonusPts})`
+      );
+
+      // Removing Talisman removes the +1 boost
+      const handWithoutCap = [charlieCareer, femCard, alex2ndOnly];
       const evalWithoutCap = evaluateHandChemistry(handWithoutCap, chemistryData);
-      assert(evalWithoutCap.byCardId[charlieCareer.id].talismanBonusPts === 0, "Aura must vanish once Talisman leaves hand");
+      assert(evalWithoutCap.byCardId[charlieCareer.id].talismanBonusPts === 0, "Boost must vanish once Talisman leaves hand");
 
-      return `Non-adjacent teammate +1 aura verified (vanishes when Talisman played)`;
+      return `Career & Prime(23-24) teammates +1, adjacent uniform +1 (tier 2), Zach/Fred +1, 2nd-only/non-team 0`;
     })
   );
 
@@ -717,8 +811,14 @@ export function runEngineTests(cardsData, chemistryData) {
         if (mode === "blind_draft") {
           const spinPool = getDeckSpinCandidates(match, "A", cardsData);
           assert(spinPool.length === deckSize, "Blind Draft must expose Deck Spin candidates");
+          assert(spinPool.every((c) => c.tier === "Career"), "Deck Spin candidates must map to Career cards");
           const spun = spinDeckReward(match, "A", cardsData, i + 1);
-          assert(dA.deckIds.includes(spun.rewardCard.id), "Deck Spin must return card from drafted deck");
+          assert(spun.rewardCard.tier === "Career", "Deck Spin must award a Career card");
+          assert(spun.costKeys === 5, "Deck Spin costKeys must be 5");
+          assert(
+            dA.deckIds.some((id) => cardsById.get(id)?.playerId === spun.rewardCard.playerId),
+            "Deck Spin must return Career card for a player from drafted deck"
+          );
         }
       }
 
@@ -1325,8 +1425,8 @@ export function runEngineTests(cardsData, chemistryData) {
       const r24 = evaluateDailyReward(2, 4);
       const r04 = evaluateDailyReward(0, 4);
 
-      assert(r40.keys === 1 && r40.packs === 1 && r41.keys === 1 && r41.packs === 1, "4-0/4-1 must grant +1 Key + 1 Bonus Pack");
-      assert(r42.keys === 1 && r42.packs === 0 && r43.keys === 1 && r43.packs === 0, "4-2/4-3 must grant +1 Key only");
+      assert(r40.keys === 3 && r40.packs === 1 && r41.keys === 3 && r41.packs === 1, "4-0/4-1 must grant +3 Keys + 1 Bonus Pack");
+      assert(r42.keys === 3 && r42.packs === 0 && r43.keys === 3 && r43.packs === 0, "4-2/4-3 must grant +3 Keys only");
       assert(r34.keys === 0 && r34.packs === 1 && r34.packType === "Consolation Pack", "3-4 must grant 1 Consolation Pack");
       assert(r24.keys === 0 && r24.packs === 0 && r04.keys === 0 && r04.packs === 0, "0-4..2-4 must grant no reward");
 
@@ -1335,7 +1435,7 @@ export function runEngineTests(cardsData, chemistryData) {
       let claims = started.updatedClaims;
       const finished = devFinishDailyWithScore(started.run, 4, 1, cardsData, chemistryData);
       claims[day1] = finished.claimRecord;
-      assert(finished.claimRecord.reward.keys === 1 && finished.claimRecord.reward.packs === 1, "4-1 claim reward mismatch");
+      assert(finished.claimRecord.reward.keys === 3 && finished.claimRecord.reward.packs === 1, "4-1 claim reward mismatch");
 
       let secondAttemptBlocked = false;
       try {
@@ -1770,7 +1870,7 @@ export function runEngineTests(cardsData, chemistryData) {
   );
 
   results.push(
-    runTestCase("Hattrick Hero gpg=3, Debut/Iron Man round boosts, Talisman & career_all", () => {
+    runTestCase("Hattrick Hero gpg=3, Debut/Iron Man round boosts & canonical Battle chemistry", () => {
       // 1. Hattrick Hero gpg=3, Debut R1 & Iron Man final round
       const hattrickCard = { id: "t|hattrick", playerId: "p1", name: "Hattrick", tier: "Hattrick Hero", season: "24-25", seasons: ["24-25"], stats: { gpg: 1.5, winRate: 50 } };
       const debutCard = { id: "t|debut", playerId: "p2", name: "Debut", tier: "Debut", season: "24-25", seasons: ["24-25"], stats: { gpg: 2.0, winRate: 60 } };
@@ -1804,26 +1904,482 @@ export function runEngineTests(cardsData, chemistryData) {
       m = playCard(m, "A", hattrickCard.id, synthCards, {});
       assert(m.history[1].winner === "A", `Hattrick Hero should beat padb1 on ${cat2}`);
 
-      // 2. Talisman adjacent=3, non-adjacent=+1 (by season) & career_all mode
+      // 2. Canonical Talisman across-deck +1 (captain team-season via player history) & Career-history links
       const tal = { id: "t|tal", playerId: "ptal", name: "Tal", tier: "Talisman", isCaptainCard: true, season: "23-24", team: "1s", seasons: ["23-24"] };
       const adj = { id: "t|adj", playerId: "padj", name: "Adj", tier: "Career", season: "23-24", seasons: ["23-24"] };
-      const nonAdj = { id: "t|non", playerId: "pnon", name: "NonAdj", tier: "Career", season: "23-24", seasons: ["23-24"] };
-      const otherEra = { id: "t|era", playerId: "pera", name: "Era", tier: "Season", season: "21-22", seasons: ["21-22"] };
+      const nonAdj = { id: "t|non", playerId: "pnon", name: "NonAdj", tier: "Prime", season: "21-22", seasons: ["21-22"] };
+      const wrongTeam = { id: "t|wt", playerId: "pwt", name: "WrongTeam", tier: "Career", season: "23-24", seasons: ["23-24"] };
+      const otherEra = { id: "t|era", playerId: "pera", name: "Era", tier: "Prime", season: "21-22", seasons: ["21-22"] };
       const chemMock = {
         pairs: {
-          "padj|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["2s"] } } },
-          "pnon|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["2s"] } } },
+          "padj|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["1s"] } } },
+          "pnon|ptal": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["1s"] } } },
+          "ptal|pwt": { m: 1, bySeason: { "23-24": { m: 1, g: 0, t: ["2s"] } } },
           "padj|pera": { m: 1, bySeason: { "20-21": { m: 1, g: 0, t: ["1s"] } } },
         },
       };
-      const evalCurrent = evaluateHandChemistry([tal, adj, nonAdj], chemMock, { chemistryMode: "current" });
-      assert(evalCurrent.byCardId[adj.id].tier === 3, `Adjacent Talisman should boost to tier 3 (got ${evalCurrent.byCardId[adj.id].tier})`);
-      assert(evalCurrent.byCardId[nonAdj.id].tier >= 1, `Non-adjacent Talisman should grant +1 (got ${evalCurrent.byCardId[nonAdj.id].tier})`);
+      const evalTal = evaluateHandChemistry([tal, adj, wrongTeam, nonAdj], chemMock);
+      assert(
+        evalTal.byCardId[adj.id].leftPts === 1 &&
+          evalTal.byCardId[adj.id].rightPts === 1 &&
+          evalTal.byCardId[adj.id].talismanBonusPts === 1 &&
+          evalTal.byCardId[adj.id].tier === 3,
+        `Adjacent Talisman teammate (+1 left + +1 right + +1 Talisman) should be tier 3 (got left=${evalTal.byCardId[adj.id].leftPts}, right=${evalTal.byCardId[adj.id].rightPts}, bonus=${evalTal.byCardId[adj.id].talismanBonusPts}, tier=${evalTal.byCardId[adj.id].tier})`
+      );
+      assert(
+        evalTal.byCardId[wrongTeam.id].talismanBonusPts === 0,
+        `Player only in 23-24 2s must get 0 Talisman boost from 1s captain (got ${evalTal.byCardId[wrongTeam.id].talismanBonusPts})`
+      );
+      assert(
+        evalTal.byCardId[nonAdj.id].talismanBonusPts === 1,
+        `Non-adjacent teammate (Prime 21-22 card) in 23-24 1s must get +1 Talisman boost (got ${evalTal.byCardId[nonAdj.id].talismanBonusPts})`
+      );
 
-      const evalCareerAll = evaluateHandChemistry([adj, otherEra], chemMock, { chemistryMode: "career_all" });
-      assert(evalCareerAll.byCardId[adj.id].tier >= 1, "career_all mode should link across card seasons via pair.bySeason");
+      const evalCareerLink = evaluateHandChemistry([adj, otherEra], chemMock);
+      assert(evalCareerLink.byCardId[adj.id].tier >= 1, "Default config should link across card seasons via Career history");
 
-      return "Hattrick Hero gpg=3, Debut/Iron Man round boosts, Talisman & career_all verified";
+      return "Hattrick Hero gpg=3, Debut/Iron Man boosts, Talisman +1 & Career-history links verified";
+    })
+  );
+
+  // 29. Collection Binder page structure, ordering & dual-team inclusion
+  results.push(
+    runTestCase("Collection Binder page structure, ordering & dual-team rosters", () => {
+      const binder = buildCollectionBinder(cardsData, []);
+      const pages = binder.pages;
+      assert(pages.length > 0, "Binder must have pages");
+
+      // Section sequence: mens -> womens -> eusa -> specials (non-decreasing section rank)
+      const secRank = { mens: 0, womens: 1, eusa: 2, specials: 3 };
+      for (let i = 1; i < pages.length; i += 1) {
+        assert(
+          secRank[pages[i].section] >= secRank[pages[i - 1].section],
+          `Binder section out of order: ${pages[i - 1].section} -> ${pages[i].section}`
+        );
+      }
+
+      const mensPages = pages.filter((p) => p.section === "mens");
+      const womensPages = pages.filter((p) => p.section === "womens");
+      const eusaPages = pages.filter((p) => p.section === "eusa");
+      const specialPages = pages.filter((p) => p.section === "specials");
+
+      assert(mensPages.length === 12, `Expected 12 Men's pages (6 seasons x 2 teams incl 26-27), got ${mensPages.length}`);
+      assert(womensPages.length === 12, `Expected 12 Women's pages (6 seasons x 2 teams incl 26-27), got ${womensPages.length}`);
+      assert(eusaPages.length === 1, `Expected 1 EUSA page, got ${eusaPages.length}`);
+      assert(
+        mensPages[0].season === "21-22" && mensPages[0].team === "1st",
+        `First binder page must be Men's 1s 21/22, got ${mensPages[0].title}`
+      );
+      assert(
+        mensPages[1].season === "21-22" && mensPages[1].team === "2nd",
+        `Second binder page must be Men's 2s 21/22, got ${mensPages[1].title}`
+      );
+      assert(
+        mensPages.some((p) => p.season === "26-27") && womensPages.some((p) => p.season === "26-27"),
+        "Binder must include 26-27 in-progress season pages"
+      );
+
+      // No Prime page anywhere
+      assert(!pages.some((p) => p.tier === "Prime" || p.id === "special|Prime"), "Prime must not have a binder page");
+      // Only non-empty special tiers appear
+      for (const sp of specialPages) {
+        assert(SPECIAL_BINDER_TIERS.includes(sp.tier), `Unexpected special page tier: ${sp.tier}`);
+        assert(sp.totalCount > 0, `Special page ${sp.tier} must be non-empty`);
+      }
+      // Every season page slot maps to a card-eligible player (>=3 apps)
+      assert(
+        pages.every((p) => p.slots.every((s) => s.displayCard && s.playerId)),
+        "Every binder slot must map to a valid card"
+      );
+
+      // Dual-team player check: at least one player appears on both 1st and 2nd in the same season
+      let dualCount = 0;
+      for (const s of ["21-22", "22-23", "23-24", "24-25", "25-26", "26-27"]) {
+        const p1 = mensPages.find((p) => p.season === s && p.team === "1st");
+        const p2 = mensPages.find((p) => p.season === s && p.team === "2nd");
+        if (p1 && p2) {
+          const set1 = new Set(p1.slots.map((x) => x.playerId));
+          dualCount += p2.slots.filter((x) => set1.has(x.playerId)).length;
+        }
+      }
+      assert(dualCount > 0, "Expected dual-team players to appear on both 1s and 2s pages");
+
+      return `${pages.length} pages (12M + 12W + 1 EUSA + ${specialPages.length} Specials); ${dualCount} dual-team overlaps; 0 Prime pages`;
+    })
+  );
+
+  // 30. Collection Binder slot sorting (Captain -> GKs by team-season apps -> Outfield by team-season apps)
+  results.push(
+    runTestCase("Collection Binder slot ordering (Captain -> GK -> Outfield)", () => {
+      const binder = buildCollectionBinder(cardsData, []);
+      const seasonAndEusa = binder.pages.filter((p) => p.kind === "season" || p.kind === "eusa");
+      assert(seasonAndEusa.length === 25, `Expected 25 roster pages, got ${seasonAndEusa.length}`);
+
+      for (const page of seasonAndEusa) {
+        for (let i = 1; i < page.slots.length; i += 1) {
+          const prev = page.slots[i - 1];
+          const cur = page.slots[i];
+          const grp = (s) => (s.isCaptain ? 0 : s.isGK ? 1 : 2);
+          assert(grp(prev) <= grp(cur), `${page.title}: group order violated (${prev.name} before ${cur.name})`);
+          if (grp(prev) === grp(cur)) {
+            assert(
+              prev.teamSeasonApps > cur.teamSeasonApps ||
+                (prev.teamSeasonApps === cur.teamSeasonApps && prev.careerApps > cur.careerApps) ||
+                (prev.teamSeasonApps === cur.teamSeasonApps &&
+                  prev.careerApps === cur.careerApps &&
+                  prev.name.localeCompare(cur.name) <= 0),
+              `${page.title}: app/tiebreak order violated (${prev.name} [${prev.teamSeasonApps}] before ${cur.name} [${cur.teamSeasonApps}])`
+            );
+          }
+        }
+      }
+
+      const m21 = binder.pages.find((p) => p.id === "season|21-22|1st");
+      assert(m21 && m21.slots[0].isCaptain, "Men's 1s 21/22 first slot must be Captain");
+      return `All 25 roster pages satisfy Captain -> GK -> Outfield appearance ordering`;
+    })
+  );
+
+  // 31. Collection Binder unlock & display priority rules
+  results.push(
+    runTestCase("Collection Binder unlock & Career/Prime display priority", () => {
+      // Find a player with both Career and Prime cards
+      const primeCard = cards.find((c) => c.tier === "Prime");
+      assert(primeCard, "Dataset must contain at least one Prime card");
+      const pid = primeCard.playerId;
+      const pCards = getPlayerCards(pid, cardsData);
+      const careerCard = pCards.find((c) => c.tier === "Career");
+      assert(careerCard, `Player ${pid} must have a Career card`);
+
+      // 1) Unowned -> locked, shows Career card
+      const noneRes = resolveSeasonSlotCard(pCards, []);
+      assert(!noneRes.unlocked && noneRes.displayCard.id === careerCard.id, "Unowned slot must be locked showing Career");
+
+      // 2) Owning Prime only -> unlocked, displays Prime
+      const primeOnlyRes = resolveSeasonSlotCard(pCards, [primeCard.id]);
+      assert(primeOnlyRes.unlocked && primeOnlyRes.displayCard.id === primeCard.id, "Prime-only must unlock and display Prime");
+
+      // 3) Owning both Career & Prime -> unlocked, displays Career
+      const bothRes = resolveSeasonSlotCard(pCards, [primeCard.id, careerCard.id]);
+      assert(bothRes.unlocked && bothRes.displayCard.id === careerCard.id, "Owning Career + Prime must prioritize Career");
+
+      // 4) EUSA & Special pages require exact card ID
+      const eusaCard = cards.find((c) => c.tier === "EUSA");
+      assert(eusaCard, "Dataset must contain an EUSA card");
+      const eusaCareer = cards.find((c) => c.playerId === eusaCard.playerId && c.tier === "Career");
+      const binderCareerOnly = buildCollectionBinder(cardsData, [eusaCareer.id]);
+      const eusaPage = binderCareerOnly.pages.find((p) => p.kind === "eusa");
+      const eusaSlot = eusaPage.slots.find((s) => s.playerId === eusaCard.playerId);
+      assert(eusaSlot && !eusaSlot.unlocked, "Owning Career card must NOT unlock EUSA page slot");
+
+      const binderWithEusa = buildCollectionBinder(cardsData, [eusaCard.id]);
+      const eusaPage2 = binderWithEusa.pages.find((p) => p.kind === "eusa");
+      const eusaSlot2 = eusaPage2.slots.find((s) => s.playerId === eusaCard.playerId);
+      assert(eusaSlot2 && eusaSlot2.unlocked, "Owning exact EUSA card must unlock EUSA page slot");
+
+      const talismanCard = cards.find((c) => c.tier === "Talisman");
+      assert(talismanCard, "Dataset must contain a Talisman card");
+      const talCareer = cards.find((c) => c.playerId === talismanCard.playerId && c.tier === "Career");
+      const talPageLocked = buildCollectionBinder(cardsData, [talCareer.id]).pages.find((p) => p.tier === "Talisman");
+      const talSlotLocked = talPageLocked.slots.find((s) => s.playerId === talismanCard.playerId);
+      assert(talSlotLocked && !talSlotLocked.unlocked, "Owning Career card must NOT unlock Talisman page slot");
+
+      // 5) Player profile helper
+      const profile = getPlayerCollectionProfile(pid, cardsData, [primeCard.id]);
+      assert(profile && profile.ownedCount === 1 && profile.totalCount === pCards.length, "Profile owned count mismatch");
+      assert(profile.cards[0].card.tier === "Career", "Profile must sort Career card first");
+
+      return `Career/Prime fallback, exact EUSA/Talisman unlock & profile helper verified (${careerCard.name})`;
+    })
+  );
+
+  // 32. Economy: Pack odds, pool filtering, Mixed-only GK/Captain & strict Prime exclusion
+  results.push(
+    runTestCase("Economy packs: Mixed-only GK/Cap, pool filter, 0 Prime pulls & deterministic odds", () => {
+      for (const pid of PACK_ORDER) {
+        const eligible = getPackEligibleCards(pid, "Mixed", cardsData);
+        assert(!eligible.all.some((c) => c.tier === "Prime"), `Pack ${pid} must exclude Prime cards`);
+        assert(eligible.all.length > 0, `Pack ${pid} eligible pool must be non-empty`);
+      }
+
+      // GK & Captains packs must ignore Open/Female and stay Mixed
+      const gkOpen = simulatePackBatch({ packId: "gk_pack", pool: "Open", count: 200, cardsData, seed: 101 });
+      assert(gkOpen.effectivePool === "Mixed", "GK Pack must enforce Mixed pool");
+      assert(gkOpen.primeCount === 0, "GK Pack must never pull Prime");
+      assert(gkOpen.gkCount === 200, "GK Pack must always return GK cards");
+      assert(gkOpen.genderCounts.Open > 0 && gkOpen.genderCounts.Female > 0, "GK Pack Mixed pool must include both genders");
+
+      const capFemale = simulatePackBatch({ packId: "captains_pack", pool: "Female", count: 200, cardsData, seed: 102 });
+      assert(capFemale.effectivePool === "Mixed", "Captains Pack must enforce Mixed pool");
+      assert(capFemale.primeCount === 0, "Captains Pack must never pull Prime");
+      assert(capFemale.captainCount === 200, "Captains Pack must always return Captain cards");
+
+      const specOpen = simulatePackBatch({ packId: "special_pack", pool: "Open", count: 300, cardsData, seed: 103 });
+      assert(specOpen.effectivePool === "Open", "Special Pack must respect Open pool");
+      assert(specOpen.primeCount === 0, "Special Pack must never pull Prime");
+      assert(!specOpen.tierCounts.Career, "Special Pack must never pull Career");
+      assert(specOpen.genderCounts.Female === 0, "Open Special Pack must only pull Open cards");
+
+      const regMixed = simulatePackBatch({ packId: "regular_single", pool: "Mixed", count: 500, cardsData, seed: 104 });
+      assert(regMixed.primeCount === 0, "Regular Single Pack must never pull Prime");
+
+      // Consistent weights regardless of owned collection
+      const pEmpty = openPack({ packId: "regular_single", pool: "Mixed", cardsData, rngState: 777 });
+      const pFull = openPack({ packId: "regular_single", pool: "Mixed", cardsData, rngState: 777 });
+      assert(pEmpty.card.id === pFull.card.id, "Pack draw must be deterministic and never skewed by collection");
+
+      // Player pick flow (buy + claim)
+      let eco = createEconomyState({ keys: 3 });
+      const boughtPick = buyAndOpenPack({ economyState: eco, packId: "regular_pick_3", pool: "Mixed", cardsData, rngState: 555 });
+      assert(boughtPick.economyState.keys === 2, "1-of-3 Player Pick must cost 1 Key");
+      assert(boughtPick.result.isPlayerPick && boughtPick.result.candidates.length === 3, "Must offer 3 cards");
+      assert(!boughtPick.result.candidates.some((c) => c.tier === "Prime"), "Player Pick must exclude Prime");
+      const claimed = claimPlayerPick({ economyState: boughtPick.economyState, chosenCardId: boughtPick.result.candidates[0].id });
+      assert(claimed.economyState.pendingPick === null, "Claiming Player Pick must clear pendingPick");
+      assert(claimed.economyState.ownedCounts[boughtPick.result.candidates[0].id] === 1, "Claimed card must enter ownedCounts");
+
+      return "All 10 packs exclude Prime; GK/Cap locked Mixed; 1,200+ pulls clean; Player Pick works";
+    })
+  );
+
+  // 33. Economy: 4s sequential pack stat-tease clues (GK vs Outfield)
+  results.push(
+    runTestCase("Economy pack reveal stat-tease (4s steps: Apps -> Teams & Seasons -> GPG/Conceded)", () => {
+      const outfield = cards.find((c) => !c.isGK && c.tier === "Career");
+      const gk = cards.find((c) => c.isGK && c.tier === "Career");
+      assert(outfield && gk, "Need both Career outfield and GK cards");
+
+      const oClues = buildPackTeaseClues(outfield, cardsData);
+      assert(oClues.length === 3, "Must generate 3 tease clues");
+      assert(oClues.every((c) => c.durationMs === PACK_TEASE_STEP_MS && c.durationMs === 4000), "Each clue must last 4000ms");
+      assert(oClues[0].key === "appearances", "Clue 1 must be appearances");
+      assert(oClues[1].key === "teams_seasons", "Clue 2 must be teams & seasons");
+      assert(oClues[2].key === "gpg", "Outfield clue 3 must be GPG");
+
+      const gClues = buildPackTeaseClues(gk, cardsData);
+      assert(gClues[2].key === "concededPerGame", "GK clue 3 must be Avg Goals Conceded");
+
+      return `Outfield (${oClues[2].value}) & GK (${gClues[2].value}) 4s clues verified`;
+    })
+  );
+
+  // 34. Economy: Deck Spin (5 Keys, Career-only mapping)
+  results.push(
+    runTestCase("Economy Deck Spin (5 Keys, maps non-Career drafted cards to Career)", () => {
+      const specials = cards.filter((c) => c.tier !== "Career" && c.tier !== "Prime");
+      const picked = [];
+      const seen = new Set();
+      for (const c of specials) {
+        if (seen.has(c.playerId)) continue;
+        picked.push(c.id);
+        seen.add(c.playerId);
+        if (picked.length === 5) break;
+      }
+      const fakeMatch = {
+        mode: "blind_draft",
+        phase: "finished",
+        initialDeckA: picked,
+        initialDeckB: picked,
+        rngState: 909,
+      };
+
+      // Blocked when < 5 Keys
+      let blocked = false;
+      try {
+        executeDeckSpin({
+          matchState: fakeMatch,
+          player: "A",
+          cardsData,
+          economyState: createEconomyState({ keys: DECK_SPIN_COST_KEYS - 1 }),
+        });
+      } catch (_e) {
+        blocked = true;
+      }
+      assert(blocked, "Deck Spin must fail with < 5 Keys");
+
+      const res = executeDeckSpin({
+        matchState: fakeMatch,
+        player: "A",
+        cardsData,
+        economyState: createEconomyState({ keys: 6 }),
+        rngState: 909,
+      });
+      assert(res.economyState.keys === 1, "Deck Spin must deduct 5 Keys");
+      assert(res.rewardCard.tier === "Career", "Deck Spin must award a Career card");
+      assert(res.economyState.ownedCounts[res.rewardCard.id] === 1, "Won Career card must be added to inventory");
+      return `5 Keys deducted; mapped ${res.candidates.length} non-Career cards -> ${res.rewardCard.name} (Career)`;
+    })
+  );
+
+  // 35. Economy: Key-Unlocked Rotating Store
+  results.push(
+    runTestCase("Economy Rotating Store (deterministic, 0 Prime, 2-5 Keys, 1x purchase lock)", () => {
+      const offers1 = getRotatingStoreOffers("2026-12-21", "Mixed", cardsData);
+      const offers2 = getRotatingStoreOffers("2026-12-21", "Mixed", cardsData);
+      assert(offers1.length === 4, "Store must return 4 offers");
+      assert(offers1.every((o, i) => o.offerId === offers2[i].offerId && o.card.id === offers2[i].card.id), "Store must be deterministic");
+      assert(!offers1.some((o) => o.card.tier === "Prime"), "Store must never offer Prime cards");
+      assert(offers1.every((o) => Number.isInteger(o.costKeys) && o.costKeys >= 2 && o.costKeys <= 5), "Store costs must be 2–5 Keys");
+
+      const eco = createEconomyState({ keys: 10 });
+      const first = purchaseStoreOffer({
+        economyState: eco,
+        dayKey: "2026-12-21",
+        offerId: offers1[0].offerId,
+        pool: "Mixed",
+        cardsData,
+      });
+      assert(first.economyState.keys === 10 - offers1[0].costKeys, "Store must deduct Keys");
+      assert(first.economyState.ownedCounts[offers1[0].card.id] === 1, "Store purchase must grant card");
+
+      let dupBlocked = false;
+      try {
+        purchaseStoreOffer({
+          economyState: first.economyState,
+          dayKey: "2026-12-21",
+          offerId: offers1[0].offerId,
+          pool: "Mixed",
+          cardsData,
+        });
+      } catch (_e) {
+        dupBlocked = true;
+      }
+      assert(dupBlocked, "Same store offer cannot be purchased twice in one day");
+      return `4 deterministic offers (0 Prime); bought ${offers1[0].card.name} (${offers1[0].costKeys}K); double-buy blocked`;
+    })
+  );
+
+  // 36. Economy: SBC Validator (all 7 categories, duplicates, anti-loop, Prime Upgrade)
+  results.push(
+    runTestCase("SBC validator (all 7 categories, anti-loop, duplicates, Era no-GPG, Prime Upgrade)", () => {
+      const fullEco = addCardsToInventory(
+        createEconomyState({ keys: 0 }),
+        cards.map((c) => c.id)
+      ).state;
+      const dayKey = "2026-12-21";
+      const catalog = getSbcCatalog(cardsData, dayKey, "Mixed");
+
+      // Check every category present
+      for (const cat of ["standard_bin", "key_sbc", "era", "daily", "mixed_special", "prime_upgrade", "eusa"]) {
+        assert(catalog.some((s) => s.category === cat), `Missing SBC category "${cat}"`);
+      }
+
+      // Key SBC anti-loop check
+      for (const ks of catalog.filter((s) => s.reward?.kind === "keys")) {
+        const anti = verifyKeySbcAntiLoop(ks);
+        assert(anti.ok, `Key SBC ${ks.id} violates anti-loop (${anti.inputCount} <= ${anti.maxOutputCards})`);
+      }
+
+      // Standard bin accepts duplicates
+      const stdBin = catalog.find((s) => s.id === "sbc_standard_bin");
+      const dupCardId = cards[0].id;
+      const dupEco = addCardsToInventory(createEconomyState(), [dupCardId, dupCardId, dupCardId]).state;
+      const stdDone = completeSbc({ sbc: stdBin, submittedCardIds: [dupCardId, dupCardId, dupCardId], economyState: dupEco, cardsData });
+      assert(stdDone.economyState.unopenedPacks.length === 1, "Standard Bin must award 1 unopened pack");
+      assert(!stdDone.economyState.ownedCounts[dupCardId], "Standard Bin must consume all 3 duplicate copies");
+      assert(!stdDone.economyState.completedSbcs[stdBin.id], "Standard Bin must remain repeatable");
+
+      // Early Era has NO GPG requirement
+      const earlyEra = catalog.find((s) => s.id === "sbc_era_early");
+      assert(!earlyEra.rules.minAvgGpg && !earlyEra.rules.minPlayersWithGpg, "Early Era SBC must not require GPG");
+
+      // Auto-fill and complete every major non-repeatable SBC against full collection
+      const toVerify = [
+        "sbc_key_basic",
+        "sbc_key_hard",
+        "sbc_era_early",
+        "sbc_era_modern",
+        `sbc_daily|${dayKey}`,
+        "sbc_mixed_gk",
+        "sbc_mixed_captain",
+        "sbc_eusa_2023",
+      ];
+      for (const id of toVerify) {
+        const sbc = catalog.find((s) => s.id === id);
+        assert(sbc, `Missing SBC ${id}`);
+        const auto = findAutoFillSbcCards({ sbc, economyState: fullEco, cardsData });
+        assert(auto && auto.length === sbc.requiredCount, `Auto-fill failed for ${id}`);
+        const done = completeSbc({ sbc, submittedCardIds: auto, economyState: fullEco, cardsData, dayKey });
+        if (!sbc.repeatable) {
+          assert(done.economyState.completedSbcs[id], `Non-repeatable SBC ${id} must lock after completion`);
+          const lockedCheck = validateSbcSubmission({ sbc, submittedCardIds: auto, economyState: done.economyState, cardsData });
+          assert(lockedCheck.locked && !lockedCheck.ok, `Locked SBC ${id} must reject re-submission`);
+        }
+      }
+
+      // Prime Upgrade SBC -> grants exact Prime card
+      const primeSbc = catalog.find((s) => s.category === "prime_upgrade");
+      const primeFill = findAutoFillSbcCards({ sbc: primeSbc, economyState: fullEco, cardsData });
+      assert(primeFill && primeFill.length === 5, `Auto-fill failed for Prime Upgrade ${primeSbc.title}`);
+      const primeEcoWithoutTarget = { ...fullEco, ownedCounts: { ...fullEco.ownedCounts } };
+      delete primeEcoWithoutTarget.ownedCounts[primeSbc.targetPrimeCardId];
+      const primeDone = completeSbc({ sbc: primeSbc, submittedCardIds: primeFill, economyState: primeEcoWithoutTarget, cardsData });
+      assert(
+        primeDone.economyState.ownedCounts[primeSbc.targetPrimeCardId] === 1,
+        "Prime Upgrade SBC must grant exact target Prime card"
+      );
+
+      return `All 7 SBC categories validated, duplicates consumed, anti-loop OK, Prime Upgrade granted ${primeSbc.targetPrimeCard.name}`;
+    })
+  );
+
+  // 37. Economy: Daily Spin (1/day lock, jackpot reachable)
+  results.push(
+    runTestCase("Economy Daily Spin (1/day lock, next-day unlock, +1 Key jackpot)", () => {
+      assert(DAILY_SPIN_TILES.some((t) => t.kind === "keys" && t.keys === 1), "Daily Spin must include +1 Key jackpot tile");
+      const eco = createEconomyState();
+      assert(canClaimDailySpin(eco, "2026-12-21"), "Day 1 Daily Spin should be claimable");
+      const s1 = spinDailyWheel({ economyState: eco, dayKey: "2026-12-21", pool: "Mixed", rngState: 42 });
+      assert(!canClaimDailySpin(s1.economyState, "2026-12-21"), "Day 1 Daily Spin must lock after claim");
+
+      let blocked = false;
+      try {
+        spinDailyWheel({ economyState: s1.economyState, dayKey: "2026-12-21", pool: "Mixed" });
+      } catch (_e) {
+        blocked = true;
+      }
+      assert(blocked, "Second Daily Spin on same day must throw");
+      assert(canClaimDailySpin(s1.economyState, "2026-12-22"), "Next day Daily Spin must unlock");
+      return `Claimed "${s1.tile.label}" on day 1; locked same day; unlocked next day`;
+    })
+  );
+
+  // 38. Economy: Key Roulette (EV = 0.90 < 1.0 Key sink)
+  results.push(
+    runTestCase("Economy Key Roulette (20 slots, exact EV 0.90 < 1.0, empirical sink check)", () => {
+      const actualCounts = KEY_ROULETTE_CONFIG.slots.reduce(
+        (m, s) => { m[s] = (m[s] || 0) + 1; return m; },
+        { red: 0, black: 0, green: 0 }
+      );
+      assert(
+        actualCounts.red === 9 && actualCounts.black === 9 && actualCounts.green === 2,
+        `Slot counts must be 9 red / 9 black / 2 green, got ${JSON.stringify(actualCounts)}`
+      );
+      for (const bet of ["red", "black", "green"]) {
+        const ev = computeKeyRouletteEV(bet);
+        assertClose(ev.expectedReturn, 0.9, `${bet} EV must equal 0.90`, 1e-6);
+        assert(ev.isKeySink, `${bet} must be a Key sink (EV < 1.0)`);
+      }
+
+      // Reject fractional / zero wager
+      let badWager = false;
+      try {
+        spinKeyRoulette({ economyState: grantKeys(createEconomyState(), 5), betType: "red", wager: 0.5 });
+      } catch (_e) {
+        badWager = true;
+      }
+      assert(badWager, "Fractional wager must be rejected");
+
+      // Single spin math
+      const eco = createEconomyState({ keys: 5 });
+      const res = spinKeyRoulette({ economyState: eco, betType: "red", wager: 2, rngState: 1234 });
+      assert(res.economyState.keys === 5 + res.netKeys, "Roulette balance mismatch");
+
+      // Empirical 5,000-spin EV check
+      const sim = simulateKeyRoulette({ betType: "red", spins: 5000, seed: 2026 });
+      assert(sim.empiricalEV < 1.0 && sim.empiricalEV > 0.75, `Empirical EV out of expected band: ${sim.empiricalEV}`);
+
+      return `Exact EV 0.90 on red/black/green; 5,000-spin empirical EV = ${sim.empiricalEV}`;
     })
   );
 

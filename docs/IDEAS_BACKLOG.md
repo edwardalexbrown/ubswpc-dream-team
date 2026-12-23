@@ -3,6 +3,8 @@
 Unscheduled ideas parked here so active Spokes stay focused. Review matching tags in the Hub right before launching each Spoke.
 
 ## `[Spoke 3: Collection & Starting 7]` + `[Spoke 4/6: Rewards]`
+- **Starting 7 Historic Comparison (`[Spoke 3/6]`):**
+  - Compare the player's Starting 7 lineup (using the chemistry-scaled Win Rate, Goals Per Game, and Goals Conceded Per Game metrics) against historic Bristol squads.
 - **Season Team Completion Sets (Panini Sticker-Album Style):**
   - View each Bristol team-season as a collectible squad set (e.g. `Men's 1s — 2024/25: 10/13 collected`).
   - **Completion rule (cleanest fit):** Every player who hit the team-season threshold is a slot in that team-season's album, and **any card version of that player** (`Career`, `Prime`, `Talisman`, `Immortal`, or `EUSA`) satisfies their slot (e.g., `Ben Naish Prime 22/23` still counts for `1s 23/24` as long as he played for `1s` in `23/24`). Optional historic **"Squad Cameos"** list displayed underneath the team sheet for players with `1+` appearance who did not hit the threshold.
