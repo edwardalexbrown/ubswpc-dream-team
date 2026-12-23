@@ -945,8 +945,13 @@ body.bm-fullscreen-play {
   justify-content: center;
 }
 
-.bm-staged-styled-btn:hover {
+button.bm-staged-styled-btn:hover:not(:disabled),
+button.bm-staged-styled-btn:focus,
+button.bm-staged-styled-btn:focus-visible,
+button.bm-staged-styled-btn:active {
   background: transparent;
+  border-color: transparent;
+  outline: none;
 }
 
 .bm-battle-full-card {
@@ -998,11 +1003,13 @@ body.bm-fullscreen-play {
   -webkit-tap-highlight-color: transparent;
 }
 
-.bm-draft-styled-btn:focus,
-.bm-draft-styled-btn:focus-visible,
-.bm-draft-styled-btn:active {
+button.bm-draft-styled-btn:hover:not(:disabled),
+button.bm-draft-styled-btn:focus,
+button.bm-draft-styled-btn:focus-visible,
+button.bm-draft-styled-btn:active {
   outline: none;
   background: transparent;
+  border-color: transparent;
 }
 
 .bm-draft-styled-btn .cl-card-wrap {
@@ -1012,10 +1019,6 @@ body.bm-fullscreen-play {
 
 .bm-draft-styled-btn .cl-card-shell {
   width: 100%;
-}
-
-.bm-draft-styled-btn:hover {
-  background: transparent;
 }
 
 .bm-draft-cl-card {
@@ -1232,9 +1235,18 @@ body.bm-fullscreen-play {
   position: relative;
 }
 
-.bm-mini-card-btn:hover {
+button.bm-mini-card-btn:hover:not(:disabled) {
   background: transparent;
+  border-color: transparent;
   transform: translateY(-4px);
+}
+
+button.bm-mini-card-btn:focus,
+button.bm-mini-card-btn:focus-visible,
+button.bm-mini-card-btn:active {
+  background: transparent;
+  border-color: transparent;
+  outline: none;
 }
 
 .bm-mini-card-btn.is-selected {
@@ -2008,8 +2020,10 @@ body.bm-fullscreen-play {
   transition: box-shadow 0.12s ease, transform 0.08s ease;
 }
 
-.bm-helo-hotspot:hover,
-.bm-helo-hotspot:focus-visible {
+button.bm-helo-hotspot:hover:not(:disabled),
+button.bm-helo-hotspot:focus-visible {
+  background: transparent;
+  border-color: transparent;
   box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.85), 0 0 10px rgba(250, 204, 21, 0.45);
   outline: none;
 }
@@ -2552,8 +2566,10 @@ body.bm-fullscreen-play {
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
-.bm-phone-styled .bm-draft-styled-btn:hover .cl-card-shell {
-  transform: translateY(-4px);
+@media (hover: hover) and (pointer: fine) {
+  .bm-phone-styled .bm-draft-styled-btn:hover .cl-card-shell {
+    transform: translateY(-4px);
+  }
 }
 
 .bm-phone-styled .bm-hand-collapsed {
