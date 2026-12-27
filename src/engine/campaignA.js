@@ -16,6 +16,9 @@ import {
   chooseCategory,
   playCard,
   applyTacticalSub,
+  activatePowerUp,
+  resolveTimeoutCategory,
+  resolveOneFiveTeamPick,
 } from "./match.js";
 import { stepAiTurn } from "./ai.js";
 import {
@@ -190,6 +193,12 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (
+      next.currentRound?.pendingTimeout?.player === "A" ||
+      next.currentRound?.pendingOneFiveTeam?.player === "A"
+    ) {
+      break;
+    }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -868,6 +877,46 @@ export function playCampaignACard(run, cardId, cardsData, chemistryData) {
 }
 
 /**
+ * Activate a power-up for Player A during an active Campaign A match.
+ */
+export function useCampaignAPowerUp(run, powerUpId, payload, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  const nextMatch = activatePowerUp(run.activeMatch, "A", powerUpId, payload, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Resolve Player A's pending Timeout category choice in Campaign A.
+ */
+export function resolveCampaignATimeout(run, statKey) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveTimeoutCategory(run.activeMatch, "A", statKey),
+  };
+}
+
+/**
+ * Resolve Player A's pending 1.5s Team blind-draft pick in Campaign A.
+ */
+export function resolveCampaignAOneFivePick(run, chosenCardId, cardsData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign A match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveOneFiveTeamPick(run.activeMatch, "A", chosenCardId, cardsData),
+  };
+}
+
+/**
  * Spin 1 random eligible player from the beaten opponent's full historic match-day roster.
  * Strictly exclusive to Campaign A (post_match after Matches 1-5).
  */
@@ -1536,6 +1585,12 @@ export function devAutoWinCampaignAMatch(run, cardsData, chemistryData) {
   let guard = 0;
   while (m.phase !== "finished" && guard < 40) {
     guard += 1;
+    if (m.currentRound?.pendingTimeout?.player === "A") {
+      m = resolveTimeoutCategory(m, "A", m.currentRound.pendingTimeout.options[0]);
+    }
+    if (m.currentRound?.pendingOneFiveTeam?.player === "A") {
+      m = resolveOneFiveTeamPick(m, "A", m.currentRound.pendingOneFiveTeam.offerCardIds[0], cardsData);
+    }
     if (m.phase === "choose_category") {
       if (m.currentRound.picker === "A") {
         // Pick strongest category for A

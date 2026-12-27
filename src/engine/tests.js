@@ -13,6 +13,7 @@ import {
   optimizeDeckOrder,
   evaluateStarting7,
   computeStarting7SquadStats,
+  compareBattleScores,
   getBestCardChemistry,
   computeBattleScore,
   evaluateCategoryMatchup,
@@ -24,6 +25,14 @@ import {
   validateClubSquadDeck,
   validateClubSquadCompDeck,
   drawFromClubSquadCompDeck,
+  POWERUP_CATALOG,
+  POWERUP_IDS,
+  getPowerUpDef,
+  dealMatchPowerUps,
+  canActivatePowerUp,
+  applyVkFlip,
+  isCategoryHiddenFrom,
+  chooseAiPowerUpDecision,
   indexCards,
   createMatch,
   setDeckOrder,
@@ -31,11 +40,15 @@ import {
   chooseCategory,
   playCard,
   chooseCategoryAndPlayCard,
+  activatePowerUp,
+  resolveTimeoutCategory,
+  resolveOneFiveTeamPick,
   getPublicMatchView,
   getDeckSpinCandidates,
   spinDeckReward,
   stepAiTurn,
   chooseAiCategory,
+  chooseAiCard,
   buildHistoricLadder,
   buildPlayerTeamTierMap,
   DAILY_POOL_SIZE,
@@ -2403,6 +2416,533 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(sim.empiricalEV < 1.0 && sim.empiricalEV > 0.75, `Empirical EV out of expected band: ${sim.empiricalEV}`);
 
       return `Exact EV 0.90 on red/black/green; 5,000-spin empirical EV = ${sim.empiricalEV}`;
+    })
+  );
+
+  // 39. Power-Ups: Roster metadata (all 15 finalised names, turnScope, categoryPhase)
+  results.push(
+    runTestCase("Power-Ups roster metadata (15 finalised names, turnScope, categoryPhase)", () => {
+      assert(POWERUP_CATALOG.length === 15 && POWERUP_IDS.length === 15, "Must have exactly 15 power-ups");
+      const expected = {
+        bucs_play_app: ["BUCS Play App", "all", "after_category"],
+        score_sheet: ["Score Sheet", "own_pick", "all"],
+        vuvuzela: ["Vuvuzela", "all", "after_category"],
+        timeout: ["Timeout", "opp_pick", "after_category"],
+        vk: ["VK", "all", "after_category"],
+        bomb_squad: ["Bomb Squad", "all", "all"],
+        reverse_social: ["Reverse Social", "own_pick", "after_category"],
+        one_five_team: ["1.5s Team", "all", "all"],
+        one_team_one_dream: ["1 Team 1 Dream", "all", "after_category"],
+        exchange_student: ["Exchange Student", "own_pick", "all"],
+        double_pit: ["Double Pit", "all", "after_category"],
+        mirror_blocking: ["Mirror Blocking", "all", "after_category"],
+        empty_vessel: ["Empty Vessel", "own_pick", "after_category"],
+        chairman: ["Chairman", "all", "all"],
+        game_of_questions: ["Game of Questions", "opp_pick", "after_category"],
+      };
+      for (const [id, [name, ts, cp]] of Object.entries(expected)) {
+        const def = getPowerUpDef(id);
+        assert(def, `Missing power-up ${id}`);
+        assert(def.name === name, `${id} name mismatch: ${def.name}`);
+        assert(def.turnScope === ts, `${id} turnScope mismatch: ${def.turnScope}`);
+        assert(def.categoryPhase === cp, `${id} categoryPhase mismatch: ${def.categoryPhase}`);
+      }
+      const dealt = dealMatchPowerUps({ loadoutSize: 2, rngState: 42 });
+      assert(dealt.powerUps.A.length === 2 && dealt.powerUps.A[0] !== dealt.powerUps.A[1], "Dealt A must be 2 distinct");
+      assert(dealt.powerUps.B.length === 2 && dealt.powerUps.B[0] !== dealt.powerUps.B[1], "Dealt B must be 2 distinct");
+      return "All 15 power-up definitions & distinct loadout dealing verified";
+    })
+  );
+
+  // 40. Power-Ups: Timing gates, max 1/player/round, consumed on ties, locked card block
+  results.push(
+    runTestCase("Power-Ups timing gates, max 1/player/round, consumed on ties", () => {
+      const makeTestCard = (id, pid, statVal, extra = {}) => ({
+        id,
+        playerId: pid,
+        name: `Test ${pid}`,
+        gender: "Open",
+        tier: "Career",
+        season: "24-25",
+        team: "1s",
+        seasons: ["24-25"],
+        isGK: false,
+        isCaptainCard: false,
+        stats: {
+          appearances: statVal,
+          goals: statVal,
+          gpg: statVal,
+          winRate: 50,
+          awayWinRate: 50,
+          goalDiffPerGame: 0,
+          concededPerGame: 5,
+          cleanestGame: 5,
+          teammatesCount: 10,
+        },
+        ...extra,
+      });
+      const fakeCards = {
+        cards: [
+          makeTestCard("a1", "pa1", 10), makeTestCard("a2", "pa2", 10), makeTestCard("a3", "pa3", 10),
+          makeTestCard("a4", "pa4", 10), makeTestCard("a5", "pa5", 10),
+          makeTestCard("b1", "pb1", 10), makeTestCard("b2", "pb2", 10), makeTestCard("b3", "pb3", 10),
+          makeTestCard("b4", "pb4", 10), makeTestCard("b5", "pb5", 10),
+        ],
+        statMeta: {
+          gpg: { label: "GPG", bucket: "attack", direction: "higher" },
+          goals: { label: "Goals", bucket: "attack", direction: "higher" },
+          appearances: { label: "Apps", bucket: "defence", direction: "higher" },
+          concededPerGame: { label: "Conceded/g", bucket: "defence", direction: "lower" },
+          winRate: { label: "Win %", bucket: "defence", direction: "higher" },
+          goalDiffPerGame: { label: "GD/g", bucket: "attack", direction: "higher" },
+        },
+      };
+      const emptyChem = { pairs: {} };
+      let m = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: emptyChem,
+        seed: 11,
+        powerUps: { A: ["bucs_play_app", "vuvuzela", "timeout"], B: ["score_sheet", "empty_vessel", "vk"] },
+      });
+      // Round 1 picker is A, phase is choose_category
+      assert(!canActivatePowerUp(m, "A", "bucs_play_app", {}, fakeCards).ok, "after_category blocked in choose_category");
+      assert(!canActivatePowerUp(m, "B", "score_sheet", {}, fakeCards).ok, "own_pick blocked on opp turn");
+      assert(!canActivatePowerUp(m, "A", "timeout", {}, fakeCards).ok, "opp_pick blocked on own turn");
+      assert(canActivatePowerUp(m, "B", "score_sheet", {}, fakeCards).ok === false, "B cannot play score_sheet on A pick");
+
+      m = chooseCategory(m, "A", m.currentRound.categoryOptions[0]);
+      // Max 1/player/round + consumed on tie
+      m = activatePowerUp(m, "A", "bucs_play_app", {}, fakeCards, emptyChem);
+      assert(!canActivatePowerUp(m, "A", "vuvuzela", {}, fakeCards).ok, "Second power-up in same round must be blocked");
+      m = playCard(m, "A", "a1", fakeCards, emptyChem);
+      assert(!canActivatePowerUp(m, "A", "vuvuzela", {}, fakeCards).ok, "Power-up blocked after locking card");
+      m = playCard(m, "B", "b1", fakeCards, emptyChem);
+      assert(m.history[0].winner === "tie", "Identical stats must tie");
+      assert(!m.powerUps.A.includes("bucs_play_app"), "Power-up must stay consumed after a tie");
+      assert(m.handA[0] === "a1" && m.handB[0] === "b1", "Tied cards return to original slot");
+      return "Timing gates, max 1/round, lock block, and tie consumption verified";
+    })
+  );
+
+  // 41. Power-Ups: Info & Hand manipulation (BUCS Play App, Score Sheet, Empty Vessel, Exchange Student, 1.5s Team, Bomb Squad, Chairman)
+  results.push(
+    runTestCase("Power-Ups info & hand (BUCS Play App, Score Sheet, Empty Vessel, Exchange, 1.5s, Bomb Squad, Chairman)", () => {
+      const mk = (id, pid, gpg, apps, seasons, extra = {}) => ({
+        id,
+        playerId: pid,
+        name: `P-${pid}`,
+        gender: "Open",
+        tier: extra.tier || "Career",
+        season: seasons[0] || "24-25",
+        team: "1s",
+        seasons,
+        isGK: false,
+        isCaptainCard: Boolean(extra.isCaptainCard),
+        stats: {
+          gpg,
+          goals: gpg * 5,
+          appearances: apps,
+          winRate: 60,
+          awayWinRate: 50,
+          goalDiffPerGame: 1,
+          concededPerGame: 6,
+          teammatesCount: 10,
+        },
+      });
+      const fakeCards = {
+        cards: [
+          mk("a1", "pa1", 1, 5, ["24-25"]),
+          mk("a2", "pa2", 2, 10, ["24-25"]),
+          mk("a3", "pa3", 5, 25, ["24-25"]),
+          mk("a4", "pa4", 1, 4, ["22-23"]),
+          mk("a5", "pa5", 3, 15, ["24-25"]),
+          mk("b1", "pb1", 2, 20, ["23-24"]),
+          mk("b2", "pb2", 2, 12, ["23-24"]),
+          mk("b3", "pb3", 2, 12, ["23-24"]),
+          mk("b4", "pb4", 2, 12, ["23-24"]),
+          mk("b5", "pb5", 2, 12, ["23-24"]),
+          mk("pool1", "pp1", 4, 30, ["24-25"]),
+          mk("pool2", "pp2", 4, 28, ["24-25"]),
+          mk("pool3", "pp3", 4, 26, ["24-25"]),
+        ],
+        statMeta: {
+          gpg: { label: "GPG", bucket: "attack", direction: "higher" },
+          appearances: { label: "Apps", bucket: "defence", direction: "higher" },
+          concededPerGame: { label: "Conceded/g", bucket: "defence", direction: "lower" },
+          winRate: { label: "Win %", bucket: "defence", direction: "higher" },
+          goalDiffPerGame: { label: "GD/g", bucket: "attack", direction: "higher" },
+        },
+      };
+      const chem = { pairs: {} };
+      let m = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: chem,
+        seed: 21,
+        powerUps: {
+          A: ["chairman", "score_sheet", "empty_vessel", "exchange_student", "one_five_team", "bucs_play_app", "bomb_squad"],
+          B: [],
+        },
+      });
+      // Score Sheet before category
+      m = activatePowerUp(m, "A", "score_sheet", {}, fakeCards, chem);
+      const viewSS = getPublicMatchView(m, "A", fakeCards, chem);
+      assert(viewSS.currentRound.intel.scoreSheet.length === 5, "Score Sheet reveals 5 opp cards");
+      assert(viewSS.currentRound.intel.scoreSheet[0].stats === undefined, "Score Sheet must NOT leak stats");
+
+      // Pick category (force appearances for Round 1)
+      m = {
+        ...m,
+        phase: "select_cards",
+        currentRound: {
+          ...m.currentRound,
+          category: "appearances",
+          powerUpsUsed: { A: null, B: null },
+        },
+      };
+      // Empty Vessel hides exact category from B, shows bucket only
+      m = activatePowerUp(m, "A", "empty_vessel", {}, fakeCards, chem);
+      assert(isCategoryHiddenFrom(m, "B") && !isCategoryHiddenFrom(m, "A"), "Empty Vessel hides from B only");
+      const viewB = getPublicMatchView(m, "B", fakeCards, chem);
+      assert(viewB.currentRound.category === null && viewB.currentRound.categoryHidden === true, "B must not see category name");
+      assert(viewB.currentRound.categoryBucket === "defence", "B must see bucket only");
+
+      // Exchange Student rejects middle card, swaps edge card
+      m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
+      assert(!canActivatePowerUp(m, "A", "exchange_student", { targetCardId: "a3" }, fakeCards).ok, "Middle slot must be rejected");
+      const origA0 = m.handA[0];
+      m = activatePowerUp(m, "A", "exchange_student", { edge: "first" }, fakeCards, chem);
+      assert(m.handA[0] !== origA0 && m.handB.includes(origA0), "Exchange Student must swap edge card into B hand");
+
+      // Chairman boosts teammates sharing >=1 Career season until played
+      m = {
+        ...m,
+        handA: ["a1", "a2", "a3", "a4", "a5"],
+        handB: ["b1", "b2", "b3", "b4", "b5"],
+        currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null }, emptyVessel: null },
+      };
+      const beforeChair = evaluateHandChemistry(m.handA.map((id) => fakeCards.cards.find((c) => c.id === id)), chem, m.config);
+      m = activatePowerUp(m, "A", "chairman", { targetCardId: "a5" }, fakeCards, chem);
+      const afterChair = evaluateHandChemistry(m.handA.map((id) => fakeCards.cards.find((c) => c.id === id)), chem, {
+        ...m.config,
+        chairmanCardIds: m.chairmanCardIds.A,
+      });
+      // a1, a2, a3 share "24-25" with a5; a4 ("22-23") does not
+      assert(afterChair.byCardId.a1.talismanBonusPts === beforeChair.byCardId.a1.talismanBonusPts + 1, "Chairman must boost 24-25 teammate");
+      assert(afterChair.byCardId.a4.talismanBonusPts === 0, "Chairman must NOT boost teammate with 0 shared seasons");
+      assert(fakeCards.cards.find((c) => c.id === "a5").isCaptainCard === false, "Chairman must never mutate card object");
+
+      // BUCS Play App reveals own active raw stat
+      m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
+      m = activatePowerUp(m, "A", "bucs_play_app", {}, fakeCards, chem);
+      const viewApp = getPublicMatchView(m, "A", fakeCards, chem, { revealOwnStats: false });
+      assert(viewApp.ownHand[0].revealedActiveRaw === 5, "BUCS Play App must reveal active raw stat");
+      assert(viewApp.ownHand[0].stats === null, "BUCS Play App must not dump full stat object");
+
+      // Play Round 1: a1 (5) loses to b1 (20) -> lostCards.A includes a1
+      m = playCard(m, "A", "a1", fakeCards, chem);
+      m = playCard(m, "B", "b1", fakeCards, chem);
+      assert(m.lostCards.A.includes("a1"), "Lost card must be recorded for Bomb Squad");
+
+      // 1.5s Team blind-draft pick
+      m = {
+        ...m,
+        phase: "select_cards",
+        currentRound: { ...m.currentRound, category: "gpg", powerUpsUsed: { A: null, B: null }, picks: { A: null, B: null } },
+      };
+      const slotIdx = m.handA.indexOf("a4");
+      m = activatePowerUp(m, "A", "one_five_team", { targetCardId: "a4" }, fakeCards, chem);
+      const offer = m.currentRound.pendingOneFiveTeam.offerCardIds;
+      assert(offer.length === 2 && !m.handA.includes(offer[0]) && !m.handA.includes(offer[1]), "1.5s Team offer must be 2 unique club-pool cards");
+      m = resolveOneFiveTeamPick(m, "A", offer[0], fakeCards);
+      assert(m.handA[slotIdx] === offer[0], "1.5s Team must replace exact slot");
+
+      // Bomb Squad swaps lost card a1 back into hand
+      m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
+      const bsIdx = m.handA.indexOf("a2");
+      m = activatePowerUp(m, "A", "bomb_squad", { lostCardId: "a1", targetCardId: "a2" }, fakeCards, chem);
+      assert(m.handA[bsIdx] === "a1" && m.lostCards.A.includes("a2"), "Bomb Squad must swap lost card into chosen slot");
+
+      return "BUCS Play App, Score Sheet, Empty Vessel, Exchange Student, 1.5s Team, Bomb Squad, and Chairman verified";
+    })
+  );
+
+  // 42. Power-Ups: Reverse Social (null wins, 0 beats >0, flipped chemistry), Timeout (no counter-veto + Async WhatsApp), Game of Questions
+  results.push(
+    runTestCase("Power-Ups Reverse Social (null/0/chem), Timeout (async, no counter-veto), Game of Questions", () => {
+      // Pure helper checks for Reverse Social null & 0 semantics
+      assert(compareBattleScores(null, 5, "lower", { nullWins: true }) === "A", "null must beat numeric under Reverse Social");
+      assert(compareBattleScores(5, null, "lower", { nullWins: true }) === "B", "numeric must lose to null under Reverse Social");
+      assert(compareBattleScores(null, null, "lower", { nullWins: true }) === "tie", "null must tie null under Reverse Social");
+      assert(compareBattleScores(0, 1.2, "lower", { nullWins: true }) === "A", "0 must beat >0 under Reverse Social");
+      const meta = { gpg: { label: "GPG", bucket: "attack", direction: "higher" }, winRate: { label: "Win%", bucket: "defence", direction: "higher" } };
+      const chemDown = computeBattleScore(2, "gpg", meta, 0.1, DEFAULT_CONFIG, { effectiveDirection: "lower" });
+      assertClose(chemDown.battleScore, 1.8, "Reverse Social chemistry must boost toward lower direction");
+
+      const mk = (id, pid, gpg, apps, wr = 60) => ({
+        id, playerId: pid, name: `R-${pid}`, gender: "Open", tier: "Career", season: "24-25", team: "1s",
+        seasons: ["24-25"], isGK: false, isCaptainCard: false,
+        stats: { gpg, goals: gpg === null ? 0 : gpg * 4, appearances: apps, winRate: wr, awayWinRate: 50, goalDiffPerGame: 0, concededPerGame: 5, teammatesCount: 8 },
+      });
+      const fakeCards = {
+        cards: [
+          mk("a1", "pa1", null, 5, 80), mk("a2", "pa2", 1, 10, 80), mk("a3", "pa3", 2, 15, 80), mk("a4", "pa4", 3, 20, 80), mk("a5", "pa5", 4, 25, 80),
+          mk("b1", "pb1", 2, 10, 60), mk("b2", "pb2", 2, 12, 60), mk("b3", "pb3", 2, 14, 60), mk("b4", "pb4", 2, 16, 60), mk("b5", "pb5", 2, 18, 60),
+        ],
+        statMeta: {
+          gpg: { label: "GPG", bucket: "attack", direction: "higher" },
+          goals: { label: "Goals", bucket: "attack", direction: "higher" },
+          appearances: { label: "Apps", bucket: "defence", direction: "higher" },
+          winRate: { label: "Win%", bucket: "defence", direction: "higher" },
+          awayWinRate: { label: "Away%", bucket: "defence", direction: "higher" },
+          goalDiffPerGame: { label: "GD/g", bucket: "attack", direction: "higher" },
+        },
+      };
+      const chem = { pairs: {} };
+
+      // Async WhatsApp zero-extra-round-trip: A picks category + locks face-down card -> B plays Timeout -> picks new cat (excluding scrapped) -> no counter-veto -> B locks -> resolves
+      let m = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: chem,
+        seed: 55,
+        powerUps: { A: ["reverse_social", "timeout"], B: ["timeout", "game_of_questions"] },
+      });
+      const scrapped = "appearances";
+      m = {
+        ...m,
+        currentRound: {
+          ...m.currentRound,
+          categoryOptions: [scrapped, "gpg"],
+        },
+      };
+      m = chooseCategoryAndPlayCard(m, "A", scrapped, "a5", fakeCards, chem);
+      assert(m.currentRound.picks.A === "a5", "A card locked face-down");
+      // B plays Game of Questions first on a fresh copy to verify intel reveal (a5 shares "24-25" with a4 -> +1 tier / +5% chem -> 26.25)
+      const goqState = activatePowerUp(m, "B", "game_of_questions", {}, fakeCards, chem);
+      const goqView = getPublicMatchView(goqState, "B", fakeCards, chem);
+      assertClose(goqView.currentRound.intel.gameOfQuestions.battleScore, 26.25, "Game of Questions must reveal exact active Battle Score");
+      assert(goqView.currentRound.intel.gameOfQuestions.chemTier === 1, "Game of Questions must reveal exact chemistry tier");
+      assert(goqView.currentRound.picks.A === "LOCKED", "Game of Questions must NOT reveal A's card ID/name");
+
+      // Now B plays Timeout on m
+      m = activatePowerUp(m, "B", "timeout", {}, fakeCards, chem);
+      const pending = m.currentRound.pendingTimeout;
+      assert(pending && !pending.options.includes(scrapped), "Timeout options must exclude scrapped category");
+      assert(m.currentRound.picks.A === "a5", "Opponent's locked card must stay locked face-down");
+      m = resolveTimeoutCategory(m, "B", pending.options[0]);
+      assert(!canActivatePowerUp(m, "A", "timeout", {}, fakeCards).ok, "Timeout must have no counter-veto");
+      m = playCard(m, "B", "b1", fakeCards, chem);
+      assert(m.history.length === 1 && m.history[0].category === pending.options[0], "Async Timeout round must resolve in zero extra round-trips");
+
+      // Reverse Social in live match: null beats numeric gpg
+      let rm = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: chem,
+        seed: 77,
+        powerUps: { A: ["reverse_social"], B: [] },
+      });
+      rm = {
+        ...rm,
+        phase: "select_cards",
+        currentRound: { ...rm.currentRound, picker: "A", category: "gpg", picks: { A: null, B: null } },
+      };
+      rm = activatePowerUp(rm, "A", "reverse_social", {}, fakeCards, chem);
+      assert(getPublicMatchView(rm, "B", fakeCards, chem).currentRound.reverseSocial === true, "Reverse Social must be visible before opponent locks");
+      rm = playCard(rm, "A", "a1", fakeCards, chem); // null gpg
+      rm = playCard(rm, "B", "b1", fakeCards, chem); // 2 gpg
+      assert(rm.history[0].winner === "A", "null must win against numeric under Reverse Social");
+
+      return "Reverse Social null/0/chem, Async Timeout (no counter-veto), and Game of Questions verified";
+    })
+  );
+
+  // 43. Power-Ups: VK math, Double Pit, 1 Team 1 Dream, Mirror Blocking, Vuvuzela & Clash Resolution Order
+  results.push(
+    runTestCase("Power-Ups VK, Double Pit, 1 Team 1 Dream, Mirror Blocking, Vuvuzela & Resolution Order", () => {
+      // VK math edge cases
+      const vkZero = applyVkFlip(0, "gpg", "higher", DEFAULT_CONFIG, 123);
+      assert(vkZero.battleScore === 0, "VK must keep 0 as 0");
+      let sawUp = false, sawDown = false;
+      for (let s = 1; s < 50; s += 1) {
+        const res = applyVkFlip(70, "winRate", "higher", DEFAULT_CONFIG, s * 997);
+        if (res.multiplier === 2) {
+          assert(res.battleScore === 100, "VK ×2 on winRate=70 must cap at 100");
+          sawUp = true;
+        } else {
+          assertClose(res.battleScore, 35, "VK ÷2 on winRate=70 must be 35");
+          sawDown = true;
+        }
+      }
+      assert(sawUp && sawDown, "VK must produce both ×2 and ÷2 outcomes");
+      const vkSigned = applyVkFlip(-2, "goalDiffPerGame", "higher", DEFAULT_CONFIG, 1);
+      assert(vkSigned.battleScore === -4 || vkSigned.battleScore === -1, "VK must multiply/divide signed goalDiffPerGame directly");
+
+      // Double Pit + Mirror Blocking + Vuvuzela + 1 Team 1 Dream resolution order
+      const mk = (id, pid, gpg, seasons) => ({
+        id, playerId: pid, name: `C-${pid}`, gender: "Open", tier: "Career", season: seasons[0], team: "1s",
+        seasons, isGK: false, isCaptainCard: false,
+        stats: { gpg, goals: gpg * 2, appearances: 10, winRate: 50, awayWinRate: 50, goalDiffPerGame: 0, concededPerGame: 5, teammatesCount: 5 },
+      });
+      const fakeCards = {
+        cards: [
+          mk("a1", "pa1", 1, ["24-25"]),
+          mk("a2", "pa2", 5, ["24-25"]),
+          mk("a3", "pa3", 2, ["24-25"]),
+          mk("a4", "pa4", 4, ["24-25"]),
+          mk("a5", "pa5", 4, ["24-25"]),
+          mk("b1", "pb1", 2, ["22-23"]),
+          mk("b2", "pb2", 2, ["22-23"]),
+          mk("b3", "pb3", 2, ["22-23"]),
+          mk("b4", "pb4", 2, ["22-23"]),
+          mk("b5", "pb5", 2, ["22-23"]),
+        ],
+        statMeta: { gpg: { label: "GPG", bucket: "attack", direction: "higher" }, appearances: { label: "Apps", bucket: "defence", direction: "higher" } },
+      };
+      const chem = {
+        pairs: {
+          "pa1|pa2": { s: ["24-25"], m: 5, g: 3, t: ["1s"], bySeason: { "24-25": { m: 5, g: 3, t: ["1s"] } } },
+        },
+      };
+
+      // Test Double Pit (a1 borrows adjacent a2=5, neighbour a2 stays in hand) vs Mirror Blocking (B copies A's 5) + Vuvuzela check
+      let m = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: chem,
+        seed: 88,
+        powerUps: { A: ["double_pit", "one_team_one_dream", "vuvuzela"], B: ["mirror_blocking"] },
+      });
+      m = { ...m, phase: "select_cards", currentRound: { ...m.currentRound, category: "gpg", picks: { A: null, B: null } } };
+      // Reject non-adjacent donor
+      assert(!canActivatePowerUp(m, "A", "double_pit", { playedCardId: "a1", donorCardId: "a3" }, fakeCards).ok, "Non-adjacent donor rejected");
+      m = activatePowerUp(m, "A", "double_pit", { playedCardId: "a1", donorCardId: "a2" }, fakeCards, chem);
+      m = activatePowerUp(m, "B", "mirror_blocking", {}, fakeCards, chem);
+      m = playCard(m, "A", "a1", fakeCards, chem);
+      m = playCard(m, "B", "b1", fakeCards, chem);
+      const r0 = m.history[0];
+      assert(r0.A.rawStat === 5 && r0.B.rawStat === 5, "Mirror Blocking must copy Double Pit's post-borrow raw stat (5)");
+      assert(m.handA.includes("a2") && !m.handA.includes("a1"), "Double Pit neighbour stays in hand, played card discarded");
+
+      // Test 1 Team 1 Dream: remaining cards are a2(5), a3(2), a4(4), a5(4) => mean = (5+2+4+4)/4 = 3.75 (wait a1 was discarded, so hand+discard includes a1(1) -> (1+5+2+4)/4 = 3)
+      m = { ...m, phase: "select_cards", currentRound: { ...m.currentRound, category: "gpg", picks: { A: null, B: null }, powerUpsUsed: { A: null, B: null } } };
+      m = activatePowerUp(m, "A", "one_team_one_dream", {}, fakeCards, chem);
+      m = playCard(m, "A", "a5", fakeCards, chem);
+      m = playCard(m, "B", "b5", fakeCards, chem);
+      assertClose(m.history[1].A.rawStat, 3, "1 Team 1 Dream must use mean of rest of full match deck (hand+discard)");
+
+      // Test Vuvuzela strips opponent chem to 0%
+      let vm = createMatch({
+        deckSize: 5,
+        deckA: ["a1", "a2", "a3", "a4", "a5"],
+        deckB: ["b1", "b2", "b3", "b4", "b5"],
+        skipArrange: true,
+        cardsData: fakeCards,
+        chemistry: chem,
+        seed: 99,
+        powerUps: { A: ["vuvuzela"], B: [] },
+      });
+      vm = { ...vm, phase: "select_cards", currentRound: { ...vm.currentRound, category: "gpg", picks: { A: null, B: null } } };
+      vm = activatePowerUp(vm, "A", "vuvuzela", {}, fakeCards, chem);
+      vm = playCard(vm, "A", "a1", fakeCards, chem);
+      vm = playCard(vm, "B", "b1", fakeCards, chem);
+      assert(vm.history[0].B.vuvuzelaBlocked === true && vm.history[0].B.effectiveChemPct === 0, "Vuvuzela must set opponent chem boost to 0%");
+
+      return "VK edge cases, Double Pit, Mirror Blocking, 1 Team 1 Dream, Vuvuzela, and clash order verified";
+    })
+  );
+
+  // 44. Power-Ups: Campaign A/B/C match-start parity & Smartest Situational AI strict no-peeking
+  results.push(
+    runTestCase("Power-Ups Campaign A/B/C parity & AI strict no-peeking", () => {
+      // Campaign A parity
+      let cA = createCampaignARun({ pool: "Open", cardsData, chemistryData, seed: 301 });
+      cA = autoDraftCampaignA(cA, cardsData);
+      cA = startCampaignAMatch(cA, cardsData, chemistryData);
+      assert(cA.activeMatch.powerUps.A.length === 2 && cA.activeMatch.powerUps.B.length === 2, "Campaign A must deal power-ups to both A and B");
+
+      // Campaign B parity
+      const allIds = cards.map((c) => c.id);
+      let cB = createCampaignBRun({ ownedCardIds: allIds, pool: "Mixed", cardsData, chemistryData, seed: 302 });
+      cB = autoDraftCampaignB(cB, cardsData);
+      cB = startCampaignBMatch(cB, cardsData, chemistryData);
+      assert(cB.activeMatch.powerUps.A.length === 2 && cB.activeMatch.powerUps.B.length === 2, "Campaign B must deal power-ups to both A and B");
+
+      // Campaign C parity
+      const startedC = startDailyChallenge({ dayKey: "2026-12-27", dailyClaims: {}, cardsData, chemistryData });
+      const cC = autoDraftDailyChallenge(startedC.run, cardsData, chemistryData);
+      assert(cC.activeMatch.powerUps.A.length === 2 && cC.activeMatch.powerUps.B.length === 2, "Campaign C must deal power-ups to both A and B");
+
+      // Strict AI no-peeking invariance across completely different hidden opponent hands AND under Empty Vessel
+      const dA1 = autoDraftDeck({ cards, pool: "Open", deckSize: 7, seed: 4401 });
+      const dA2 = autoDraftDeck({ cards, pool: "Female", deckSize: 7, seed: 4402 });
+      const dB = autoDraftDeck({ cards, pool: "Open", deckSize: 7, seed: 4403 });
+
+      const base1 = createMatch({
+        mode: "campaign_a", deckSize: 7, pool: "Mixed", deckA: dA1.deckIds, deckB: dB.deckIds,
+        skipArrange: true, cardsData, chemistry: chemistryData, seed: 555,
+        powerUps: { A: ["empty_vessel"], B: ["reverse_social", "vuvuzela", "vk", "mirror_blocking"] },
+      });
+      const base2 = createMatch({
+        mode: "campaign_a", deckSize: 7, pool: "Mixed", deckA: dA2.deckIds, deckB: dB.deckIds,
+        skipArrange: true, cardsData, chemistry: chemistryData, seed: 555,
+        powerUps: { A: ["empty_vessel"], B: ["reverse_social", "vuvuzela", "vk", "mirror_blocking"] },
+      });
+
+      const cat1 = base1.currentRound.categoryOptions[0];
+      let p1 = chooseCategory(base1, "A", cat1);
+      let p2 = chooseCategory(base2, "A", cat1);
+      // Verify AI power-up decision invariance without knowing A's cards
+      const dec1 = chooseAiPowerUpDecision(p1, "B", cardsData, chemistryData);
+      const dec2 = chooseAiPowerUpDecision(p2, "B", cardsData, chemistryData);
+      assert(JSON.stringify(dec1) === JSON.stringify(dec2), "AI power-up decision must NOT peek at hidden player hand");
+
+      // Verify AI card & power-up decision invariance under Empty Vessel (even if hidden category changes!)
+      p1 = activatePowerUp(p1, "A", "empty_vessel", {}, cardsData, chemistryData);
+      const p1DiffCat = { ...p1, currentRound: { ...p1.currentRound, category: base1.currentRound.categoryOptions[1] } };
+      const evCard1 = chooseAiCard(p1, "B", cardsData, chemistryData, "campaign_hard");
+      const evCard2 = chooseAiCard(p1DiffCat, "B", cardsData, chemistryData, "campaign_hard");
+      assert(evCard1 === evCard2, "AI must NOT peek at Empty-Vessel-hidden category");
+
+      // Verify AI does NOT throw and completes full match with power-ups enabled
+      let sim = createMatch({
+        mode: "campaign_a", deckSize: 7, pool: "Mixed", deckA: dA1.deckIds, deckB: dB.deckIds,
+        cardsData, chemistry: chemistryData, seed: 666,
+      });
+      let guard = 0;
+      while (sim.phase !== "finished") {
+        guard += 1;
+        assert(guard <= 80, "Power-Up AI simulation exceeded 80 steps");
+        if (sim.phase === "arrange_deck") {
+          if (!sim.arrangeLocks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
+          if (sim.phase === "arrange_deck" && !sim.arrangeLocks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, "campaign_hard");
+        } else if (sim.phase === "choose_category") {
+          sim = stepAiTurn(sim, sim.currentRound.picker, cardsData, chemistryData, "campaign_hard");
+        } else if (sim.phase === "select_cards") {
+          if (sim.currentRound.picks.A === null) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
+          if (sim.phase === "select_cards" && sim.currentRound.picks.B === null) sim = stepAiTurn(sim, "B", cardsData, chemistryData, "campaign_hard");
+        }
+      }
+      assert(sim.winner === "A" || sim.winner === "B", "Power-Up AI match must terminate decisively");
+
+      return "Campaign A/B/C parity, AI no-peek invariance (incl. Empty Vessel), and full AI sim verified";
     })
   );
 

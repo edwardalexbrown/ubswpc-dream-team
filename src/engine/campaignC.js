@@ -6,7 +6,17 @@
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import { createBlindDraftState, pickDraftCandidate } from "./draft.js";
-import { indexCards, createMatch, setDeckOrder, lockDeckOrder, chooseCategory, playCard } from "./match.js";
+import {
+  indexCards,
+  createMatch,
+  setDeckOrder,
+  lockDeckOrder,
+  chooseCategory,
+  playCard,
+  activatePowerUp,
+  resolveTimeoutCategory,
+  resolveOneFiveTeamPick,
+} from "./match.js";
 import { stepAiTurn } from "./ai.js";
 import {
   formatDayKey,
@@ -85,6 +95,12 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (
+      next.currentRound?.pendingTimeout?.player === "A" ||
+      next.currentRound?.pendingOneFiveTeam?.player === "A"
+    ) {
+      break;
+    }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -327,6 +343,45 @@ export function playDailyCard(run, cardId, cardsData, chemistryData) {
       activeMatch: nextMatch,
     },
     claimRecord: null,
+  };
+}
+
+/**
+ * Activate a power-up for Player A during an active Campaign C Daily Challenge match.
+ */
+export function useDailyPowerUp(run, powerUpId, payload, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  return {
+    ...run,
+    activeMatch: activatePowerUp(run.activeMatch, "A", powerUpId, payload, cardsData, chemistryData),
+  };
+}
+
+/**
+ * Resolve Player A's pending Timeout category choice in Campaign C.
+ */
+export function resolveDailyTimeout(run, statKey) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveTimeoutCategory(run.activeMatch, "A", statKey),
+  };
+}
+
+/**
+ * Resolve Player A's pending 1.5s Team blind-draft pick in Campaign C.
+ */
+export function resolveDailyOneFivePick(run, chosenCardId, cardsData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveOneFiveTeamPick(run.activeMatch, "A", chosenCardId, cardsData),
   };
 }
 

@@ -4,8 +4,9 @@
  */
 
 import { SNAKE_SCHEDULES, mergeConfig, configForSide } from "./config.js";
-import { normalizeSeed, nextInt, pickRandom } from "./rng.js";
+import { normalizeSeed, nextInt, shuffleArray } from "./rng.js";
 import {
+  round2,
   evaluateHandChemistry,
   getCardAdjacencyChemistry,
   computeBattleScore,
@@ -13,6 +14,14 @@ import {
 } from "./chemistry.js";
 import { drawCrossBucketOptions, drawAutoCategory } from "./categories.js";
 import { sanitizeCard } from "./draft.js";
+import {
+  dealMatchPowerUps,
+  canActivatePowerUp,
+  isCategoryHiddenFrom,
+  getEffectiveDirection,
+  applyVkFlip,
+  getOneFiveEligiblePool,
+} from "./powerups.js";
 
 const SECONDARY_TIEBREAK_STATS = [
   "appearances",
@@ -62,6 +71,25 @@ function assertUniqueDeck(deckIds, sideLabel, cardsById, deckSize) {
   }
 }
 
+function sideConfig(state, side) {
+  return {
+    ...configForSide(state.config, side),
+    chairmanCardIds: [...(state.chairmanCardIds?.[side] || [])],
+  };
+}
+
+function createRoundPowerUpState() {
+  return {
+    powerUpsUsed: { A: null, B: null },
+    reverseSocial: false,
+    emptyVessel: null,
+    timeoutUsed: false,
+    pendingTimeout: null,
+    pendingOneFiveTeam: null,
+    intel: { A: {}, B: {} },
+  };
+}
+
 function prepareNextRound({
   resolvedRoundNumber,
   attemptNumber,
@@ -104,6 +132,7 @@ function prepareNextRound({
         guaranteedWinnerMode: false,
         strictGuaranteed: autoDraw.strictGuaranteed,
         picks: { A: null, B: null },
+        ...createRoundPowerUpState(),
       },
     };
   }
@@ -133,6 +162,7 @@ function prepareNextRound({
       guaranteedWinnerMode: false,
       strictGuaranteed: false,
       picks: { A: null, B: null },
+      ...createRoundPowerUpState(),
     },
   };
 }
@@ -186,6 +216,22 @@ export function createMatch({
   const handACards = deckA.map((id) => getCardOrThrow(cardsById, id));
   const handBCards = deckB.map((id) => getCardOrThrow(cardsById, id));
   const initialRng = normalizeSeed(seed);
+  // Derive power-up dealing seed so existing seeded round RNG stays backwards-compatible
+  let initialPowerUps;
+  if (powerUps && typeof powerUps === "object") {
+    initialPowerUps = {
+      A: Array.isArray(powerUps.A) ? [...powerUps.A] : [],
+      B: Array.isArray(powerUps.B) ? [...powerUps.B] : [],
+    };
+  } else if (config.powerUps?.enabled && (config.powerUps?.loadoutSize || 0) > 0) {
+    const dealSeed = (initialRng ^ 0x9e3779b9) >>> 0;
+    initialPowerUps = dealMatchPowerUps({
+      loadoutSize: config.powerUps.loadoutSize,
+      rngState: dealSeed,
+    }).powerUps;
+  } else {
+    initialPowerUps = { A: [], B: [] };
+  }
 
   const roundSetup = skipArrange
     ? prepareNextRound({
@@ -231,7 +277,9 @@ export function createMatch({
     usedCategories: [],
     lastCategory: null,
     history: [],
-    powerUps: powerUps || { A: [], B: [] },
+    powerUps: initialPowerUps,
+    chairmanCardIds: { A: [], B: [] },
+    lostCards: { A: [], B: [] },
     config,
     rngState: roundSetup.rngState,
     currentRound: roundSetup.currentRound,
@@ -332,6 +380,12 @@ export function chooseCategory(state, player, statKey) {
   if (state.phase !== "choose_category" || !state.currentRound) {
     throw new Error(`Cannot choose category in phase "${state.phase}"`);
   }
+  if (state.currentRound.pendingTimeout) {
+    throw new Error("Resolve pending Timeout category first");
+  }
+  if (state.currentRound.pendingOneFiveTeam) {
+    throw new Error("Resolve pending 1.5s Team pick first");
+  }
   if (player !== state.currentRound.picker) {
     throw new Error(
       `It is Player ${state.currentRound.picker}'s turn to pick category, not Player ${player}`
@@ -373,6 +427,24 @@ function getEffectiveBattleStat(card, category, state, config) {
   return val;
 }
 
+function computeOneTeamOneDreamRaw(card, handIds, discardIds, category, state, cardsById, cfg) {
+  const allDeckIds = [...handIds, ...discardIds];
+  const validValues = [];
+  for (const id of allDeckIds) {
+    if (id === card.id) continue;
+    const other = cardsById.get(id);
+    if (!other) continue;
+    const raw = getEffectiveBattleStat(other, category, state, cfg);
+    if (raw === null || raw === undefined || Number.isNaN(Number(raw))) continue;
+    validValues.push(Number(raw));
+  }
+  if (validValues.length === 0) {
+    return null;
+  }
+  const sum = validValues.reduce((acc, v) => acc + v, 0);
+  return round2(sum / validValues.length);
+}
+
 function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const { category } = state.currentRound;
   const meta = statMeta[category];
@@ -384,26 +456,100 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
   const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
   const cardA = getCardOrThrow(cardsById, picks.A);
   const cardB = getCardOrThrow(cardsById, picks.B);
-  const cfgA = configForSide(state.config, "A");
-  const cfgB = configForSide(state.config, "B");
+  const cfgA = sideConfig(state, "A");
+  const cfgB = sideConfig(state, "B");
 
+  const powerUpsUsed = state.currentRound.powerUpsUsed || { A: null, B: null };
+  const usedA = powerUpsUsed.A || null;
+  const usedB = powerUpsUsed.B || null;
+  const isReverseSocial = Boolean(state.currentRound.reverseSocial);
+  const effectiveDirection = getEffectiveDirection(state, category, statMeta);
+
+  // Step 1: Pre-mirror raw stats (base stat, then Double Pit / 1 Team 1 Dream)
+  let rawA = getEffectiveBattleStat(cardA, category, state, cfgA);
+  let rawB = getEffectiveBattleStat(cardB, category, state, cfgB);
+
+  if (usedA?.id === "double_pit" && usedA.donorCardId) {
+    const donorA = getCardOrThrow(cardsById, usedA.donorCardId);
+    rawA = getEffectiveBattleStat(donorA, category, state, cfgA);
+  } else if (usedA?.id === "one_team_one_dream") {
+    rawA = computeOneTeamOneDreamRaw(cardA, state.handA, state.discardA, category, state, cardsById, cfgA);
+  }
+
+  if (usedB?.id === "double_pit" && usedB.donorCardId) {
+    const donorB = getCardOrThrow(cardsById, usedB.donorCardId);
+    rawB = getEffectiveBattleStat(donorB, category, state, cfgB);
+  } else if (usedB?.id === "one_team_one_dream") {
+    rawB = computeOneTeamOneDreamRaw(cardB, state.handB, state.discardB, category, state, cardsById, cfgB);
+  }
+
+  // Step 2: Mirror Blocking copies opponent's pre-mirror raw stat
+  const preMirrorRawA = rawA;
+  const preMirrorRawB = rawB;
+  if (usedA?.id === "mirror_blocking") {
+    rawA = preMirrorRawB;
+  }
+  if (usedB?.id === "mirror_blocking") {
+    rawB = preMirrorRawA;
+  }
+
+  // Step 3: Hand chemistry (includes Chairman aura) + Vuvuzela (sets opponent chem to 0%)
   const handChemA = evaluateHandChemistry(handACards, chemistry, cfgA);
   const handChemB = evaluateHandChemistry(handBCards, chemistry, cfgB);
   const chemA = handChemA.byCardId[cardA.id] || getCardAdjacencyChemistry(cardA, handACards, chemistry, cfgA);
   const chemB = handChemB.byCardId[cardB.id] || getCardAdjacencyChemistry(cardB, handBCards, chemistry, cfgB);
 
-  const scoreObjA = computeBattleScore(getEffectiveBattleStat(cardA, category, state, cfgA), category, statMeta, chemA.pct, cfgA);
-  const scoreObjB = computeBattleScore(getEffectiveBattleStat(cardB, category, state, cfgB), category, statMeta, chemB.pct, cfgB);
+  const effectiveChemPctA = usedB?.id === "vuvuzela" ? 0 : chemA.pct;
+  const effectiveChemPctB = usedA?.id === "vuvuzela" ? 0 : chemB.pct;
 
-  let winner = compareBattleScores(scoreObjA.battleScore, scoreObjB.battleScore, meta.direction);
+  // Step 4: Chemistry boost (toward effective winning direction)
+  const scoreObjA = computeBattleScore(rawA, category, statMeta, effectiveChemPctA, cfgA, { effectiveDirection });
+  const scoreObjB = computeBattleScore(rawB, category, statMeta, effectiveChemPctB, cfgB, { effectiveDirection });
+
+  // Step 5: VK 50/50 coin flip (deterministic A-then-B RNG advance)
+  let nextRng = state.rngState;
+  let finalScoreA = scoreObjA.battleScore;
+  let finalScoreB = scoreObjB.battleScore;
+  let vkResultA = null;
+  let vkResultB = null;
+
+  if (usedA?.id === "vk") {
+    const flipA = applyVkFlip(finalScoreA, category, effectiveDirection, cfgA, nextRng);
+    finalScoreA = flipA.battleScore;
+    nextRng = flipA.rngState;
+    vkResultA = {
+      before: flipA.before,
+      after: flipA.battleScore,
+      multiplier: flipA.multiplier,
+      label: flipA.label,
+      favorable: flipA.favorable,
+    };
+  }
+  if (usedB?.id === "vk") {
+    const flipB = applyVkFlip(finalScoreB, category, effectiveDirection, cfgB, nextRng);
+    finalScoreB = flipB.battleScore;
+    nextRng = flipB.rngState;
+    vkResultB = {
+      before: flipB.before,
+      after: flipB.battleScore,
+      multiplier: flipB.multiplier,
+      label: flipB.label,
+      favorable: flipB.favorable,
+    };
+  }
+
+  // Step 6: Compare (Reverse Social makes null win against numeric values)
+  let winner = compareBattleScores(finalScoreA, finalScoreB, effectiveDirection, {
+    nullWins: isReverseSocial,
+  });
   let antiStallTiebreakStat = null;
 
   // Guarantees the 2-draw anti-stall rule terminates even if a pair ties on primary stat
   if (winner === "tie" && state.currentRound.guaranteedWinnerMode) {
     for (const secStat of SECONDARY_TIEBREAK_STATS) {
       if (!statMeta[secStat]) continue;
-      const bA = computeBattleScore(getEffectiveBattleStat(cardA, secStat, state, cfgA), secStat, statMeta, chemA.pct, cfgA);
-      const bB = computeBattleScore(getEffectiveBattleStat(cardB, secStat, state, cfgB), secStat, statMeta, chemB.pct, cfgB);
+      const bA = computeBattleScore(getEffectiveBattleStat(cardA, secStat, state, cfgA), secStat, statMeta, effectiveChemPctA, cfgA);
+      const bB = computeBattleScore(getEffectiveBattleStat(cardB, secStat, state, cfgB), secStat, statMeta, effectiveChemPctB, cfgB);
       const res = compareBattleScores(bA.battleScore, bB.battleScore, statMeta[secStat].direction);
       if (res !== "tie") {
         winner = res;
@@ -432,6 +578,14 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
     categoryLabel: meta.label,
     bucket: meta.bucket,
     direction: meta.direction,
+    effectiveDirection,
+    reverseSocial: isReverseSocial,
+    emptyVessel: state.currentRound.emptyVessel ? { ...state.currentRound.emptyVessel } : null,
+    powerUpsUsed: {
+      A: usedA ? { ...usedA } : null,
+      B: usedB ? { ...usedB } : null,
+    },
+    vkResults: { A: vkResultA, B: vkResultB },
     isAutoDraw: state.currentRound.isAutoDraw,
     isTiebreaker: state.currentRound.isTiebreaker,
     guaranteedWinnerMode: state.currentRound.guaranteedWinnerMode,
@@ -450,7 +604,12 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
       isCaptainCard: Boolean(cardA.isCaptainCard),
       rawStat: scoreObjA.raw,
       chem: chemA,
-      battleScore: scoreObjA.battleScore,
+      effectiveChemPct: effectiveChemPctA,
+      vuvuzelaBlocked: usedB?.id === "vuvuzela",
+      battleScore: finalScoreA,
+      preVkBattleScore: scoreObjA.battleScore,
+      powerUp: usedA ? usedA.id : null,
+      vk: vkResultA,
     },
     B: {
       cardId: cardB.id,
@@ -463,7 +622,12 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
       isCaptainCard: Boolean(cardB.isCaptainCard),
       rawStat: scoreObjB.raw,
       chem: chemB,
-      battleScore: scoreObjB.battleScore,
+      effectiveChemPct: effectiveChemPctB,
+      vuvuzelaBlocked: usedA?.id === "vuvuzela",
+      battleScore: finalScoreB,
+      preVkBattleScore: scoreObjB.battleScore,
+      powerUp: usedB ? usedB.id : null,
+      vk: vkResultB,
     },
   };
 
@@ -480,7 +644,7 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
       state.usedCategories,
       category,
       requireGuaranteedWinner,
-      state.rngState,
+      nextRng,
       state.config
     );
 
@@ -506,15 +670,31 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
         guaranteedWinnerMode: requireGuaranteedWinner,
         strictGuaranteed: autoDraw.strictGuaranteed,
         picks: { A: null, B: null },
+        ...createRoundPowerUpState(),
       },
     };
   }
 
-  // Decisive round: remove played cards from remaining hands
-  const nextHandAIds = state.handA.filter((id) => id !== picks.A);
-  const nextHandBIds = state.handB.filter((id) => id !== picks.B);
+  // Decisive round: remove exactly 1 copy of each played card (protects duplicate cardIds after Exchange Student)
+  const removeOne = (list, targetId) => {
+    const idx = list.indexOf(targetId);
+    if (idx < 0) return [...list];
+    const copy = [...list];
+    copy.splice(idx, 1);
+    return copy;
+  };
+  const nextHandAIds = removeOne(state.handA, picks.A);
+  const nextHandBIds = removeOne(state.handB, picks.B);
   const nextDiscardA = [...state.discardA, picks.A];
   const nextDiscardB = [...state.discardB, picks.B];
+  const nextLostCards = {
+    A: winner === "B" ? [...(state.lostCards?.A || []), picks.A] : [...(state.lostCards?.A || [])],
+    B: winner === "A" ? [...(state.lostCards?.B || []), picks.B] : [...(state.lostCards?.B || [])],
+  };
+  const nextChairmanCardIds = {
+    A: (state.chairmanCardIds?.A || []).filter((id) => id !== picks.A),
+    B: (state.chairmanCardIds?.B || []).filter((id) => id !== picks.B),
+  };
   const nextUsedCategories = state.usedCategories.includes(category)
     ? [...state.usedCategories]
     : [...state.usedCategories, category];
@@ -537,10 +717,13 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
       handB: nextHandBIds,
       discardA: nextDiscardA,
       discardB: nextDiscardB,
+      lostCards: nextLostCards,
+      chairmanCardIds: nextChairmanCardIds,
       consecutiveDraws: 0,
       usedCategories: nextUsedCategories,
       lastCategory: category,
       history: nextHistory,
+      rngState: nextRng,
       currentRound: null,
     };
   }
@@ -560,7 +743,7 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
     chemistry,
     usedCategories: nextUsedCategories,
     lastCategory: category,
-    rngState: state.rngState,
+    rngState: nextRng,
     config: state.config,
   });
 
@@ -572,6 +755,8 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
     handB: nextHandBIds,
     discardA: nextDiscardA,
     discardB: nextDiscardB,
+    lostCards: nextLostCards,
+    chairmanCardIds: nextChairmanCardIds,
     resolvedRoundNumber: nextResolvedRound,
     attemptNumber: nextAttempt,
     consecutiveDraws: 0,
@@ -584,11 +769,351 @@ function resolvePlayedRound(state, picks, cardsById, statMeta, chemistry) {
 }
 
 /**
+ * Activate one of the 15 finalised Power-Ups for `player`.
+ * Immediately consumes the power-up (consumed even if the round ends in a tie).
+ */
+export function activatePowerUp(state, player, powerUpId, payload = {}, cardsData, chemistry) {
+  const check = canActivatePowerUp(state, player, powerUpId, payload, cardsData);
+  if (!check.ok) {
+    throw new Error(check.reason || `Cannot activate power-up "${powerUpId}"`);
+  }
+
+  const { cardsById, statMeta } = indexCards(cardsData);
+  const opp = player === "A" ? "B" : "A";
+  const opts = payload && typeof payload === "object" ? payload : {};
+  const handKey = player === "A" ? "handA" : "handB";
+  const oppHandKey = opp === "A" ? "handA" : "handB";
+
+  let nextHand = [...state[handKey]];
+  let nextOppHand = [...state[oppHandKey]];
+  let nextLostCards = {
+    A: [...(state.lostCards?.A || [])],
+    B: [...(state.lostCards?.B || [])],
+  };
+  let nextChairman = {
+    A: [...(state.chairmanCardIds?.A || [])],
+    B: [...(state.chairmanCardIds?.B || [])],
+  };
+  let nextRng = state.rngState;
+  const nextPowerUps = {
+    A: [...(state.powerUps?.A || [])],
+    B: [...(state.powerUps?.B || [])],
+  };
+  const idxInLoadout = nextPowerUps[player].indexOf(powerUpId);
+  nextPowerUps[player].splice(idxInLoadout, 1);
+
+  const nextRound = {
+    ...state.currentRound,
+    powerUpsUsed: {
+      ...(state.currentRound.powerUpsUsed || { A: null, B: null }),
+    },
+    intel: {
+      A: { ...(state.currentRound.intel?.A || {}) },
+      B: { ...(state.currentRound.intel?.B || {}) },
+    },
+  };
+
+  const usedMeta = { id: powerUpId };
+
+  switch (powerUpId) {
+    case "bucs_play_app": {
+      nextRound.intel[player].bucsPlayApp = true;
+      break;
+    }
+    case "score_sheet": {
+      const oppCfg = sideConfig(state, opp);
+      const oppCards = nextOppHand.map((id) => getCardOrThrow(cardsById, id));
+      const oppChem = evaluateHandChemistry(oppCards, chemistry, oppCfg);
+      nextRound.intel[player].scoreSheet = oppCards.map((c, idx) => ({
+        cardId: c.id,
+        name: c.name,
+        tier: c.tier,
+        chemTier: oppChem.cards[idx]?.tier ?? 0,
+      }));
+      break;
+    }
+    case "vuvuzela": {
+      break;
+    }
+    case "timeout": {
+      const scrappedCategory = state.currentRound.category;
+      const handACards = state.handA.map((id) => getCardOrThrow(cardsById, id));
+      const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
+      const fresh = drawCrossBucketOptions(
+        handACards,
+        handBCards,
+        statMeta,
+        chemistry,
+        [...state.usedCategories, scrappedCategory],
+        scrappedCategory,
+        nextRng,
+        state.config,
+        [scrappedCategory]
+      );
+      nextRng = fresh.rngState;
+      nextRound.timeoutUsed = true;
+      nextRound.pendingTimeout = {
+        player,
+        scrappedCategory,
+        options: fresh.options,
+        crossBucketFallback: fresh.crossBucketFallback,
+      };
+      usedMeta.scrappedCategory = scrappedCategory;
+      usedMeta.options = [...fresh.options];
+      break;
+    }
+    case "vk": {
+      break;
+    }
+    case "bomb_squad": {
+      const lostId = opts.lostCardId ?? nextLostCards[player][0];
+      const targetId = opts.targetCardId ?? nextHand[0];
+      const lostIdx = nextLostCards[player].indexOf(lostId);
+      const handIdx = nextHand.indexOf(targetId);
+      if (lostIdx < 0) {
+        throw new Error(`Lost card ${lostId} not found`);
+      }
+      if (handIdx < 0) {
+        throw new Error(`Target hand card ${targetId} not found`);
+      }
+      nextHand[handIdx] = lostId;
+      nextLostCards[player][lostIdx] = targetId;
+      nextChairman[player] = nextChairman[player].filter((id) => id !== targetId);
+      usedMeta.lostCardId = lostId;
+      usedMeta.targetCardId = targetId;
+      usedMeta.slotIndex = handIdx;
+      break;
+    }
+    case "reverse_social": {
+      nextRound.reverseSocial = true;
+      break;
+    }
+    case "one_five_team": {
+      const targetId = opts.targetCardId ?? nextHand[0];
+      const slotIdx = nextHand.indexOf(targetId);
+      if (slotIdx < 0) {
+        throw new Error(`Target hand card ${targetId} not found`);
+      }
+      const eligiblePool = getOneFiveEligiblePool(state, player, cardsData);
+      if (eligiblePool.length < 1) {
+        throw new Error("No eligible replacement cards left in the club pool");
+      }
+      const offerSize = Math.min(state.config.powerUps?.oneFiveOfferSize ?? 2, eligiblePool.length);
+      const shuffled = shuffleArray(eligiblePool, nextRng);
+      nextRng = shuffled.rngState;
+      const offerCardIds = [];
+      const seenOfferPids = new Set();
+      for (const c of shuffled.items) {
+        if (seenOfferPids.has(c.playerId)) continue;
+        seenOfferPids.add(c.playerId);
+        offerCardIds.push(c.id);
+        if (offerCardIds.length >= offerSize) break;
+      }
+      nextRound.pendingOneFiveTeam = {
+        player,
+        targetCardId: targetId,
+        targetSlotIndex: slotIdx,
+        offerCardIds,
+      };
+      usedMeta.targetCardId = targetId;
+      usedMeta.targetSlotIndex = slotIdx;
+      usedMeta.offerCardIds = [...offerCardIds];
+      break;
+    }
+    case "one_team_one_dream": {
+      break;
+    }
+    case "exchange_student": {
+      let ownIdx;
+      if (opts.edge === "first") ownIdx = 0;
+      else if (opts.edge === "last") ownIdx = nextHand.length - 1;
+      else if (opts.targetCardId !== undefined) ownIdx = nextHand.indexOf(opts.targetCardId);
+      else ownIdx = 0;
+
+      if (ownIdx !== 0 && ownIdx !== nextHand.length - 1) {
+        throw new Error("Exchange Student can only swap an edge card (first or last slot)");
+      }
+      const oppStep = nextInt(nextRng, nextOppHand.length);
+      nextRng = oppStep.rngState;
+      const oppIdx = oppStep.value;
+      const ownCardId = nextHand[ownIdx];
+      const oppCardId = nextOppHand[oppIdx];
+      nextHand[ownIdx] = oppCardId;
+      nextOppHand[oppIdx] = ownCardId;
+      nextChairman[player] = nextChairman[player].filter((id) => id !== ownCardId);
+      nextChairman[opp] = nextChairman[opp].filter((id) => id !== oppCardId);
+      usedMeta.ownSlotIndex = ownIdx;
+      usedMeta.oppSlotIndex = oppIdx;
+      usedMeta.gaveCardId = ownCardId;
+      usedMeta.receivedCardId = oppCardId;
+      break;
+    }
+    case "double_pit": {
+      const playedCardId = opts.playedCardId ?? null;
+      const donorCardId = opts.donorCardId ?? null;
+      if (!donorCardId && nextHand.length < 2) {
+        throw new Error("Double Pit requires at least 2 cards in hand");
+      }
+      usedMeta.playedCardId = playedCardId;
+      usedMeta.donorCardId = donorCardId;
+      break;
+    }
+    case "mirror_blocking": {
+      break;
+    }
+    case "empty_vessel": {
+      const cat = state.currentRound.category;
+      const bucket = statMeta[cat]?.bucket || "defence";
+      nextRound.emptyVessel = { by: player, bucket };
+      usedMeta.bucket = bucket;
+      break;
+    }
+    case "chairman": {
+      const targetId = opts.targetCardId ?? nextHand[0];
+      if (!nextHand.includes(targetId)) {
+        throw new Error(`Card ${targetId} is not in hand`);
+      }
+      if (!nextChairman[player].includes(targetId)) {
+        nextChairman[player].push(targetId);
+      }
+      usedMeta.targetCardId = targetId;
+      break;
+    }
+    case "game_of_questions": {
+      const oppCardId = state.currentRound.picks[opp];
+      const oppCard = getCardOrThrow(cardsById, oppCardId);
+      const oppHandCards = nextOppHand.map((id) => getCardOrThrow(cardsById, id));
+      const oppCfg = sideConfig(state, opp);
+      const oppChem = getCardAdjacencyChemistry(oppCard, oppHandCards, chemistry, oppCfg);
+      const cat = state.currentRound.category;
+      const effectiveDirection = getEffectiveDirection(state, cat, statMeta);
+      const oppScore = computeBattleScore(
+        getEffectiveBattleStat(oppCard, cat, state, oppCfg),
+        cat,
+        statMeta,
+        oppChem.pct,
+        oppCfg,
+        { effectiveDirection }
+      );
+      nextRound.intel[player].gameOfQuestions = {
+        battleScore: oppScore.battleScore,
+        chemTier: oppChem.tier,
+        chemPct: oppChem.pct,
+        category: cat,
+        effectiveDirection,
+      };
+      break;
+    }
+    default:
+      throw new Error(`Unhandled power-up "${powerUpId}"`);
+  }
+
+  nextRound.powerUpsUsed[player] = usedMeta;
+
+  return {
+    ...state,
+    [handKey]: nextHand,
+    [oppHandKey]: nextOppHand,
+    powerUps: nextPowerUps,
+    chairmanCardIds: nextChairman,
+    lostCards: nextLostCards,
+    rngState: nextRng,
+    currentRound: nextRound,
+  };
+}
+
+/**
+ * Resolve a pending Timeout power-up by picking one of the fresh cross-bucket options.
+ */
+export function resolveTimeoutCategory(state, player, statKey) {
+  const pending = state.currentRound?.pendingTimeout;
+  if (!pending) {
+    throw new Error("No pending Timeout to resolve");
+  }
+  if (pending.player !== player) {
+    throw new Error(`Only Player ${pending.player} can resolve the pending Timeout`);
+  }
+  if (!pending.options.includes(statKey)) {
+    throw new Error(`Category "${statKey}" is not in the Timeout replacement options`);
+  }
+
+  return {
+    ...state,
+    phase: "select_cards",
+    currentRound: {
+      ...state.currentRound,
+      category: statKey,
+      emptyVessel: null,
+      pendingTimeout: null,
+      powerUpsUsed: {
+        ...(state.currentRound.powerUpsUsed || { A: null, B: null }),
+        [player]: {
+          ...(state.currentRound.powerUpsUsed?.[player] || { id: "timeout" }),
+          chosenCategory: statKey,
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Resolve a pending 1.5s Team blind-draft pick, replacing the target slot in place.
+ */
+export function resolveOneFiveTeamPick(state, player, chosenCardId, cardsData) {
+  const pending = state.currentRound?.pendingOneFiveTeam;
+  if (!pending) {
+    throw new Error("No pending 1.5s Team pick to resolve");
+  }
+  if (pending.player !== player) {
+    throw new Error(`Only Player ${pending.player} can resolve the pending 1.5s Team pick`);
+  }
+  if (!pending.offerCardIds.includes(chosenCardId)) {
+    throw new Error(`Card ${chosenCardId} is not in the 1.5s Team offer`);
+  }
+  if (cardsData) {
+    const { cardsById } = indexCards(cardsData);
+    getCardOrThrow(cardsById, chosenCardId);
+  }
+
+  const handKey = player === "A" ? "handA" : "handB";
+  const nextHand = [...state[handKey]];
+  nextHand[pending.targetSlotIndex] = chosenCardId;
+  const nextChairman = {
+    A: [...(state.chairmanCardIds?.A || [])],
+    B: [...(state.chairmanCardIds?.B || [])],
+  };
+  nextChairman[player] = nextChairman[player].filter((id) => id !== pending.targetCardId);
+
+  return {
+    ...state,
+    [handKey]: nextHand,
+    chairmanCardIds: nextChairman,
+    currentRound: {
+      ...state.currentRound,
+      pendingOneFiveTeam: null,
+      powerUpsUsed: {
+        ...(state.currentRound.powerUpsUsed || { A: null, B: null }),
+        [player]: {
+          ...(state.currentRound.powerUpsUsed?.[player] || { id: "one_five_team" }),
+          chosenCardId,
+        },
+      },
+    },
+  };
+}
+
+/**
  * Lock a player's card for the current round. Resolves immediately once both A and B lock.
  */
 export function playCard(state, player, cardId, cardsData, chemistry) {
   if (state.phase !== "select_cards" || !state.currentRound) {
     throw new Error(`Cannot play card in phase "${state.phase}"`);
+  }
+  if (state.currentRound.pendingTimeout) {
+    throw new Error("Resolve pending Timeout category before locking a card");
+  }
+  if (state.currentRound.pendingOneFiveTeam) {
+    throw new Error("Resolve pending 1.5s Team pick before locking a card");
   }
   if (player !== "A" && player !== "B") {
     throw new Error(`Invalid player "${player}"`);
@@ -602,8 +1127,40 @@ export function playCard(state, player, cardId, cardsData, chemistry) {
     throw new Error(`Card ${cardId} is not in Player ${player}'s remaining hand`);
   }
 
+  let nextRound = state.currentRound;
+  const usedPU = state.currentRound.powerUpsUsed?.[player];
+  if (usedPU?.id === "double_pit") {
+    if (usedPU.playedCardId && cardId !== usedPU.playedCardId) {
+      throw new Error(`Double Pit requires playing locked target card ${usedPU.playedCardId}`);
+    }
+    const pIdx = hand.indexOf(cardId);
+    let donorCardId = usedPU.donorCardId;
+    if (donorCardId) {
+      const dIdx = hand.indexOf(donorCardId);
+      if (dIdx < 0 || Math.abs(pIdx - dIdx) !== 1) {
+        throw new Error("Double Pit donor must be immediately adjacent to the played card");
+      }
+    } else {
+      donorCardId = pIdx > 0 ? hand[pIdx - 1] : hand[pIdx + 1];
+      if (!donorCardId) {
+        throw new Error("Double Pit requires an adjacent neighbour in hand");
+      }
+    }
+    nextRound = {
+      ...nextRound,
+      powerUpsUsed: {
+        ...nextRound.powerUpsUsed,
+        [player]: {
+          ...usedPU,
+          playedCardId: cardId,
+          donorCardId,
+        },
+      },
+    };
+  }
+
   const nextPicks = {
-    ...state.currentRound.picks,
+    ...nextRound.picks,
     [player]: cardId,
   };
 
@@ -611,14 +1168,20 @@ export function playCard(state, player, cardId, cardsData, chemistry) {
     return {
       ...state,
       currentRound: {
-        ...state.currentRound,
+        ...nextRound,
         picks: nextPicks,
       },
     };
   }
 
   const { cardsById, statMeta } = indexCards(cardsData);
-  return resolvePlayedRound(state, nextPicks, cardsById, statMeta, chemistry);
+  return resolvePlayedRound(
+    { ...state, currentRound: nextRound },
+    nextPicks,
+    cardsById,
+    statMeta,
+    chemistry
+  );
 }
 
 /**
@@ -745,21 +1308,26 @@ export function getPublicMatchView(
   const benchCards = viewerIsA ? (state.benchA || []).map((id) => getCardOrThrow(cardsById, id)) : [];
   const activeCat = state.currentRound?.category || null;
   const showAll = revealOpponent || state.phase === "finished";
-  const ownCfg = configForSide(state.config, viewer);
-  const oppCfg = configForSide(state.config, viewerIsA ? "B" : "A");
+  const oppSide = viewerIsA ? "B" : "A";
+  const ownCfg = sideConfig(state, viewer);
+  const oppCfg = sideConfig(state, oppSide);
+  const catHiddenFromViewer = !showAll && isCategoryHiddenFrom(state, viewer);
+  const effectiveDirection = activeCat ? getEffectiveDirection(state, activeCat, statMeta) : null;
+  const viewerIntel = state.currentRound?.intel?.[viewer] || {};
+  const hasBucsPlayApp = Boolean(viewerIntel.bucsPlayApp);
 
   const ownEval = evaluateHandChemistry(ownCards, chemistry, ownCfg);
   const oppEval = showAll ? evaluateHandChemistry(oppCards, chemistry, oppCfg) : null;
 
-  const formatHand = (handCards, revealStatsFlag, sideCfg, handEval = null) =>
+  const formatHand = (handCards, revealStatsFlag, sideCfg, handEval = null, revealActiveRaw = false) =>
     handCards.map((card, idx) => {
       const chem =
         handEval?.cards?.[idx] ||
         getCardAdjacencyChemistry(card, handCards, chemistry, sideCfg);
-      const activeBattle =
-        revealStatsFlag && activeCat
-          ? computeBattleScore(getEffectiveBattleStat(card, activeCat, state, sideCfg), activeCat, statMeta, chem.pct, sideCfg)
-          : null;
+      const canShowActive = !catHiddenFromViewer && activeCat && (revealStatsFlag || revealActiveRaw);
+      const activeBattle = canShowActive
+        ? computeBattleScore(getEffectiveBattleStat(card, activeCat, state, sideCfg), activeCat, statMeta, chem.pct, sideCfg, { effectiveDirection })
+        : null;
 
       return {
         ...sanitizeCard(card, { revealStats: revealStatsFlag }),
@@ -768,6 +1336,7 @@ export function getPublicMatchView(
         chemistryOverview: chem,
         activeChemistry: activeCat ? chem : null,
         activeBattle,
+        revealedActiveRaw: canShowActive ? getEffectiveBattleStat(card, activeCat, state, sideCfg) : null,
       };
     });
 
@@ -789,6 +1358,22 @@ export function getPublicMatchView(
     benchCards.length > 0 &&
     hasMovableCardA;
 
+  const ownPowerUps = [...(state.powerUps?.[viewer] || [])];
+  const oppPowerUpCount = (state.powerUps?.[oppSide] || []).length;
+  const pendingTimeoutPublic = state.currentRound?.pendingTimeout
+    ? state.currentRound.pendingTimeout.player === viewer || showAll
+      ? { ...state.currentRound.pendingTimeout, options: [...state.currentRound.pendingTimeout.options] }
+      : { player: state.currentRound.pendingTimeout.player, waiting: true }
+    : null;
+  const pendingOneFivePublic = state.currentRound?.pendingOneFiveTeam
+    ? state.currentRound.pendingOneFiveTeam.player === viewer || showAll
+      ? {
+          ...state.currentRound.pendingOneFiveTeam,
+          offerCardIds: [...state.currentRound.pendingOneFiveTeam.offerCardIds],
+        }
+      : { player: state.currentRound.pendingOneFiveTeam.player, waiting: true }
+    : null;
+
   return {
     mode: state.mode,
     deckSize: state.deckSize,
@@ -803,16 +1388,57 @@ export function getPublicMatchView(
     attemptNumber: state.attemptNumber,
     consecutiveDraws: state.consecutiveDraws,
     totalTies: state.totalTies,
+    ownPowerUps,
+    opponentPowerUpCount: oppPowerUpCount,
+    opponentPowerUps: showAll ? [...(state.powerUps?.[oppSide] || [])] : null,
+    chairmanCardIds: {
+      A: [...(state.chairmanCardIds?.A || [])],
+      B: [...(state.chairmanCardIds?.B || [])],
+    },
+    lostCards: {
+      [viewer]: [...(state.lostCards?.[viewer] || [])],
+      ...(showAll ? { [oppSide]: [...(state.lostCards?.[oppSide] || [])] } : {}),
+    },
     currentRound: state.currentRound
       ? {
           ...state.currentRound,
+          category: catHiddenFromViewer ? null : state.currentRound.category,
+          categoryHidden: catHiddenFromViewer,
+          categoryBucket: catHiddenFromViewer
+            ? state.currentRound.emptyVessel?.bucket || null
+            : activeCat
+              ? statMeta[activeCat]?.bucket || null
+              : null,
+          effectiveDirection: catHiddenFromViewer ? null : effectiveDirection,
+          reverseSocial: Boolean(state.currentRound.reverseSocial),
+          emptyVessel: state.currentRound.emptyVessel ? { ...state.currentRound.emptyVessel } : null,
+          timeoutUsed: Boolean(state.currentRound.timeoutUsed),
+          pendingTimeout: pendingTimeoutPublic,
+          pendingOneFiveTeam: pendingOneFivePublic,
+          powerUpsUsed: {
+            A: state.currentRound.powerUpsUsed?.A ? { id: state.currentRound.powerUpsUsed.A.id } : null,
+            B: state.currentRound.powerUpsUsed?.B ? { id: state.currentRound.powerUpsUsed.B.id } : null,
+          },
+          intel: {
+            bucsPlayApp: hasBucsPlayApp,
+            scoreSheet: viewerIntel.scoreSheet ? viewerIntel.scoreSheet.map((item) => ({ ...item })) : null,
+            gameOfQuestions: viewerIntel.gameOfQuestions
+              ? {
+                  battleScore: viewerIntel.gameOfQuestions.battleScore,
+                  chemTier: viewerIntel.gameOfQuestions.chemTier,
+                  chemPct: viewerIntel.gameOfQuestions.chemPct,
+                  category: viewerIntel.gameOfQuestions.category,
+                  effectiveDirection: viewerIntel.gameOfQuestions.effectiveDirection,
+                }
+              : null,
+          },
           picks: {
             A: state.currentRound.picks.A ? (viewerIsA || showAll ? state.currentRound.picks.A : "LOCKED") : null,
             B: state.currentRound.picks.B ? (!viewerIsA || showAll ? state.currentRound.picks.B : "LOCKED") : null,
           },
         }
       : null,
-    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished", ownCfg, ownEval),
+    ownHand: formatHand(ownCards, revealOwnStats || state.phase === "finished", ownCfg, ownEval, hasBucsPlayApp),
     ownHandEdges: ownEval.edges,
     ownHandChemistrySummary: {
       totalTier: ownEval.totalTier,

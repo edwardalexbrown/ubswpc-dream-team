@@ -36,6 +36,14 @@ export const DEFAULT_CONFIG = Object.freeze({
   percentCappedStats: Object.freeze(["winRate", "awayWinRate"]),
   signedStats: Object.freeze(["goalDiffPerGame"]),
   runLinks: Object.freeze({}),
+  powerUps: Object.freeze({
+    enabled: true,
+    loadoutSize: 2,
+    maxPerPlayerPerRound: 1,
+    vkMultiplier: 2,
+    vkDivisor: 2,
+    oneFiveOfferSize: 2,
+  }),
   campaign: Object.freeze({
     bucsPointsPerWin: 3,
     socialSkipCost: 2,
@@ -82,6 +90,7 @@ export function mergeConfig(overrides = {}) {
       percentCappedStats: [...DEFAULT_CONFIG.percentCappedStats],
       signedStats: [...DEFAULT_CONFIG.signedStats],
       runLinks: {},
+      powerUps: { ...DEFAULT_CONFIG.powerUps },
       campaign: {
         ...defaultCampaign,
         shopCosts: { ...defaultCampaign.shopCosts },
@@ -110,6 +119,12 @@ export function mergeConfig(overrides = {}) {
       overrides.runLinks && typeof overrides.runLinks === "object"
         ? { ...overrides.runLinks }
         : {},
+    powerUps: {
+      ...DEFAULT_CONFIG.powerUps,
+      ...(overrides.powerUps && typeof overrides.powerUps === "object"
+        ? overrides.powerUps
+        : {}),
+    },
     campaign: {
       ...defaultCampaign,
       ...(overrides.campaign || {}),

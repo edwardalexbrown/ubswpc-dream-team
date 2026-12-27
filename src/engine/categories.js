@@ -118,10 +118,13 @@ export function drawCrossBucketOptions(
   usedCategories,
   lastCategory,
   rngState,
-  rawConfig
+  rawConfig,
+  excludeCategories = []
 ) {
   const config = mergeConfig(rawConfig);
-  const allEvals = Object.keys(statMeta || {}).map((key) =>
+  const excluded = new Set(Array.isArray(excludeCategories) ? excludeCategories : []);
+  const allKeys = Object.keys(statMeta || {}).filter((k) => !excluded.has(k));
+  const allEvals = allKeys.map((key) =>
     evaluateCategoryMatchup(key, handA, handB, statMeta, chemistry, config)
   );
 
@@ -158,12 +161,12 @@ export function drawCrossBucketOptions(
   }
 
   // Absolute fallback if hands are completely identical
-  const anyKeys = Object.keys(statMeta || {}).filter((k) =>
+  const anyKeys = allKeys.filter((k) =>
     allEvals.find((e) => e.statKey === k && e.nonNullA > 0 && e.nonNullB > 0)
   );
   const fallbackOptions = anyKeys.slice(0, 2);
   return {
-    options: fallbackOptions.length > 0 ? fallbackOptions : Object.keys(statMeta || {}).slice(0, 2),
+    options: fallbackOptions.length > 0 ? fallbackOptions : allKeys.slice(0, 2),
     crossBucketFallback: true,
     rngState: nextRng,
   };

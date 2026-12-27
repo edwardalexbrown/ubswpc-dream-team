@@ -248,31 +248,52 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
   }
 
   const { seasonsByPlayer, teamSeasonsByPlayer } = getPlayerHistoryIndex(chemistry);
+  const chairmanIds = new Set(Array.isArray(config.chairmanCardIds) ? config.chairmanCardIds : []);
+  const cardCareerSeasons = chairmanIds.size > 0
+    ? new Set(getCareerSeasonsForCard(card, chemistry))
+    : null;
   const talismanSources = [];
   let talismanBonusPts = 0;
 
   for (let i = 0; i < remainingHand.length; i += 1) {
     const other = remainingHand[i];
-    if (!other || other.id === card.id || other.playerId === card.playerId || !other.isCaptainCard) {
-      continue;
-    }
-    if (!other.season) {
+    if (!other || other.id === card.id || other.playerId === card.playerId) {
       continue;
     }
 
-    const matched = other.team
-      ? Boolean(teamSeasonsByPlayer.get(card.playerId)?.has(`${other.season}|${other.team}`))
-      : Boolean(seasonsByPlayer.get(card.playerId)?.has(other.season));
+    let countedAsRealTalisman = false;
+    if (other.isCaptainCard && other.season) {
+      const matched = other.team
+        ? Boolean(teamSeasonsByPlayer.get(card.playerId)?.has(`${other.season}|${other.team}`))
+        : Boolean(seasonsByPlayer.get(card.playerId)?.has(other.season));
 
-    if (matched) {
-      talismanBonusPts += bonusPerTalisman;
-      talismanSources.push({
-        id: other.id,
-        playerId: other.playerId,
-        name: other.name,
-        season: other.season,
-        team: other.team,
-      });
+      if (matched) {
+        countedAsRealTalisman = true;
+        talismanBonusPts += bonusPerTalisman;
+        talismanSources.push({
+          id: other.id,
+          playerId: other.playerId,
+          name: other.name,
+          season: other.season,
+          team: other.team,
+        });
+      }
+    }
+
+    if (!countedAsRealTalisman && chairmanIds.has(other.id) && cardCareerSeasons) {
+      const otherCareerSeasons = getCareerSeasonsForCard(other, chemistry);
+      const sharesSeason = otherCareerSeasons.some((s) => cardCareerSeasons.has(s));
+      if (sharesSeason) {
+        talismanBonusPts += bonusPerTalisman;
+        talismanSources.push({
+          id: other.id,
+          playerId: other.playerId,
+          name: other.name,
+          season: other.season,
+          team: other.team,
+          isChairman: true,
+        });
+      }
     }
   }
 
@@ -303,6 +324,7 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
 
   const cards = [];
   const byCardId = {};
+  const chairmanIds = new Set(Array.isArray(config.chairmanCardIds) ? config.chairmanCardIds : []);
   let totalTier = 0;
   let totalRawPts = 0;
 
@@ -357,6 +379,7 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
       talismanBonusPts,
       talismanSources,
       isTalisman: Boolean(card?.isCaptainCard),
+      isChairman: chairmanIds.has(card?.id),
       partnerId: primaryPartner?.id || null,
       partnerPlayerId: primaryPartner?.playerId || null,
       partnerName: contribNames.length > 0 ? contribNames.join(" + ") : null,
@@ -608,19 +631,23 @@ export function optimizeDeckOrder(cards, chemistry, rawConfig) {
 /**
  * Apply uniform percentage chemistry boost to a raw BUCS stat without mutating raw stats.
  */
-export function computeBattleScore(rawValue, statKey, statMeta, chemPct, rawConfig) {
+export function computeBattleScore(rawValue, statKey, statMeta, chemPct, rawConfig, options = {}) {
   if (rawValue === null || rawValue === undefined || Number.isNaN(rawValue)) {
     return { raw: null, chemPct, battleScore: null };
   }
 
   const config = mergeConfig(rawConfig);
-  const direction = statMeta?.[statKey]?.direction || "higher";
+  const direction = options?.effectiveDirection || statMeta?.[statKey]?.direction || "higher";
   const isSigned = config.signedStats.includes(statKey);
   const isPctCapped = config.percentCappedStats.includes(statKey);
 
   let val;
   if (direction === "lower") {
-    val = rawValue * (1 - chemPct);
+    if (isSigned) {
+      val = rawValue - Math.abs(rawValue) * chemPct;
+    } else {
+      val = rawValue * (1 - chemPct);
+    }
   } else if (isSigned) {
     val = rawValue + Math.abs(rawValue) * chemPct;
   } else {
@@ -628,7 +655,7 @@ export function computeBattleScore(rawValue, statKey, statMeta, chemPct, rawConf
   }
 
   if (isPctCapped) {
-    val = Math.min(100, val);
+    val = Math.min(100, Math.max(0, val));
   }
 
   return {
@@ -642,13 +669,14 @@ export function computeBattleScore(rawValue, statKey, statMeta, chemPct, rawConf
  * Compare two chemistry-adjusted battle scores given stat direction.
  * Returns "A", "B", or "tie".
  */
-export function compareBattleScores(scoreA, scoreB, direction = "higher") {
+export function compareBattleScores(scoreA, scoreB, direction = "higher", options = {}) {
+  const nullWins = Boolean(options?.nullWins);
   const aNull = scoreA === null || scoreA === undefined || Number.isNaN(scoreA);
   const bNull = scoreB === null || scoreB === undefined || Number.isNaN(scoreB);
 
   if (aNull && bNull) return "tie";
-  if (aNull) return "B";
-  if (bNull) return "A";
+  if (aNull) return nullWins ? "A" : "B";
+  if (bNull) return nullWins ? "B" : "A";
   if (scoreA === scoreB) return "tie";
 
   if (direction === "lower") {

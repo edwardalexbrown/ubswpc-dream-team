@@ -6,7 +6,17 @@
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, pickRandom } from "./rng.js";
 import { filterPool, createBlindDraftState, pickDraftCandidate } from "./draft.js";
-import { indexCards, createMatch, setDeckOrder, lockDeckOrder, chooseCategory, playCard } from "./match.js";
+import {
+  indexCards,
+  createMatch,
+  setDeckOrder,
+  lockDeckOrder,
+  chooseCategory,
+  playCard,
+  activatePowerUp,
+  resolveTimeoutCategory,
+  resolveOneFiveTeamPick,
+} from "./match.js";
 import { stepAiTurn } from "./ai.js";
 import {
   buildHistoricLadder,
@@ -86,6 +96,12 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
   let guard = 0;
   while (next.phase !== "finished" && guard < 5) {
     guard += 1;
+    if (
+      next.currentRound?.pendingTimeout?.player === "A" ||
+      next.currentRound?.pendingOneFiveTeam?.player === "A"
+    ) {
+      break;
+    }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
@@ -388,6 +404,45 @@ export function playCampaignBCard(run, cardId, cardsData, chemistryData) {
 }
 
 /**
+ * Activate a power-up for Player A during an active Campaign B match.
+ */
+export function useCampaignBPowerUp(run, powerUpId, payload, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  return {
+    ...run,
+    activeMatch: activatePowerUp(run.activeMatch, "A", powerUpId, payload, cardsData, chemistryData),
+  };
+}
+
+/**
+ * Resolve Player A's pending Timeout category choice in Campaign B.
+ */
+export function resolveCampaignBTimeout(run, statKey) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveTimeoutCategory(run.activeMatch, "A", statKey),
+  };
+}
+
+/**
+ * Resolve Player A's pending 1.5s Team blind-draft pick in Campaign B.
+ */
+export function resolveCampaignBOneFivePick(run, chosenCardId, cardsData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  return {
+    ...run,
+    activeMatch: resolveOneFiveTeamPick(run.activeMatch, "A", chosenCardId, cardsData),
+  };
+}
+
+/**
  * Advance after a won Campaign B match:
  * - Every 2 games (after Match 2 & Match 4), start a fresh 5-card 1-of-2 collection draft.
  * - Otherwise advance straight to pre_match for Game 2 of the current draft block.
@@ -461,6 +516,12 @@ export function devAutoWinCampaignBMatch(run, cardsData, chemistryData) {
   let guard = 0;
   while (m.phase !== "finished" && guard < 30) {
     guard += 1;
+    if (m.currentRound?.pendingTimeout?.player === "A") {
+      m = resolveTimeoutCategory(m, "A", m.currentRound.pendingTimeout.options[0]);
+    }
+    if (m.currentRound?.pendingOneFiveTeam?.player === "A") {
+      m = resolveOneFiveTeamPick(m, "A", m.currentRound.pendingOneFiveTeam.offerCardIds[0], cardsData);
+    }
     if (m.phase === "choose_category") {
       if (m.currentRound.picker === "A") {
         m = chooseCategory(m, "A", m.currentRound.categoryOptions[0]);
