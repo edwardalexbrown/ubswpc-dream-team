@@ -4,6 +4,8 @@ import {
   sanitizeCard,
   getCardChemistryOverview,
   getPublicMatchView,
+  getPowerUpDef,
+  canActivatePowerUp,
   shiftDayKey,
   getDailyChallengePreview,
   startDailyChallenge,
@@ -13,6 +15,9 @@ import {
   lockDailyDeckOrder,
   chooseDailyCategory,
   playDailyCard,
+  useDailyPowerUp,
+  resolveDailyTimeout,
+  resolveDailyOneFivePick,
   devFinishDailyWithScore,
   createCampaignARun,
   pickCampaignADraftCard,
@@ -26,6 +31,9 @@ import {
   chooseCampaignACategory,
   useCampaignATacticalSub,
   playCampaignACard,
+  useCampaignAPowerUp,
+  resolveCampaignATimeout,
+  resolveCampaignAOneFivePick,
   advanceCampaignAFromPostMatch,
   spinCampaignAPostWinRoster,
   resolveCampaignAPostWinSpin,
@@ -49,6 +57,9 @@ import {
   lockCampaignBDeckOrder,
   chooseCampaignBCategory,
   playCampaignBCard,
+  useCampaignBPowerUp,
+  resolveCampaignBTimeout,
+  resolveCampaignBOneFivePick,
   advanceCampaignBFromPostMatch,
   devAutoWinCampaignBMatch,
 } from "../engine/index.js";
@@ -57,6 +68,8 @@ import {
   clearMobileScopeState,
   getMobileViewportPreset,
   setMobileViewportPreset,
+  applyLockedPowerUp,
+  getLockedPowerUpA,
   mountEmbeddedMobileBattle,
   renderDraftOfferCardHtml,
   renderDraftPickedDeckHtml,
@@ -286,24 +299,30 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
       </div>
     `;
   } else if (view.phase === "select_cards") {
-    const cat = view.currentRound.category;
-    const meta = statMeta[cat];
-    const dirText = meta.direction === "lower" ? "Lower wins" : "Higher wins";
+    const catHidden = Boolean(view.currentRound?.categoryHidden);
+    const cat = catHidden ? null : view.currentRound.category;
+    const meta = cat ? statMeta[cat] : null;
+    const effDir = view.currentRound?.effectiveDirection || meta?.direction || "higher";
+    const dirText = effDir === "lower" ? "Lower wins" : "Higher wins";
     const originText = view.currentRound.isTiebreaker
       ? `Tiebreaker Auto-Draw (${view.consecutiveDraws} consecutive draw${view.consecutiveDraws === 1 ? "" : "s"})`
       : view.currentRound.isAutoDraw
         ? "Neutral Final Round Auto-Draw"
         : `Picked by ${view.currentRound.picker === "A" ? "You" : "AI"}`;
+    const bucketTxt = (view.currentRound?.categoryBucket || meta?.bucket || "attack").toUpperCase();
 
     bannerHtml = `
       <div class="panel">
-        <h3>Round ${view.resolvedRoundNumber} (Attempt #${view.attemptNumber}) — Active Stat: ${esc(meta.label)}</h3>
+        <h3>Round ${view.resolvedRoundNumber} (Attempt #${view.attemptNumber}) — Active Stat: ${catHidden ? `${bucketTxt} Bucket (Stat Hidden · Empty Vessel)` : esc(meta?.label || cat)}</h3>
         <div>
-          <span class="badge">${esc(meta.bucket.toUpperCase())}</span>
-          <span class="badge">${dirText}</span>
+          <span class="badge">${esc(bucketTxt)}</span>
+          ${!catHidden ? `<span class="badge">${dirText}</span>` : ""}
           <span class="badge">${esc(originText)}</span>
+          ${view.currentRound.reverseSocial ? `<span class="badge badge-warn">⇄ Reverse Social (N/A wins)</span>` : ""}
           ${view.currentRound.picks.B === "LOCKED" ? `<span class="badge badge-ok">AI card locked</span>` : ""}
         </div>
+        ${view.currentRound.intel?.gameOfQuestions ? `<div class="alert" style="margin-top:6px;"><strong>Game of Questions:</strong> Opp locked Battle Score <strong>${fmtStat(view.currentRound.intel.gameOfQuestions.battleScore)}</strong> (Chem T${view.currentRound.intel.gameOfQuestions.chemTier})</div>` : ""}
+        ${Array.isArray(view.currentRound.intel?.scoreSheet) ? `<div class="alert" style="margin-top:6px;"><strong>Score Sheet:</strong> ${view.currentRound.intel.scoreSheet.map((s) => `${esc(s.name)} (${esc(s.tier)}, T${s.chemTier})`).join(" · ")}</div>` : ""}
         ${view.currentRound.guaranteedWinnerMode ? `<div class="alert" style="margin-top:8px;"><strong>2-Draw Anti-Stall Active:</strong> Definite winner guaranteed this attempt.</div>` : ""}
       </div>
     `;
@@ -367,8 +386,14 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
     `;
   }
 
-  const activeCat = view.currentRound?.category;
-  const canPlay = view.phase === "select_cards" && view.currentRound?.picks?.A === null;
+  const activeCat = view.currentRound?.categoryHidden ? null : view.currentRound?.category;
+  const hasBucsPlayApp = Boolean(view.currentRound?.intel?.bucsPlayApp) && Boolean(activeCat);
+  const chairmanSet = new Set(view.chairmanCardIds?.A || []);
+  const canPlay =
+    view.phase === "select_cards" &&
+    view.currentRound?.picks?.A === null &&
+    !view.currentRound?.pendingTimeout &&
+    !view.currentRound?.pendingOneFiveTeam;
   const ownEdges = view.ownHandEdges || [];
   const rowLinksSummary = ownEdges.length > 0
     ? ownEdges
@@ -386,13 +411,14 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
       const chemLine = `<strong>Adjacency Chem:</strong> ${chem?.tier || 0}/3 (+${pct}%) ${chem?.partnerName ? `via <em>${esc(chem.partnerName)}</em>` : ""} <span class="muted">(${esc(chem?.reason || "No active link")})</span>`;
       const scoreLine =
         card.activeBattle && activeCat
-          ? ` | <strong>Real:</strong> ${fmtStat(card.activeBattle.raw)} → <strong>Battle: ${fmtStat(card.activeBattle.battleScore)}</strong>`
+          ? ` | <strong>${hasBucsPlayApp && !setup.revealOwnStats ? "BUCS App:" : "Real:"}</strong> ${fmtStat(card.activeBattle.raw)} → <strong>Battle: ${fmtStat(card.activeBattle.battleScore)}</strong>`
           : "";
+      const chmBadge = chairmanSet.has(card.id) ? ` <span class="badge badge-cap">★ Chairman</span>` : "";
       return `
         <div class="panel" style="margin-bottom:8px;">
           <div class="row" style="justify-content:space-between;">
             <div>
-              <strong>${card.handIndex + 1}. ${esc(card.name)}</strong> ${roleBadgesHtml(card)}
+              <strong>${card.handIndex + 1}. ${esc(card.name)}</strong>${chmBadge} ${roleBadgesHtml(card)}
               ${chem?.talismanBonusPts > 0 ? `<span class="badge badge-cap">Talisman +${chem.talismanBonusPts}</span>` : ""}
               <div class="muted" style="margin-top:4px;">${chemLine}${scoreLine}</div>
               ${renderStatsGrid(card, statMeta)}
@@ -432,9 +458,9 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
   const lastRoundHtml = lastRound
     ? `
       <div class="panel">
-        <h4>Last Attempt (#${lastRound.attemptNumber} · R${lastRound.roundNumber}) — ${esc(lastRound.categoryLabel)}</h4>
-        <div><strong>You:</strong> ${esc(lastRound.A.name)} — ${fmtStat(lastRound.A.rawStat)} (+${Math.round(lastRound.A.chem.pct * 100)}%) → <strong>${fmtStat(lastRound.A.battleScore)}</strong></div>
-        <div><strong>AI:</strong> ${esc(lastRound.B.name)} — ${fmtStat(lastRound.B.rawStat)} (+${Math.round(lastRound.B.chem.pct * 100)}%) → <strong>${fmtStat(lastRound.B.battleScore)}</strong></div>
+        <h4>Last Attempt (#${lastRound.attemptNumber} · R${lastRound.roundNumber}) — ${esc(lastRound.categoryLabel)}${lastRound.reverseSocial ? " (⇄ Rev)" : ""}</h4>
+        <div><strong>You:</strong> ${esc(lastRound.A.name)} — ${fmtStat(lastRound.A.rawStat)} (+${Math.round((lastRound.A.effectiveChemPct ?? lastRound.A.chem.pct) * 100)}%${lastRound.A.vuvuzelaBlocked ? " Vuvuzela" : ""})${lastRound.A.vk ? ` · VK ${esc(lastRound.A.vk.label)}` : ""} → <strong>${fmtStat(lastRound.A.battleScore)}</strong>${lastRound.A.powerUp ? ` <span class="badge">${esc(getPowerUpDef(lastRound.A.powerUp)?.name || lastRound.A.powerUp)}</span>` : ""}</div>
+        <div><strong>AI:</strong> ${esc(lastRound.B.name)} — ${fmtStat(lastRound.B.rawStat)} (+${Math.round((lastRound.B.effectiveChemPct ?? lastRound.B.chem.pct) * 100)}%${lastRound.B.vuvuzelaBlocked ? " Vuvuzela" : ""})${lastRound.B.vk ? ` · VK ${esc(lastRound.B.vk.label)}` : ""} → <strong>${fmtStat(lastRound.B.battleScore)}</strong>${lastRound.B.powerUp ? ` <span class="badge">${esc(getPowerUpDef(lastRound.B.powerUp)?.name || lastRound.B.powerUp)}</span>` : ""}</div>
         <div style="margin-top:4px;">
           ${lastRound.winner === "tie"
             ? `<span class="badge badge-warn">TIE — Cards returned to remaining hands</span>`
@@ -1875,6 +1901,15 @@ export function renderCampaignATab(container, ctx) {
         onTacticalSub: (outId, inId) => {
           cs.runA = useCampaignATacticalSub(cs.runA, outId, inId, ctx.cardsData);
         },
+        onActivatePowerUp: (powerUpId, payload) => {
+          cs.runA = useCampaignAPowerUp(cs.runA, powerUpId, payload, ctx.cardsData, chemistryData);
+        },
+        onResolveTimeout: (statKey) => {
+          cs.runA = resolveCampaignATimeout(cs.runA, statKey);
+        },
+        onResolveOneFivePick: (chosenCardId) => {
+          cs.runA = resolveCampaignAOneFivePick(cs.runA, chosenCardId, ctx.cardsData);
+        },
         onRender: ctx.onRender,
       });
     }
@@ -1952,6 +1987,10 @@ export function renderCampaignATab(container, ctx) {
     clearMobileScopeState("campaign-a");
     cs.socialDismissedMatchA = false;
     cs.runA = startCampaignAMatch(cs.runA, ctx.cardsData, chemistryData);
+    const lockedId = setup.lockedPowerUpA || getLockedPowerUpA();
+    if (lockedId && cs.runA?.activeMatch) {
+      cs.runA = { ...cs.runA, activeMatch: applyLockedPowerUp(cs.runA.activeMatch, lockedId) };
+    }
     ctx.onRender();
   });
 
@@ -2357,6 +2396,15 @@ export function renderCampaignBTab(container, ctx) {
           }
           return cs.runB.activeMatch;
         },
+        onActivatePowerUp: (powerUpId, payload) => {
+          cs.runB = useCampaignBPowerUp(cs.runB, powerUpId, payload, ctx.cardsData, chemistryData);
+        },
+        onResolveTimeout: (statKey) => {
+          cs.runB = resolveCampaignBTimeout(cs.runB, statKey);
+        },
+        onResolveOneFivePick: (chosenCardId) => {
+          cs.runB = resolveCampaignBOneFivePick(cs.runB, chosenCardId, ctx.cardsData);
+        },
         onRender: ctx.onRender,
       });
     }
@@ -2399,6 +2447,10 @@ export function renderCampaignBTab(container, ctx) {
   document.getElementById("btnCampBPlayMatch")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-b");
     cs.runB = startCampaignBMatch(cs.runB, ctx.cardsData, chemistryData);
+    const lockedId = setup.lockedPowerUpA || getLockedPowerUpA();
+    if (lockedId && cs.runB?.activeMatch) {
+      cs.runB = { ...cs.runB, activeMatch: applyLockedPowerUp(cs.runB.activeMatch, lockedId) };
+    }
     ctx.onRender();
   });
   if (showMatchB && campaignBattleViewMode !== "mobile") {
@@ -2634,6 +2686,15 @@ export function renderCampaignCTab(container, ctx) {
           applyDailyClaim(playDailyCard(cs.runC, cardId, ctx.cardsData, chemistryData));
           return cs.runC.activeMatch;
         },
+        onActivatePowerUp: (powerUpId, payload) => {
+          cs.runC = useDailyPowerUp(cs.runC, powerUpId, payload, ctx.cardsData, chemistryData);
+        },
+        onResolveTimeout: (statKey) => {
+          cs.runC = resolveDailyTimeout(cs.runC, statKey);
+        },
+        onResolveOneFivePick: (chosenCardId) => {
+          cs.runC = resolveDailyOneFivePick(cs.runC, chosenCardId, ctx.cardsData);
+        },
         onRender: ctx.onRender,
       });
     }
@@ -2669,6 +2730,10 @@ export function renderCampaignCTab(container, ctx) {
   container.querySelectorAll(".campC-draft-pick").forEach((btn) => {
     btn.addEventListener("click", () => {
       cs.runC = pickDailyDraftCard(cs.runC, btn.dataset.cardId, ctx.cardsData, chemistryData);
+      const lockedId = setup.lockedPowerUpA || getLockedPowerUpA();
+      if (lockedId && cs.runC?.activeMatch && cs.runC.phase === "in_match" && cs.runC.activeMatch.history.length === 0) {
+        cs.runC = { ...cs.runC, activeMatch: applyLockedPowerUp(cs.runC.activeMatch, lockedId) };
+      }
       ctx.onRender();
     });
   });

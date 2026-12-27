@@ -207,7 +207,11 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
     }
-    if (next.phase === "select_cards" && next.currentRound?.picks?.B === null) {
+    if (
+      next.phase === "select_cards" &&
+      next.currentRound?.picks?.B === null &&
+      !(next.currentRound?.picker === "A" && next.currentRound?.picks?.A === null)
+    ) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
     }

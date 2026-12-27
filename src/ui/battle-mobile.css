@@ -2396,7 +2396,7 @@ button.bm-helo-hotspot:focus-visible {
 }
 
 .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn + .bm-mini-card-btn {
-  margin-left: -10px;
+  margin-left: clamp(-15px, calc((var(--bm-w, 390px) - 444px) / 6), -10px);
 }
 
 @media (max-width: 375px) {
@@ -2672,7 +2672,13 @@ button.bm-helo-hotspot:focus-visible {
 }
 
 /* Overlay Sheets (Power-Up, Tactical Sub, Peek) */
+.bm-phone-styled .bm-sheet-backdrop {
+  box-sizing: border-box;
+  padding: 8px;
+}
+
 .bm-phone-styled .bm-sheet {
+  box-sizing: border-box;
   background: #1f1209;
   border: 3px solid #d97706;
   border-radius: 0;
@@ -3763,4 +3769,591 @@ button.bm-helo-hotspot:focus-visible {
     -webkit-clip-path: none !important;
     opacity: 1 !important;
   }
+}
+
+/* =========================================================
+   Phase 2: 15 Finalised Power-Ups UI (Plain & Styled 8-bit)
+   ========================================================= */
+
+.bm-helo-badge {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(24, 12, 6, 0.9);
+  border: 1px solid #d97706;
+  color: #fde68a;
+  font-family: "Press Start 2P", monospace;
+  font-size: 7px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.bm-helo-hotspot.is-pu-ready .bm-helo-badge {
+  background: #166534;
+  border-color: #4ade80;
+  color: #dcfce7;
+}
+
+.bm-diamond-btn.is-pu-ready {
+  border-color: #136f2d;
+  background: #eaf7ed;
+  color: #136f2d;
+}
+
+/* Power-Up Drawer & Targeting */
+.bm-pu-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.bm-pu-used-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  background: #fff6e5;
+  color: #9a5b00;
+  border: 1px solid #9a5b00;
+}
+
+.bm-pu-error {
+  padding: 6px 8px;
+  font-size: 11px;
+  background: #fff8f8;
+  color: #a81c1c;
+  border: 1px solid #a81c1c;
+}
+
+.bm-pu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bm-pu-item.is-disabled {
+  opacity: 0.72;
+}
+
+.bm-pu-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bm-pu-item-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bm-pu-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bm-pu-tag {
+  font-size: 9px;
+  padding: 1px 5px;
+  background: #eef2f6;
+  color: #334155;
+  border-radius: 3px;
+}
+
+.bm-pu-use-btn {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bm-pu-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #334155;
+}
+
+.bm-pu-reason {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #9a5b00;
+  font-weight: 600;
+}
+
+.bm-pu-target-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bm-pu-back-btn {
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.bm-pu-sub-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.bm-pu-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bm-pu-pick-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  text-align: left;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1b1f23;
+  cursor: pointer;
+}
+
+.bm-pu-pick-btn.is-picked {
+  border-color: #0f4c81;
+  background: #e3effa;
+  font-weight: 700;
+}
+
+.bm-pu-pick-meta {
+  font-size: 10px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.bm-pu-confirm-btn {
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Active Intel Strips (Reverse Social, Empty Vessel, GoQ, Score Sheet, Timeout, 1.5s Team) */
+.bm-intel-strip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  padding: 0 2px;
+}
+
+.bm-intel-pill {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #1e293b;
+  overflow-wrap: anywhere;
+}
+
+.bm-intel-reverse {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bm-intel-empty-vessel {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.bm-intel-goq {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.bm-intel-timeout,
+.bm-intel-onefive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.bm-intel-scoresheet {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+  padding: 3px 6px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  background: #f8fafc;
+  color: #1e293b;
+  border-radius: 4px;
+}
+
+.bm-ss-lbl {
+  font-weight: 700;
+  color: #475569;
+}
+
+.bm-ss-item {
+  white-space: nowrap;
+}
+
+.bm-cat-bar-hidden {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #7c3aed;
+}
+
+.bm-onefive-arena {
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* BUCS Play App Raw Stat Pill & Chairman Badge on Hand Cards */
+.bm-bucs-raw-pill {
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+  background: #0f4c81;
+  color: #ffffff;
+  border-radius: 3px;
+  white-space: nowrap;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.bm-chairman-badge {
+  display: inline-block;
+  padding: 1px 4px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.1;
+  background: #f59e0b;
+  color: #1c0c04;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.bm-mini-card-btn .bm-chairman-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+}
+
+/* Clash Reveal Power-Up Feedback Bar */
+.bm-clash-pu-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 2px;
+}
+
+.bm-clash-pu-pill {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.bm-pu-pill-you {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.bm-pu-pill-opp {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.bm-pu-pill-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bm-pu-pill-vk {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.bm-pu-pill-rev {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+/* Retro 8-bit overrides inside .bm-phone-styled (border-light, readable) */
+.bm-phone-styled .bm-pu-meta-row {
+  font-family: "Press Start 2P", monospace;
+  font-size: 7.5px;
+  color: #fde68a;
+}
+
+.bm-phone-styled .bm-pu-used-tag {
+  background: rgba(146, 64, 14, 0.85);
+  color: #fef3c7;
+  border-color: #fbbf24;
+  font-size: 6.5px;
+}
+
+.bm-phone-styled .bm-pu-error {
+  background: rgba(127, 29, 29, 0.9);
+  color: #fecaca;
+  border-color: #f87171;
+  font-size: 8px;
+  font-family: system-ui, sans-serif;
+}
+
+.bm-phone-styled .bm-pu-item {
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  background: rgba(254, 243, 199, 0.06);
+  padding: 6px 7px;
+}
+
+.bm-phone-styled .bm-pu-item.is-eligible {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(22, 101, 52, 0.22);
+}
+
+.bm-phone-styled .bm-pu-item-title strong {
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  color: #fef3c7;
+  line-height: 1.3;
+}
+
+.bm-phone-styled .bm-pu-tag {
+  font-family: system-ui, sans-serif;
+  font-size: 9px;
+  background: rgba(254, 243, 199, 0.14);
+  color: #fde68a;
+  border-radius: 0;
+}
+
+.bm-phone-styled .bm-pu-desc {
+  font-family: system-ui, sans-serif;
+  font-size: 10.5px;
+  color: #e5d3b3;
+}
+
+.bm-phone-styled .bm-pu-reason {
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+  color: #fbbf24;
+}
+
+.bm-phone-styled .bm-sheet-head button,
+.bm-phone-styled .bm-pu-back-btn {
+  background: #3b1d0a;
+  border: 1.5px solid #d97706;
+  border-radius: 0;
+  color: #fde68a;
+  font-family: "Press Start 2P", monospace;
+  font-size: 7px;
+  padding: 5px 7px;
+  cursor: pointer;
+}
+
+.bm-phone-styled .bm-sheet-head button:hover,
+.bm-phone-styled .bm-pu-back-btn:hover {
+  background: #5c2d12;
+  color: #fef3c7;
+}
+
+.bm-phone-styled .bm-pu-use-btn,
+.bm-phone-styled .bm-pu-confirm-btn {
+  font-family: "Press Start 2P", monospace;
+  font-size: 7px;
+  border-radius: 0;
+  padding: 5px 7px;
+}
+
+.bm-phone-styled .bm-pu-use-btn:disabled {
+  background: rgba(254, 243, 199, 0.14);
+  border: 1.5px solid rgba(253, 230, 138, 0.45);
+  color: #e5d3b3;
+  cursor: not-allowed;
+}
+
+.bm-phone-styled .bm-pu-use-btn.primary,
+.bm-phone-styled .bm-pu-confirm-btn {
+  background: #651624;
+  border: 2px solid #2b090f;
+  color: #f8d88e;
+}
+
+.bm-phone-styled .bm-pu-sub-lbl {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: #fde68a;
+}
+
+.bm-phone-styled .bm-pu-pick-btn {
+  font-family: system-ui, sans-serif;
+  background: rgba(254, 243, 199, 0.08);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  color: #fef3c7;
+  border-radius: 0;
+}
+
+.bm-phone-styled .bm-pu-pick-btn.is-picked {
+  background: rgba(217, 119, 6, 0.35);
+  border-color: #facc15;
+}
+
+.bm-phone-styled .bm-pu-pick-btn.primary {
+  background: #651624;
+  border: 2px solid #facc15;
+  color: #f8d88e;
+}
+
+.bm-phone-styled .bm-pu-pick-meta {
+  color: #fde68a;
+}
+
+.bm-phone-styled .bm-intel-strip-styled {
+  margin-top: 2px;
+  z-index: 6;
+}
+
+.bm-phone-styled .bm-intel-pill {
+  font-family: "Press Start 2P", monospace;
+  font-size: 6.5px;
+  line-height: 1.45;
+  border-radius: 0;
+  padding: 3px 5px;
+  background: rgba(24, 12, 6, 0.86);
+  color: #fef3c7;
+}
+
+.bm-phone-styled .bm-intel-reverse {
+  background: rgba(146, 64, 14, 0.9);
+  color: #fef08a;
+}
+
+.bm-phone-styled .bm-intel-empty-vessel {
+  background: rgba(76, 29, 149, 0.9);
+  color: #e9d5ff;
+}
+
+.bm-phone-styled .bm-intel-goq {
+  background: rgba(22, 101, 52, 0.9);
+  color: #dcfce7;
+}
+
+.bm-phone-styled .bm-intel-timeout,
+.bm-phone-styled .bm-intel-onefive {
+  background: rgba(101, 22, 36, 0.92);
+  color: #f8d88e;
+}
+
+.bm-phone-styled .bm-onefive-arena .bm-intel-pill {
+  font-size: 5.5px;
+  padding: 4px 6px;
+}
+
+.bm-phone-styled .bm-intel-scoresheet {
+  font-family: system-ui, sans-serif;
+  font-size: 9px;
+  background: rgba(24, 12, 6, 0.84);
+  color: #fef3c7;
+  border-radius: 0;
+  padding: 3px 5px;
+  max-height: 44px;
+  overflow-y: auto;
+}
+
+.bm-phone-styled .bm-ss-lbl {
+  color: #facc15;
+}
+
+.bm-phone-styled .bm-cat-bar-hidden {
+  background: rgba(76, 29, 149, 0.9);
+  border-color: #c084fc;
+  color: #f3e8ff;
+}
+
+.bm-phone-styled .bm-bucs-raw-pill {
+  font-family: "Press Start 2P", monospace;
+  font-size: 5px;
+  border-radius: 0;
+  background: rgba(15, 76, 129, 0.95);
+  color: #e0f2fe;
+  padding: 2px 3px;
+  top: -12px;
+}
+
+.bm-phone-styled .bm-chairman-badge {
+  font-family: "Press Start 2P", monospace;
+  font-size: 4.5px;
+  border-radius: 0;
+  background: #facc15;
+  color: #1c0c04;
+  padding: 1.5px 2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.bm-phone-styled .bm-clash-pu-pill {
+  font-family: system-ui, sans-serif;
+  font-size: 8.5px;
+  border-radius: 0;
+  background: rgba(24, 12, 6, 0.88);
+  color: #fef3c7;
+  padding: 2px 4px;
+}
+
+.bm-phone-styled .bm-pu-pill-you {
+  color: #93c5fd;
+}
+
+.bm-phone-styled .bm-pu-pill-opp {
+  color: #fca5a5;
+}
+
+.bm-phone-styled .bm-pu-pill-warn {
+  color: #fde047;
+}
+
+.bm-phone-styled .bm-pu-pill-vk {
+  color: #e9d5ff;
+}
+
+.bm-phone-styled .bm-pu-pill-rev {
+  color: #fdba74;
 }
