@@ -47,13 +47,36 @@
 - **Post-Match Deck Spin (`Blind Draft` only):** After playing a **Blind Draft** match, players may spend **Key(s)** (baseline `1 Key`, or more for higher-tier decks) to spin the exact deck they just played with and permanently claim **1 random player card** from it into their collection.
 - **Wagers:** Optional player-to-player **Key** or **card** wagers between consenting friends.
 
-## Power-Ups (Designed & Named in Stage 6)
-- Chosen after drafting decks; usable at any point in a match; must add strategy without guaranteeing an instant win.
+## Power-Ups (15 Finalised)
+### Core Rules
+- **Loadout:** Each player receives power-up(s) at match start (baseline `2` distinct power-ups chosen/dealt after drafting decks in VS Mode; tunable in `src/engine/config.js`).
+- **Usage & consumption:** Max **1 power-up per player per round**; consumed even if the round ends in a tie.
+- **Explicit timing metadata:** Every power-up declares `turnScope` (`own_pick` | `opp_pick` | `all`) and `categoryPhase` (`before_category` | `after_category` | `all`).
+- **Async WhatsApp compatibility:** Zero extra round-trips (`Timeout` cannot be counter-vetoed; `opp_pick` power-ups fire on the responder's visit after the picker has already locked the category and face-down card).
 - **Excluded:** *Next-Question Peek* (redundant because players already see the question before picking a card).
-- **Candidate shortlist (names & exact numbers TBD later):**
-  1. **Own-Team Stat Peek** — reveals your drafted cards' hidden stats for 1 round.
-  2. **Opponent Hand Peek** — reveals the opponent's remaining cards (strong endgame tool).
-  3. **Prime Form** — temporarily uses 1 card's best-ever game/season stat for 1 round.
-  4. **Winter Form** (*"Winter Soldier"* concept) — boosts stats using Nov–Feb fixture records.
-  5. **Chaos / Gamble** (*"VK"* concept) — high-risk stat modifier (e.g. double/halve or randomise).
-  6. **Distraction** (*"Vuvuzela"* concept) — cancels opponent's chemistry bonus for 1 round.
+
+### Finalised 15-Power-Up Roster
+| # | Name | `turnScope` | `categoryPhase` | Mechanic & Edge Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | **BUCS Play App** | `all` | `after_category` | Reveals the active round's exact raw stat on your own remaining hand for 1 round. |
+| 2 | **Score Sheet** | `own_pick` | `all` | Reveals the opponent's remaining card names and tiers (no stats) for 1 round; usable before or after picking category. |
+| 3 | **Vuvuzela** | `all` | `after_category` | Sets the opponent's chemistry boost to `0%` for this clash. |
+| 4 | **Timeout** | `opp_pick` | `after_category` | Opponent's locked card stays locked face-down; scraps their chosen category; deals a fresh cross-bucket 1-of-2 pair excluding the scrapped category; user picks the new category and locks their card. No counter-veto. |
+| 5 | **VK** | `all` | `after_category` | 50/50 coin flip on user's post-chemistry Battle Score (`×2` or `÷2`, respecting effective win direction, signed `goalDiffPerGame`, and `100%` cap on `winRate`/`awayWinRate`; `0` stays `0`). |
+| 6 | **Bomb Squad** | `all` | `all` | Requires ≥1 lost played card. Swaps 1 card from a **lost** round back into a chosen slot in your remaining hand (updates straight-row chemistry & Talisman aura immediately; match-only). |
+| 7 | **Reverse Social** | `own_pick` | `after_category` | Visible before opponent locks. Flips the active stat's win direction (`higher` ↔ `lower`). **`null` (N/A) wins** against any numeric value (and ties another `null`); `0` already beats `> 0` when flipped to `lower`. Chemistry boosts toward the flipped winning direction. |
+| 8 | **1.5s Team** | `all` | `all` | Replaces 1 chosen card in your hand with a fresh 1-of-2 blind draft from the club pool (no duplicate `playerId`) in that exact slot. |
+| 9 | **1 Team 1 Dream** | `all` | `after_category` | Replaces your played card's raw stat with the arithmetic mean of the rest of your full match deck (all other cards in hand + discard, excluding `null`s) before chemistry applies; played card is still discarded on decisive rounds. |
+| 10 | **Exchange Student** | `own_pick` | `all` | Swaps one of your **edge cards** (first or last slot in hand) with 1 random card from the opponent's remaining hand into each other's exact row slot. |
+| 11 | **Double Pit** | `all` | `after_category` | Requires ≥2 cards in hand. Play and discard a card while borrowing an adjacent neighbour's raw stat for the clash (neighbour stays in hand; chemistry uses the played card's slot). |
+| 12 | **Mirror Blocking** | `all` | `after_category` | Copies the opponent's played card's raw stat for this clash, deciding the round by chemistry (+ `VK` if played). |
+| 13 | **Empty Vessel** | `own_pick` | `after_category` | Hides the exact stat name from the opponent until reveal; opponent only sees the bucket (`Attack` or `Defence`). |
+| 14 | **Chairman** | `all` | `all` | Designates 1 card in your hand as a temporary Talisman for the rest of the match (`+1` chemistry to every teammate in hand sharing ≥1 Career season until played). |
+| 15 | **Game of Questions** | `opp_pick` | `after_category` | Reveals the exact active Battle Score (and chemistry tier) of the opponent's locked face-down card before you pick yours. |
+
+### Deterministic Clash Resolution Order
+`Category Phase` → `Timeout` / `Game of Questions` → Pre-Lock Hand/Info (`Chairman`, `Exchange Student`, `1.5s Team`, `Bomb Squad`, `BUCS Play App`, `Score Sheet`, `Reverse Social`, `Empty Vessel`, `Double Pit`, `1 Team 1 Dream`) → `Mirror Blocking` raw-stat copy → `Vuvuzela` (`opp chem → 0%`) → Chemistry boost (toward effective direction) → `VK` (`×2`/`÷2` flip) → Compare (`eff_lower` respects `Reverse Social`, where `null` beats numeric).
+
+### AI Power-Up Rules
+- Every AI opponent uses the **same smartest situational power-up AI** regardless of stage/difficulty.
+- **Strict no-peeking rule:** AI never inspects hidden player cards unless it legitimately plays `Score Sheet` or `Game of Questions`.

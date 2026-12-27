@@ -874,12 +874,18 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       statUnit,
     });
 
-    const interactiveAttrs = clashStatRevealed
-      ? `data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap either card for ${isMatchFinished ? "Match Summary" : "Next Round"}"`
-      : `aria-live="polite"`;
+    const interactiveAttrs = `aria-live="polite"`;
+
+    const resolveCls = clashStatRevealed
+      ? isTie
+        ? " bm-clash-resolved bm-clash-tied"
+        : youWon
+          ? " bm-clash-resolved bm-clash-you-won"
+          : " bm-clash-resolved bm-clash-opp-won"
+      : "";
 
     return `
-      <div class="bm-clash-stack bm-clash-stack-styled" ${interactiveAttrs}>
+      <div class="bm-clash-stack bm-clash-stack-styled${resolveCls}" ${interactiveAttrs}>
         ${oppCardHtml}
         ${youCardHtml}
         ${clashStatRevealed ? tieNote : ""}
@@ -1577,8 +1583,17 @@ export function mountEmbeddedMobileBattle(mountEl, {
             if (scope.pendingResultIndex === nextIdx) {
               scope.clashRevealedForIndex = nextIdx;
               onRender();
+              scope.clashRevealTimer = setTimeout(() => {
+                scope.clashRevealTimer = null;
+                if (scope.pendingResultIndex === nextIdx) {
+                  scope.pendingResultIndex = null;
+                  scope.clashRevealedForIndex = null;
+                  scope.activeSheet = null;
+                  onRender();
+                }
+              }, 3500);
             }
-          }, 1500);
+          }, 2500);
         } else {
           scope.clashRevealedForIndex = nextIdx;
         }

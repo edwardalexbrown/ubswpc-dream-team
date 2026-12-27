@@ -3346,3 +3346,421 @@ button.bm-helo-hotspot:focus-visible {
   align-self: center;
   min-width: 120px;
 }
+
+/* ============================================================================
+   Styled Battle UI — Pure-CSS Idle & Feedback Animations (.bm-phone-styled)
+   Scoped strictly to the pub-table styled battle view; Plain UI, Chalkboard,
+   Whiteboard, and src/engine/ are untouched.
+   ============================================================================ */
+
+/* 1. Rising 8-bit beer bubbles inside the pint glass on pub-table-bg.jpg */
+@keyframes bm-beer-bubbles-a {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate(1px, -12px);
+    opacity: 0.85;
+  }
+  82% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-1px, -24px);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-beer-bubbles-b {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.88;
+  }
+  55% {
+    transform: translate(-1px, -13px);
+    opacity: 0.8;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(1px, -26px);
+    opacity: 0;
+  }
+}
+
+.bm-phone.bm-phone-styled::before,
+.bm-phone.bm-phone-styled::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  border-radius: 0;
+  will-change: transform, opacity;
+}
+
+.bm-phone.bm-phone-styled::before {
+  left: 15.8%;
+  top: 39.2%;
+  width: 3px;
+  height: 3px;
+  background: #fef3c7;
+  box-shadow:
+    10px -4px 0 #fde68a,
+    20px -1px 0 #fffbeb,
+    29px -5px 0 #fef3c7;
+  animation: bm-beer-bubbles-a 2.8s steps(12, end) infinite;
+}
+
+.bm-phone.bm-phone-styled::after {
+  left: 17.4%;
+  top: 39.7%;
+  width: 2.5px;
+  height: 2.5px;
+  background: #fffbeb;
+  box-shadow:
+    9px -6px 0 #fef3c7,
+    18px -2px 0 #fde68a,
+    26px -7px 0 #fffbeb;
+  animation: bm-beer-bubbles-b 3.4s steps(14, end) -1.5s infinite;
+}
+
+/* 2. Staged card gentle idle float */
+@keyframes bm-staged-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.bm-phone-styled .bm-staged-styled-btn .cl-card-shell {
+  animation: bm-staged-float 3s ease-in-out infinite;
+}
+
+.bm-phone-styled .bm-staged-styled-btn:hover .cl-card-shell,
+.bm-phone-styled .bm-staged-styled-btn:active .cl-card-shell {
+  animation-play-state: paused;
+}
+
+/* 3. Active-turn category button pulse (preserves maroon bevel inset shadows) */
+@keyframes bm-cat-pulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 2px 0 #9b3648,
+      inset 2px 0 0 #822637,
+      inset -2px 0 0 #4d101b,
+      inset 0 -3px 0 #440d17,
+      0 4px 0 rgba(20, 6, 4, 0.72),
+      0 6px 12px rgba(0, 0, 0, 0.45);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 0 #b24357,
+      inset 2px 0 0 #942e40,
+      inset -2px 0 0 #4d101b,
+      inset 0 -3px 0 #440d17,
+      0 4px 0 rgba(20, 6, 4, 0.72),
+      0 0 12px rgba(250, 204, 21, 0.55);
+  }
+}
+
+.bm-phone-styled .bm-cat-btn {
+  animation: bm-cat-pulse 2.4s ease-in-out infinite;
+}
+
+.bm-phone-styled .bm-cat-btn:hover,
+.bm-phone-styled .bm-cat-btn:active {
+  animation: none;
+}
+
+/* 4. Opponent locked-card subtle cue */
+@keyframes bm-opp-locked-pulse {
+  0%, 100% {
+    transform: translateY(12px);
+    box-shadow:
+      inset 0 0 0 2px #f5d0a9,
+      0 2px 0 #1a0b04,
+      4px 7px 0 rgba(12, 5, 2, 0.8),
+      4px 10px 12px rgba(0, 0, 0, 0.48);
+  }
+  50% {
+    transform: translateY(10px);
+    box-shadow:
+      inset 0 0 0 2px #fde68a,
+      0 2px 0 #1a0b04,
+      4px 8px 0 rgba(12, 5, 2, 0.8),
+      0 0 10px rgba(251, 191, 36, 0.55);
+  }
+}
+
+.bm-phone-styled .bm-opp-card-locked {
+  animation: bm-opp-locked-pulse 2.2s ease-in-out infinite;
+}
+
+/* 5. Hand card smooth lift/hover transition & gentle float when selected */
+@keyframes bm-hand-selected-float {
+  0%, 100% {
+    transform: translateY(-12px) scale(1.03) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-15px) scale(1.03) rotate(0deg);
+  }
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn {
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-shell {
+  transition: filter 0.16s ease;
+}
+
+.bm-phone-styled .bm-mini-card-btn.is-selected:not(.is-dragging) {
+  animation: bm-hand-selected-float 2.4s ease-in-out infinite;
+}
+
+/* 6. HELO pot Power-Up hotspot subtle periodic glint */
+@keyframes bm-helo-glint {
+  0%, 65%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0), 0 0 0 rgba(250, 204, 21, 0);
+  }
+  80% {
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55), 0 0 10px rgba(250, 204, 21, 0.35);
+  }
+}
+
+.bm-phone-styled .bm-helo-hotspot {
+  animation: bm-helo-glint 4.2s ease-in-out infinite;
+}
+
+.bm-phone-styled button.bm-helo-hotspot:hover:not(:disabled),
+.bm-phone-styled button.bm-helo-hotspot:focus-visible {
+  animation: none;
+}
+
+/* 7. Clash reveal pop-in & winning score pulse */
+@keyframes bm-clash-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bm-clash-win-pulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.2);
+  }
+}
+
+.bm-phone-styled .bm-clash-card-wrap {
+  animation: bm-clash-pop 0.22s ease-out both;
+}
+
+.bm-phone-styled .bm-clash-card-wrap:nth-child(2) {
+  animation-delay: 0.06s;
+}
+
+.bm-phone-styled .bm-clash-win .bm-clash-stat-score {
+  display: inline-block;
+  animation: bm-clash-win-pulse 1.8s ease-in-out infinite;
+}
+
+/* 7b. Clash strike-through & vertical losing-card split (+ tie bump) */
+.bm-phone-styled .bm-clash-resolved .bm-clash-card-wrap {
+  animation: none;
+}
+
+.bm-phone-styled .bm-clash-you-won {
+  --bm-split-y: -14px;
+}
+
+.bm-phone-styled .bm-clash-opp-won {
+  --bm-split-y: 14px;
+}
+
+.bm-phone-styled .bm-clash-splittable {
+  position: relative;
+  z-index: 4;
+}
+
+.bm-phone-styled .bm-clash-split-half {
+  will-change: transform, opacity;
+}
+
+.bm-phone-styled .bm-clash-split-left {
+  clip-path: inset(0 50% 0 0);
+  -webkit-clip-path: inset(0 50% 0 0);
+}
+
+.bm-phone-styled .bm-clash-split-right {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 50%);
+  -webkit-clip-path: inset(0 0 0 50%);
+  pointer-events: none;
+}
+
+@keyframes bm-clash-shoot-up {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  15% {
+    transform: translateY(10px) scale(0.97);
+  }
+  42%, 54% {
+    transform: translateY(-108%) scale(1.06);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bm-clash-shoot-down {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  15% {
+    transform: translateY(-10px) scale(0.97);
+  }
+  42%, 54% {
+    transform: translateY(108%) scale(1.06);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bm-clash-split-left-fly {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-55%, var(--bm-split-y, -12px)) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-clash-split-right-fly {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(55%, var(--bm-split-y, -12px)) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-clash-tie-top {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(18px) scale(1.02);
+  }
+  70% {
+    transform: translateY(-6px) scale(1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bm-clash-tie-bot {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-18px) scale(1.02);
+  }
+  70% {
+    transform: translateY(6px) scale(1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.bm-phone-styled .bm-clash-you-won .bm-clash-win {
+  position: relative;
+  z-index: 8;
+  animation: bm-clash-shoot-up 1.44s ease-in-out 1.2s both;
+}
+
+.bm-phone-styled .bm-clash-opp-won .bm-clash-win {
+  position: relative;
+  z-index: 8;
+  animation: bm-clash-shoot-down 1.44s ease-in-out 1.2s both;
+}
+
+.bm-phone-styled .bm-clash-resolved .bm-clash-split-left {
+  animation: bm-clash-split-left-fly 1.04s ease-out 1.56s forwards;
+}
+
+.bm-phone-styled .bm-clash-resolved .bm-clash-split-right {
+  animation: bm-clash-split-right-fly 1.04s ease-out 1.56s forwards;
+}
+
+.bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(1) {
+  animation: bm-clash-tie-top 1.0s ease-in-out 1.2s both;
+}
+
+.bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(2) {
+  animation: bm-clash-tie-bot 1.0s ease-in-out 1.2s both;
+}
+
+/* 8. Accessibility: honor OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .bm-phone.bm-phone-styled::before,
+  .bm-phone.bm-phone-styled::after {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .bm-phone-styled .bm-staged-styled-btn .cl-card-shell,
+  .bm-phone-styled .bm-cat-btn,
+  .bm-phone-styled .bm-opp-card-locked,
+  .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn,
+  .bm-phone-styled .bm-hand-grid-styled .bm-mini-shell,
+  .bm-phone-styled .bm-mini-card-btn.is-selected,
+  .bm-phone-styled .bm-helo-hotspot,
+  .bm-phone-styled .bm-clash-card-wrap,
+  .bm-phone-styled .bm-clash-win .bm-clash-stat-score,
+  .bm-phone-styled .bm-clash-you-won .bm-clash-win,
+  .bm-phone-styled .bm-clash-opp-won .bm-clash-win,
+  .bm-phone-styled .bm-clash-resolved .bm-clash-split-left,
+  .bm-phone-styled .bm-clash-resolved .bm-clash-split-right,
+  .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .bm-phone-styled .bm-clash-split-right {
+    display: none !important;
+  }
+
+  .bm-phone-styled .bm-clash-split-left {
+    clip-path: none !important;
+    -webkit-clip-path: none !important;
+    opacity: 1 !important;
+  }
+}

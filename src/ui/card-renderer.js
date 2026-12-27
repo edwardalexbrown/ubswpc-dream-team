@@ -1350,8 +1350,7 @@ export function renderClashCardHtml(card, opts, {
       : `${fmtStat(battleScore)}${statUnit}`;
   const metaTxt = [card.season, card.team, card.isGK ? "GK" : ""].filter(Boolean).join(" · ");
 
-  return `
-    <div class="bm-clash-card-wrap ${outcomeCls}" data-card-id="${esc(card.id)}" data-card-tier="${esc(card.tier || "")}">
+  const buildShellHtml = () => `
       <div class="cl-card-shell cl-shell-theme-${theme} cl-shell-frame-${frame} bm-clash-shell" style="${colorStyle}">
         <div
           class="cl-card bm-clash-card cl-theme-${theme} cl-typo-${typography} ${patClass} ${fxClass} ${padTopCut} ${padBotCut}"
@@ -1374,6 +1373,17 @@ export function renderClashCardHtml(card, opts, {
           ` : ""}
         </div>
       </div>
+  `;
+
+  const isSplittable = revealStat && outcome === "lose";
+  const wrapCls = `bm-clash-card-wrap ${outcomeCls}${isSplittable ? " bm-clash-splittable" : ""}`;
+  const innerHtml = isSplittable
+    ? `<div class="bm-clash-split-half bm-clash-split-left">${buildShellHtml()}</div><div class="bm-clash-split-half bm-clash-split-right" aria-hidden="true">${buildShellHtml()}</div>`
+    : buildShellHtml();
+
+  return `
+    <div class="${wrapCls}" data-card-id="${esc(card.id)}" data-card-tier="${esc(card.tier || "")}">
+      ${innerHtml}
     </div>
   `;
 }

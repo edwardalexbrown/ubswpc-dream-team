@@ -5,6 +5,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
 ## Campaign A: Monthly Calendar Campaign (Draft / Roguelike)
 - **Match format:** **Best of 7** Vs-style games.
   - Uses the same **Snake + Neutral Decider** 1-of-2 category selection (`A, B, B, A, B, A, Auto`), creating a natural AI difficulty curve: early ladder opponents pick randomly between their 2 categories, while late/boss squads pick the category that best favours their own remaining hand (no peeking at the player's cards).
+- **Power-Ups (All Campaigns):** In every Campaign match (**A, B, and C**), both the player and the AI opponent start each game with power-up(s) from the 15-power-up roster (`docs/02-vs-mode.md`). Every AI opponent uses the same smartest situational power-up AI regardless of stage/difficulty (strict no-peeking rule: AI only sees hidden player cards if it legitimately plays `Score Sheet` or `Game of Questions`).
 - **Loss rule:** **Sudden-death** — losing a match ends the monthly run immediately.
 - **Starting squad:**
   - **Pick #1 (Mandatory GK):** The first of the 7 starters is always a **`1 of 2` Goalkeeper** pick (`isGK === true`). The goalkeeper slot is **locked** and **cannot be subbed out** (blocked from pre-match bench swaps, mid-match tactical subs, Wednesday Social removal, and non-GK replacements).
@@ -41,7 +42,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - **Deferred (`[TBD]` — do not implement in Stage 2):**
     - Upgrade a player into an **`Immortal`** card.
     - Designate a player as **`Talisman`**.
-    - **Match Power-Up** — buy a single-use power-up for upcoming tough fixtures *(Stage 6)*.
+    - **Match Power-Up** — buy an extra or chosen power-up from the 15 finalised power-ups (`docs/02-vs-mode.md`) for upcoming tough fixtures *(implementation deferred to the Power-Ups Spoke)*.
 - **Opponents & ladder:**
   - Specific real historic Bristol match-day lineups (`campaignMatches` in `data/cards.json`, e.g. `24-25 Men's 1s vs Bath Open 1`, `22-23 Women's 2s vs Aberystwyth Women's 1`), drawing 7 random players from that exact game's sheet per run (stats extrapolated across career). Every opponent starting 7 is guaranteed a real match-sheet GK (drawn from the `194/204` GK-covered sheets; `10` missing-GK games excluded).
   - **Cross-era guarantee:** Every 6-match ladder draws 1 real match from each of 6 escalating difficulty stages across **6 strictly distinct seasons** (including `26-27` so `Men`, `Women`, and `Mixed` all avoid same-year repeats); Stages 1–2 use `Career` cards, Stages 3–4 upgrade eligible players to matching-season `Prime`, and Stages 5–6 upgrade to `EUSA` / `Talisman` / `Prime`.
