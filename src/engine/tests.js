@@ -28,15 +28,18 @@ import {
   POWERUP_CATALOG,
   POWERUP_IDS,
   getPowerUpDef,
+  dealPowerUpOffers,
   dealMatchPowerUps,
   canActivatePowerUp,
   applyVkFlip,
   isCategoryHiddenFrom,
+  chooseAiPowerUpDraft,
   chooseAiPowerUpDecision,
   indexCards,
   createMatch,
   setDeckOrder,
   lockDeckOrder,
+  choosePowerUp,
   chooseCategory,
   playCard,
   chooseCategoryAndPlayCard,
@@ -64,6 +67,7 @@ import {
   startCampaignAMatch,
   setCampaignADeckOrder,
   lockCampaignADeckOrder,
+  chooseCampaignAPowerUp,
   swapCampaignAArrangeBench,
   chooseCampaignACategory,
   useCampaignATacticalSub,
@@ -85,11 +89,15 @@ import {
   createCampaignBRun,
   autoDraftCampaignB,
   startCampaignBMatch,
+  lockCampaignBDeckOrder,
+  chooseCampaignBPowerUp,
   advanceCampaignBFromPostMatch,
   devAutoWinCampaignBMatch,
   evaluateDailyReward,
   startDailyChallenge,
   autoDraftDailyChallenge,
+  lockDailyDeckOrder,
+  chooseDailyPowerUp,
   devFinishDailyWithScore,
   buildCollectionBinder,
   resolveSeasonSlotCard,
@@ -800,6 +808,13 @@ export function runEngineTests(cardsData, chemistryData) {
             if (match.phase === "arrange_deck" && !match.arrangeLocks?.B) {
               match = stepAiTurn(match, "B", cardsData, chemistryData, "random");
             }
+          } else if (match.phase === "choose_powerup") {
+            if (!match.powerUpPicks?.A) {
+              match = stepAiTurn(match, "A", cardsData, chemistryData, "club_knowledge");
+            }
+            if (match.phase === "choose_powerup" && !match.powerUpPicks?.B) {
+              match = stepAiTurn(match, "B", cardsData, chemistryData, "random");
+            }
           } else if (match.phase === "choose_category") {
             const picker = match.currentRound.picker;
             match = stepAiTurn(match, picker, cardsData, chemistryData, "club_knowledge");
@@ -1215,6 +1230,9 @@ export function runEngineTests(cardsData, chemistryData) {
       [reordered[0], reordered[3]] = [reordered[3], reordered[0]];
       run = setCampaignADeckOrder(run, reordered);
       run = lockCampaignADeckOrder(run, cardsData, chemistryData);
+      if (run.activeMatch.phase === "choose_powerup") {
+        run = chooseCampaignAPowerUp(run, run.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+      }
       assert(run.activeMatch.handA[3] === gkId, "Reordered GK must sit at index 3");
 
       // Advance to select_cards so the round question is revealed
@@ -1382,6 +1400,9 @@ export function runEngineTests(cardsData, chemistryData) {
       if (weakRun.activeMatch.phase === "arrange_deck") {
         weakRun = lockCampaignADeckOrder(weakRun, cardsData, chemistryData);
       }
+      if (weakRun.activeMatch.phase === "choose_powerup") {
+        weakRun = chooseCampaignAPowerUp(weakRun, weakRun.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+      }
       // Play intentionally worst cards
       let guard = 0;
       while (weakRun.phase === "in_match" && guard < 30) {
@@ -1546,6 +1567,9 @@ export function runEngineTests(cardsData, chemistryData) {
           if (sim.phase === "arrange_deck") {
             if (!sim.arrangeLocks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
             if (sim.phase === "arrange_deck" && !sim.arrangeLocks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, diff);
+          } else if (sim.phase === "choose_powerup") {
+            if (!sim.powerUpPicks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
+            if (sim.phase === "choose_powerup" && !sim.powerUpPicks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, diff);
           } else if (sim.phase === "choose_category") {
             sim = stepAiTurn(sim, sim.currentRound.picker, cardsData, chemistryData, diff);
           } else if (sim.phase === "select_cards") {
@@ -1647,6 +1671,9 @@ export function runEngineTests(cardsData, chemistryData) {
         if (cur.activeMatch.phase === "arrange_deck") {
           cur = lockCampaignADeckOrder(cur, cardsData, chemistryData);
         }
+        if (cur.activeMatch.phase === "choose_powerup") {
+          cur = chooseCampaignAPowerUp(cur, cur.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+        }
         let guard = 0;
         while (cur.phase === "in_match" && guard < 30) {
           guard += 1;
@@ -1716,9 +1743,13 @@ export function runEngineTests(cardsData, chemistryData) {
       }
       assert(blockedReorderAfterLock, "Locked player cannot reorder");
 
-      // AI stepAiTurn optimizes and locks B, transitioning into Round 1
+      // AI stepAiTurn optimizes and locks B, transitioning into pre-game choose_powerup
       match = stepAiTurn(match, "B", cardsData, chemistryData, "club_knowledge");
-      assert(match.phase === "choose_category" && match.currentRound?.roundNumber === 1, "Both locks must transition to Round 1 choose_category");
+      assert(match.phase === "choose_powerup" && match.currentRound === null, "Both locks must transition to choose_powerup before Round 1");
+      assert(match.powerUpOffers.A.length === 2 && match.powerUpOffers.B.length === 2, "Both players offered 2 power-ups");
+      match = choosePowerUp(match, "A", match.powerUpOffers.A[0], cardsData, chemistryData);
+      match = stepAiTurn(match, "B", cardsData, chemistryData, "club_knowledge");
+      assert(match.phase === "choose_category" && match.currentRound?.roundNumber === 1, "Both power-up picks must transition to Round 1 choose_category");
       assert(match.currentRound.categoryOptions.length === 2, "Round 1 category options drawn after both locks");
 
       // Verify optimizeDeckOrder on a 7-card deck & synthetic 5-card exact optimum
@@ -1928,6 +1959,10 @@ export function runEngineTests(cardsData, chemistryData) {
       let m = createMatch({ deckA, deckB, deckSize: 5, cardsData: synthCards, chemistry: {}, firstPicker: "A", seed: 1 });
       m = lockDeckOrder(m, "A", synthCards, {});
       m = lockDeckOrder(m, "B", synthCards, {});
+      if (m.phase === "choose_powerup") {
+        m = choosePowerUp(m, "A", m.powerUpOffers.A[0], synthCards, {});
+        m = choosePowerUp(m, "B", m.powerUpOffers.B[0], synthCards, {});
+      }
       const cat1 = Object.values(m.currentRound).find((v) => Array.isArray(v))[0];
       m = chooseCategoryAndPlayCard(m, "A", cat1, debutCard.id, synthCards, {});
       m = playCard(m, "B", normalCard.id, synthCards, {});
@@ -2876,19 +2911,31 @@ export function runEngineTests(cardsData, chemistryData) {
       let cA = createCampaignARun({ pool: "Open", cardsData, chemistryData, seed: 301 });
       cA = autoDraftCampaignA(cA, cardsData);
       cA = startCampaignAMatch(cA, cardsData, chemistryData);
-      assert(cA.activeMatch.powerUps.A.length === 2 && cA.activeMatch.powerUps.B.length === 2, "Campaign A must deal power-ups to both A and B");
+      assert(cA.activeMatch.powerUpOffers.A.length === 2 && cA.activeMatch.powerUpOffers.B.length === 2, "Campaign A must offer 2 power-ups to both A and B");
+      cA = lockCampaignADeckOrder(cA, cardsData, chemistryData);
+      assert(cA.activeMatch.phase === "choose_powerup" && !cA.activeMatch.powerUpPicks.A && Boolean(cA.activeMatch.powerUpPicks.B), "Campaign A waits for A's 1-of-2 power-up pick after AI picks");
+      cA = chooseCampaignAPowerUp(cA, cA.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+      assert(cA.activeMatch.powerUps.A.length === 1 && cA.activeMatch.powerUps.B.length === 1, "Campaign A grants 1 power-up per side");
 
       // Campaign B parity
       const allIds = cards.map((c) => c.id);
       let cB = createCampaignBRun({ ownedCardIds: allIds, pool: "Mixed", cardsData, chemistryData, seed: 302 });
       cB = autoDraftCampaignB(cB, cardsData);
       cB = startCampaignBMatch(cB, cardsData, chemistryData);
-      assert(cB.activeMatch.powerUps.A.length === 2 && cB.activeMatch.powerUps.B.length === 2, "Campaign B must deal power-ups to both A and B");
+      assert(cB.activeMatch.powerUpOffers.A.length === 2 && cB.activeMatch.powerUpOffers.B.length === 2, "Campaign B must offer 2 power-ups to both A and B");
+      cB = lockCampaignBDeckOrder(cB, cardsData, chemistryData);
+      assert(cB.activeMatch.phase === "choose_powerup" && !cB.activeMatch.powerUpPicks.A && Boolean(cB.activeMatch.powerUpPicks.B), "Campaign B waits for A's 1-of-2 power-up pick");
+      cB = chooseCampaignBPowerUp(cB, cB.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+      assert(cB.activeMatch.powerUps.A.length === 1 && cB.activeMatch.powerUps.B.length === 1, "Campaign B grants 1 power-up per side");
 
       // Campaign C parity
       const startedC = startDailyChallenge({ dayKey: "2026-12-27", dailyClaims: {}, cardsData, chemistryData });
-      const cC = autoDraftDailyChallenge(startedC.run, cardsData, chemistryData);
-      assert(cC.activeMatch.powerUps.A.length === 2 && cC.activeMatch.powerUps.B.length === 2, "Campaign C must deal power-ups to both A and B");
+      let cC = autoDraftDailyChallenge(startedC.run, cardsData, chemistryData);
+      assert(cC.activeMatch.powerUpOffers.A.length === 2 && cC.activeMatch.powerUpOffers.B.length === 2, "Campaign C must offer 2 power-ups to both A and B");
+      cC = lockDailyDeckOrder(cC, cardsData, chemistryData);
+      assert(cC.activeMatch.phase === "choose_powerup" && !cC.activeMatch.powerUpPicks.A && Boolean(cC.activeMatch.powerUpPicks.B), "Campaign C waits for A's 1-of-2 power-up pick");
+      cC = chooseDailyPowerUp(cC, cC.activeMatch.powerUpOffers.A[0], cardsData, chemistryData);
+      assert(cC.activeMatch.powerUps.A.length === 1 && cC.activeMatch.powerUps.B.length === 1, "Campaign C grants 1 power-up per side");
 
       // Strict AI no-peeking invariance across completely different hidden opponent hands AND under Empty Vessel
       const dA1 = autoDraftDeck({ cards, pool: "Open", deckSize: 7, seed: 4401 });
@@ -2933,6 +2980,9 @@ export function runEngineTests(cardsData, chemistryData) {
         if (sim.phase === "arrange_deck") {
           if (!sim.arrangeLocks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
           if (sim.phase === "arrange_deck" && !sim.arrangeLocks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, "campaign_hard");
+        } else if (sim.phase === "choose_powerup") {
+          if (!sim.powerUpPicks?.A) sim = stepAiTurn(sim, "A", cardsData, chemistryData, "club_knowledge");
+          if (sim.phase === "choose_powerup" && !sim.powerUpPicks?.B) sim = stepAiTurn(sim, "B", cardsData, chemistryData, "campaign_hard");
         } else if (sim.phase === "choose_category") {
           sim = stepAiTurn(sim, sim.currentRound.picker, cardsData, chemistryData, "campaign_hard");
         } else if (sim.phase === "select_cards") {
@@ -2943,6 +2993,78 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(sim.winner === "A" || sim.winner === "B", "Power-Up AI match must terminate decisively");
 
       return "Campaign A/B/C parity, AI no-peek invariance (incl. Empty Vessel), and full AI sim verified";
+    })
+  );
+
+  // 45. Power-Ups: Pre-game 1-of-2 draft config, hiding, guards, and AI no-peek draft
+  results.push(
+    runTestCase("Power-Ups pre-game 1-of-2 draft (config, hiding, guards, AI no-peek)", () => {
+      assert(DEFAULT_CONFIG.powerUps.offerSize === 2, "DEFAULT_CONFIG.powerUps.offerSize must be 2");
+      assert(DEFAULT_CONFIG.powerUps.loadoutSize === 1, "DEFAULT_CONFIG.powerUps.loadoutSize must be 1");
+
+      const dealtOffers = dealPowerUpOffers({ offerSize: 2, rngState: 123 });
+      assert(dealtOffers.offers.A.length === 2 && dealtOffers.offers.A[0] !== dealtOffers.offers.A[1], "Offers A must be 2 distinct power-ups");
+      assert(dealtOffers.offers.B.length === 2 && dealtOffers.offers.B[0] !== dealtOffers.offers.B[1], "Offers B must be 2 distinct power-ups");
+
+      const dA1 = autoDraftDeck({ cards, pool: "Open", deckSize: 5, seed: 4501 });
+      const dA2 = autoDraftDeck({ cards, pool: "Female", deckSize: 5, seed: 4502 });
+      const dB = autoDraftDeck({ cards, pool: "Open", deckSize: 5, seed: 4503 });
+
+      let m1 = createMatch({
+        mode: "blind_draft", deckSize: 5, pool: "Mixed", deckA: dA1.deckIds, deckB: dB.deckIds,
+        cardsData, chemistry: chemistryData, seed: 4510,
+      });
+      let m2 = createMatch({
+        mode: "blind_draft", deckSize: 5, pool: "Mixed", deckA: dA2.deckIds, deckB: dB.deckIds,
+        cardsData, chemistry: chemistryData, seed: 4510,
+      });
+
+      m1 = lockDeckOrder(m1, "A", cardsData, chemistryData);
+      m1 = lockDeckOrder(m1, "B", cardsData, chemistryData);
+      m2 = lockDeckOrder(m2, "A", cardsData, chemistryData);
+      m2 = lockDeckOrder(m2, "B", cardsData, chemistryData);
+      assert(m1.phase === "choose_powerup" && m1.currentRound === null, "Must enter choose_powerup before Round 1");
+
+      // Public view must hide opponent offers & picks
+      const pubA = getPublicMatchView(m1, "A", cardsData, chemistryData);
+      assert(pubA.ownPowerUpOffers.length === 2, "Viewer A sees own 2 power-up offers");
+      assert(pubA.opponentPowerUpOffers === null, "Viewer A must NOT see opponent offers");
+      assert(pubA.opponentPowerUpPicked === false, "Viewer A sees opponent has not picked yet");
+
+      // Reject non-offered power-up ID
+      const notOffered = POWERUP_IDS.find((id) => !m1.powerUpOffers.A.includes(id));
+      let rejectedBad = false;
+      try {
+        choosePowerUp(m1, "A", notOffered, cardsData, chemistryData);
+      } catch (_e) {
+        rejectedBad = true;
+      }
+      assert(rejectedBad, "Non-offered power-up must be rejected");
+
+      // AI draft invariance (strict no-peek across completely different player hands)
+      const aiPick1 = chooseAiPowerUpDraft(m1, "B", cardsData, chemistryData);
+      const aiPick2 = chooseAiPowerUpDraft(m2, "B", cardsData, chemistryData);
+      assert(aiPick1 === aiPick2 && m1.powerUpOffers.B.includes(aiPick1), "AI pre-game power-up draft must NOT peek at player hand");
+
+      // Pick A -> still choose_powerup; double-pick rejected
+      m1 = choosePowerUp(m1, "A", m1.powerUpOffers.A[0], cardsData, chemistryData);
+      assert(m1.phase === "choose_powerup", "Wait for B pick before Round 1");
+      let rejectedDouble = false;
+      try {
+        choosePowerUp(m1, "A", m1.powerUpOffers.A[1], cardsData, chemistryData);
+      } catch (_e) {
+        rejectedDouble = true;
+      }
+      assert(rejectedDouble, "Double power-up pick must be rejected");
+      assert(getPublicMatchView(m1, "B", cardsData, chemistryData).opponentPowerUpPicked === true, "B sees A has picked");
+
+      // Pick B via AI -> transitions cleanly to Round 1 with exactly 1 power-up each
+      m1 = stepAiTurn(m1, "B", cardsData, chemistryData, "campaign_hard");
+      assert(m1.phase === "choose_category" && m1.currentRound?.roundNumber === 1, "Both picks start Round 1");
+      assert(m1.powerUps.A.length === 1 && m1.powerUps.B.length === 1, "Each player gets exactly 1 power-up per match");
+      assert(m1.powerUps.B[0] === aiPick1, "AI picked its deterministic no-peek choice");
+
+      return "Pre-game 1-of-2 power-up draft config, hiding, guards, and AI no-peek verified";
     })
   );
 

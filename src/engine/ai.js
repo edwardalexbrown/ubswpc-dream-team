@@ -15,6 +15,7 @@ import {
   indexCards,
   setDeckOrder,
   lockDeckOrder,
+  choosePowerUp,
   chooseCategory,
   playCard,
   activatePowerUp,
@@ -24,6 +25,7 @@ import {
 import {
   isCategoryHiddenFrom,
   getEffectiveDirection,
+  chooseAiPowerUpDraft,
   chooseAiPowerUpDecision,
   chooseAiTimeoutCategory,
   chooseAiOneFivePick,
@@ -334,6 +336,11 @@ export function stepAiTurn(state, aiSide, cardsData, chemistry, difficulty = "cl
       next = setDeckOrder(next, aiSide, optimized.orderedCardIds);
     }
     return lockDeckOrder(next, aiSide, cardsData, chemistry);
+  }
+
+  if (state.phase === "choose_powerup" && !state.powerUpPicks?.[aiSide]) {
+    const pickedId = chooseAiPowerUpDraft(state, aiSide, cardsData, chemistry);
+    return choosePowerUp(state, aiSide, pickedId, cardsData, chemistry);
   }
 
   if (!state.currentRound) {

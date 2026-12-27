@@ -38,7 +38,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   runLinks: Object.freeze({}),
   powerUps: Object.freeze({
     enabled: true,
-    loadoutSize: 2,
+    offerSize: 2,
+    loadoutSize: 1,
     maxPerPlayerPerRound: 1,
     vkMultiplier: 2,
     vkDivisor: 2,

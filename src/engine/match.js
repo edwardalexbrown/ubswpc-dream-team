@@ -15,6 +15,7 @@ import {
 import { drawCrossBucketOptions, drawAutoCategory } from "./categories.js";
 import { sanitizeCard } from "./draft.js";
 import {
+  dealPowerUpOffers,
   dealMatchPowerUps,
   canActivatePowerUp,
   isCategoryHiddenFrom,
@@ -180,6 +181,7 @@ export function createMatch({
   maxTacticalSubsA = 0,
   lockedHandCardIdsA = [],
   skipArrange = false,
+  skipPowerUpDraft = skipArrange,
   cardsData,
   chemistry,
   seed,
@@ -216,38 +218,67 @@ export function createMatch({
   const handACards = deckA.map((id) => getCardOrThrow(cardsById, id));
   const handBCards = deckB.map((id) => getCardOrThrow(cardsById, id));
   const initialRng = normalizeSeed(seed);
-  // Derive power-up dealing seed so existing seeded round RNG stays backwards-compatible
+  // Derive power-up offer dealing seed so existing seeded round RNG stays backwards-compatible
   let initialPowerUps;
+  let powerUpOffers = { A: [], B: [] };
+  let powerUpPicks = { A: null, B: null };
+  let powerUpDraftPending = false;
+  const targetLoadoutSize = Math.max(0, Math.floor(Number(config.powerUps?.loadoutSize ?? 1)));
+  const offerSize = Math.max(targetLoadoutSize, Math.floor(Number(config.powerUps?.offerSize ?? 2)));
+
   if (powerUps && typeof powerUps === "object") {
     initialPowerUps = {
       A: Array.isArray(powerUps.A) ? [...powerUps.A] : [],
       B: Array.isArray(powerUps.B) ? [...powerUps.B] : [],
     };
-  } else if (config.powerUps?.enabled && (config.powerUps?.loadoutSize || 0) > 0) {
+    powerUpPicks = {
+      A: initialPowerUps.A[0] || null,
+      B: initialPowerUps.B[0] || null,
+    };
+    powerUpDraftPending = false;
+  } else if (config.powerUps?.enabled && targetLoadoutSize > 0) {
     const dealSeed = (initialRng ^ 0x9e3779b9) >>> 0;
-    initialPowerUps = dealMatchPowerUps({
-      loadoutSize: config.powerUps.loadoutSize,
+    const dealtOffers = dealPowerUpOffers({
+      offerSize,
       rngState: dealSeed,
-    }).powerUps;
+    });
+    powerUpOffers = dealtOffers.offers;
+    if (skipPowerUpDraft) {
+      initialPowerUps = {
+        A: powerUpOffers.A.slice(0, targetLoadoutSize),
+        B: powerUpOffers.B.slice(0, targetLoadoutSize),
+      };
+      powerUpPicks = {
+        A: initialPowerUps.A[0] || null,
+        B: initialPowerUps.B[0] || null,
+      };
+      powerUpDraftPending = false;
+    } else {
+      initialPowerUps = { A: [], B: [] };
+      powerUpPicks = { A: null, B: null };
+      powerUpDraftPending = true;
+    }
   } else {
     initialPowerUps = { A: [], B: [] };
   }
 
-  const roundSetup = skipArrange
-    ? prepareNextRound({
-        resolvedRoundNumber: 1,
-        attemptNumber: 1,
-        snakeSchedule,
-        handACards,
-        handBCards,
-        statMeta,
-        chemistry,
-        usedCategories: [],
-        lastCategory: null,
-        rngState: initialRng,
-        config,
-      })
-    : { phase: "arrange_deck", rngState: initialRng, currentRound: null };
+  const roundSetup = !skipArrange
+    ? { phase: "arrange_deck", rngState: initialRng, currentRound: null }
+    : powerUpDraftPending
+      ? { phase: "choose_powerup", rngState: initialRng, currentRound: null }
+      : prepareNextRound({
+          resolvedRoundNumber: 1,
+          attemptNumber: 1,
+          snakeSchedule,
+          handACards,
+          handBCards,
+          statMeta,
+          chemistry,
+          usedCategories: [],
+          lastCategory: null,
+          rngState: initialRng,
+          config,
+        });
 
   return {
     mode,
@@ -278,6 +309,9 @@ export function createMatch({
     lastCategory: null,
     history: [],
     powerUps: initialPowerUps,
+    powerUpOffers,
+    powerUpPicks,
+    powerUpDraftPending,
     chairmanCardIds: { A: [], B: [] },
     lostCards: { A: [], B: [] },
     config,
@@ -347,6 +381,15 @@ export function lockDeckOrder(state, player, cardsData, chemistry) {
     };
   }
 
+  if (state.powerUpDraftPending && (!state.powerUpPicks?.A || !state.powerUpPicks?.B)) {
+    return {
+      ...state,
+      arrangeLocks: nextLocks,
+      phase: "choose_powerup",
+      currentRound: null,
+    };
+  }
+
   const { cardsById, statMeta } = indexCards(cardsData);
   const handACards = state.handA.map((id) => getCardOrThrow(cardsById, id));
   const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
@@ -367,6 +410,70 @@ export function lockDeckOrder(state, player, cardsData, chemistry) {
   return {
     ...state,
     arrangeLocks: nextLocks,
+    phase: roundSetup.phase,
+    rngState: roundSetup.rngState,
+    currentRound: roundSetup.currentRound,
+  };
+}
+
+/**
+ * Choose 1 of the offered pre-game power-ups during `"choose_powerup"`.
+ * Once both A and B pick, Round 1's category options (or auto-category) are drawn and battle begins.
+ */
+export function choosePowerUp(state, player, powerUpId, cardsData, chemistry) {
+  if (state.phase !== "choose_powerup") {
+    throw new Error(`Cannot choose power-up in phase "${state.phase}"`);
+  }
+  if (player !== "A" && player !== "B") {
+    throw new Error(`Invalid player "${player}"`);
+  }
+  if (state.powerUpPicks?.[player]) {
+    throw new Error(`Player ${player} has already chosen a power-up`);
+  }
+  const offers = state.powerUpOffers?.[player] || [];
+  if (!offers.includes(powerUpId)) {
+    throw new Error(`Power-up "${powerUpId}" was not offered to Player ${player}`);
+  }
+
+  const nextPicks = {
+    ...(state.powerUpPicks || { A: null, B: null }),
+    [player]: powerUpId,
+  };
+  const nextPowerUps = {
+    ...(state.powerUps || { A: [], B: [] }),
+    [player]: [powerUpId],
+  };
+
+  if (!nextPicks.A || !nextPicks.B) {
+    return {
+      ...state,
+      powerUpPicks: nextPicks,
+      powerUps: nextPowerUps,
+    };
+  }
+
+  const { cardsById, statMeta } = indexCards(cardsData);
+  const handACards = state.handA.map((id) => getCardOrThrow(cardsById, id));
+  const handBCards = state.handB.map((id) => getCardOrThrow(cardsById, id));
+  const roundSetup = prepareNextRound({
+    resolvedRoundNumber: state.resolvedRoundNumber,
+    attemptNumber: state.attemptNumber,
+    snakeSchedule: state.snakeSchedule,
+    handACards,
+    handBCards,
+    statMeta,
+    chemistry,
+    usedCategories: state.usedCategories,
+    lastCategory: state.lastCategory,
+    rngState: state.rngState,
+    config: state.config,
+  });
+
+  return {
+    ...state,
+    powerUpPicks: nextPicks,
+    powerUps: nextPowerUps,
+    powerUpDraftPending: false,
     phase: roundSetup.phase,
     rngState: roundSetup.rngState,
     currentRound: roundSetup.currentRound,
@@ -1389,6 +1496,10 @@ export function getPublicMatchView(
     consecutiveDraws: state.consecutiveDraws,
     totalTies: state.totalTies,
     ownPowerUps,
+    ownPowerUpOffers: [...(state.powerUpOffers?.[viewer] || [])],
+    ownPowerUpPick: state.powerUpPicks?.[viewer] || null,
+    opponentPowerUpPicked: Boolean(state.powerUpPicks?.[oppSide]),
+    opponentPowerUpOffers: showAll ? [...(state.powerUpOffers?.[oppSide] || [])] : null,
     opponentPowerUpCount: oppPowerUpCount,
     opponentPowerUps: showAll ? [...(state.powerUps?.[oppSide] || [])] : null,
     chairmanCardIds: {

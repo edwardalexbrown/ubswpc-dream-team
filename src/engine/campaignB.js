@@ -11,6 +11,7 @@ import {
   createMatch,
   setDeckOrder,
   lockDeckOrder,
+  choosePowerUp,
   chooseCategory,
   playCard,
   activatePowerUp,
@@ -103,6 +104,10 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
       break;
     }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    if (next.phase === "choose_powerup" && !next.powerUpPicks?.B) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
     }
@@ -370,6 +375,22 @@ export function lockCampaignBDeckOrder(run, cardsData, chemistryData) {
 }
 
 /**
+ * Choose 1 of 2 offered pre-game power-ups in Campaign B and advance AI/Round 1.
+ */
+export function chooseCampaignBPowerUp(run, powerUpId, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Campaign B match");
+  }
+  const fixture = run.ladder[run.matchIndex];
+  let nextMatch = choosePowerUp(run.activeMatch, "A", powerUpId, cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, fixture.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
  * Choose round category in Campaign B match.
  */
 export function chooseCampaignBCategory(run, statKey, cardsData, chemistryData) {
@@ -515,6 +536,10 @@ export function devAutoWinCampaignBMatch(run, cardsData, chemistryData) {
   let m = curr.activeMatch;
   if (m.phase === "arrange_deck") {
     m = lockDeckOrder(m, "A", cardsData, chemistryData);
+    m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
+  }
+  if (m.phase === "choose_powerup" && !m.powerUpPicks?.A) {
+    m = choosePowerUp(m, "A", m.powerUpOffers.A[0], cardsData, chemistryData);
     m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
   }
   let guard = 0;

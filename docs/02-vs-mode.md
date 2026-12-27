@@ -14,7 +14,7 @@
 ## Round Flow & Tactical Hand Play
 1. Draft/select deck **without seeing card stats** (rewards club knowledge).
 2. **Pre-Battle Arrange (`arrange_deck`):** After drafting/selecting your deck and before Round 1's category options or auto-category are drawn/revealed, arrange your cards into a straight horizontal row (`5` or `7` slots) with live adjacency link indicators (`+1` / `+2`) and Talisman `+1` aura badges visible while stats remain hidden. Once both sides lock their order, Round 1 begins.
-3. Choose Power-Ups after picking decks.
+3. **Pre-Game 1-of-2 Power-Up Draft (`choose_powerup`):** After both sides lock their arranged deck order in `arrange_deck` (and before Round 1's category options or auto-category are drawn), both the player and the AI are independently offered **2 distinct random power-ups** and each chooses **1 of 2**. Each player gets **1 power-up per match** across all modes (Blind Draft, Club Squad, Campaigns A/B/C).
 4. **1-of-2 Category Selection (Snake + Neutral Decider):** Instead of pure random categories every round, players take turns choosing 1 of 2 cross-bucket categories (1 Attack/Scoring vs 1 Defence/Team/Longevity, both passing anti-dud rules) in balanced snake order with an auto-drawn final decider:
    - **Best of 5:** `A, B, B, A, Auto` (2 picks each; Round 5 auto-drawn).
    - **Best of 7:** `A, B, B, A, B, A, Auto` (3 picks each; Round 7 auto-drawn).
@@ -49,7 +49,7 @@
 
 ## Power-Ups (15 Finalised)
 ### Core Rules
-- **Loadout:** Each player receives power-up(s) at match start (baseline `2` distinct power-ups chosen/dealt after drafting decks in VS Mode; tunable in `src/engine/config.js`).
+- **Loadout (Pre-Game 1-of-2 Draft):** After drafting and arranging decks (and before Round 1's category is drawn), both player and AI are each offered **`2` distinct random power-ups** (`offerSize: 2`) and choose **`1` of `2`**. Every player gets **1 power-up per match** across all modes (`loadoutSize: 1`; tunable in `src/engine/config.js`).
 - **Usage & consumption:** Max **1 power-up per player per round**; consumed even if the round ends in a tie.
 - **Explicit timing metadata:** Every power-up declares `turnScope` (`own_pick` | `opp_pick` | `all`) and `categoryPhase` (`before_category` | `after_category` | `all`).
 - **Async WhatsApp compatibility:** Zero extra round-trips (`Timeout` cannot be counter-vetoed; `opp_pick` power-ups fire on the responder's visit after the picker has already locked the category and face-down card).
@@ -79,4 +79,5 @@
 
 ### AI Power-Up Rules
 - Every AI opponent uses the **same smartest situational power-up AI** regardless of stage/difficulty.
-- **Strict no-peeking rule:** AI never inspects hidden player cards unless it legitimately plays `Score Sheet` or `Game of Questions`.
+- **Pre-game draft:** AI also picks `1` of its `2` offered power-ups during `choose_powerup` using a smartest situational no-peek heuristic based solely on its own arranged hand.
+- **Strict no-peeking rule:** AI never inspects hidden player cards (or player power-up offers/picks) unless it legitimately plays `Score Sheet` or `Game of Questions`.

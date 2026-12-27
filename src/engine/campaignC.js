@@ -11,6 +11,7 @@ import {
   createMatch,
   setDeckOrder,
   lockDeckOrder,
+  choosePowerUp,
   chooseCategory,
   playCard,
   activatePowerUp,
@@ -102,6 +103,10 @@ function advanceMatchAiIfNeeded(matchState, aiDifficulty, cardsData, chemistryDa
       break;
     }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
+      continue;
+    }
+    if (next.phase === "choose_powerup" && !next.powerUpPicks?.B) {
       next = stepAiTurn(next, "B", cardsData, chemistryData, aiDifficulty);
       continue;
     }
@@ -301,6 +306,21 @@ export function lockDailyDeckOrder(run, cardsData, chemistryData) {
     throw new Error("No active Daily Challenge match");
   }
   let nextMatch = lockDeckOrder(run.activeMatch, "A", cardsData, chemistryData);
+  nextMatch = advanceMatchAiIfNeeded(nextMatch, run.featured.aiDifficulty, cardsData, chemistryData);
+  return {
+    ...run,
+    activeMatch: nextMatch,
+  };
+}
+
+/**
+ * Choose 1 of 2 offered pre-game power-ups in Campaign C Daily Challenge and advance AI/Round 1.
+ */
+export function chooseDailyPowerUp(run, powerUpId, cardsData, chemistryData) {
+  if (run.phase !== "in_match" || !run.activeMatch) {
+    throw new Error("No active Daily Challenge match");
+  }
+  let nextMatch = choosePowerUp(run.activeMatch, "A", powerUpId, cardsData, chemistryData);
   nextMatch = advanceMatchAiIfNeeded(nextMatch, run.featured.aiDifficulty, cardsData, chemistryData);
   return {
     ...run,

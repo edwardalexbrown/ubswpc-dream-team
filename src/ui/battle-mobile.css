@@ -3845,8 +3845,46 @@ button.bm-helo-hotspot:focus-visible {
 .bm-pu-item-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
+}
+
+.bm-pu-item-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bm-pu-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+
+.bm-pu-icon-lg {
+  width: 34px;
+  height: 34px;
+}
+
+.bm-pu-icon-sm {
+  width: 20px;
+  height: 20px;
+}
+
+.bm-pu-icon-xs {
+  width: 15px;
+  height: 15px;
+}
+
+.bm-intel-pill,
+.bm-intel-scoresheet,
+.bm-clash-pu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .bm-pu-item-title {
@@ -4356,4 +4394,150 @@ button.bm-helo-hotspot:focus-visible {
 
 .bm-phone-styled .bm-pu-pill-rev {
   color: #fdba74;
+}
+
+/* Pre-Game 1-of-2 Power-Up Draft */
+.bm-pu-draft-arena {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 6px;
+  box-sizing: border-box;
+  z-index: 6;
+}
+
+.bm-pu-draft-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b1f23;
+  text-align: center;
+}
+
+.bm-pu-draft-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.bm-pu-draft-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  text-align: left;
+  padding: 9px 8px;
+  border: 2px solid #0f4c81;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1b1f23;
+  cursor: pointer;
+  min-width: 0;
+  box-sizing: border-box;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bm-pu-draft-card:hover,
+.bm-pu-draft-card:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(15, 76, 129, 0.22);
+}
+
+.bm-pu-draft-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.bm-pu-icon-draft {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.bm-pu-draft-title {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.bm-pu-draft-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.bm-pu-draft-desc {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #334155;
+  overflow-wrap: anywhere;
+  max-height: 86px;
+  overflow-y: auto;
+}
+
+.bm-phone-styled .bm-pu-draft-arena {
+  max-width: min(332px, calc(100% - 20px));
+}
+
+.bm-phone-styled .bm-pu-draft-head {
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  line-height: 1.4;
+  color: #f8d88e;
+  background: rgba(24, 12, 6, 0.88);
+  border: 2px solid #facc15;
+  padding: 5px 8px;
+  text-shadow: 1px 1px 0 #1c0c04;
+}
+
+.bm-phone-styled .bm-pu-draft-card {
+  background: rgba(28, 12, 4, 0.92);
+  border: 2px solid #facc15;
+  border-radius: 0;
+  color: #fef3c7;
+  box-shadow: 0 4px 0 rgba(12, 5, 2, 0.72);
+  padding: 8px 6px;
+}
+
+.bm-phone-styled .bm-pu-draft-card:hover,
+.bm-phone-styled .bm-pu-draft-card:focus-visible {
+  background: rgba(101, 22, 36, 0.94);
+  border-color: #fde047;
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.48);
+}
+
+.bm-phone-styled .bm-pu-draft-title {
+  font-family: "Press Start 2P", monospace;
+  font-size: 7px;
+  line-height: 1.4;
+  color: #f8d88e;
+}
+
+.bm-phone-styled .bm-pu-draft-desc {
+  font-family: system-ui, sans-serif;
+  font-size: 9.5px;
+  color: #fde68a;
+  max-height: 76px;
+}
+
+@media (max-width: 375px) {
+  .bm-pu-icon-draft {
+    width: 40px;
+    height: 40px;
+  }
+  .bm-pu-draft-desc {
+    max-height: 68px;
+  }
 }

@@ -17,6 +17,7 @@ import {
   createMatch,
   setDeckOrder,
   lockDeckOrder,
+  choosePowerUp,
   chooseCategory,
   playCard,
   getPublicMatchView,
@@ -346,6 +347,10 @@ function advanceAiIfNeeded(state) {
       break;
     }
     if (next.phase === "arrange_deck" && !next.arrangeLocks?.B) {
+      next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
+      continue;
+    }
+    if (next.phase === "choose_powerup" && !next.powerUpPicks?.B) {
       next = stepAiTurn(next, "B", appState.cardsData, appState.chemistryData, appState.setup.aiDifficulty);
       continue;
     }
@@ -716,6 +721,48 @@ function renderMatchView() {
         <div class="muted" style="margin-top:4px;">Arrange your straight-row hand before Round 1's category is drawn (stats stay hidden). Playing a card collapses left &amp; right neighbours together.</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch;">
           ${rowHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  if (view.phase === "choose_powerup") {
+    const offers = view.ownPowerUpOffers || [];
+    const offersHtml = offers
+      .map((pid) => {
+        const def = getPowerUpDef(pid);
+        if (!def) return "";
+        return `
+          <div class="panel" style="flex:1 1 240px;margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div>
+              <div><strong>${esc(def.name)}</strong></div>
+              <div style="margin:4px 0;display:flex;gap:4px;flex-wrap:wrap;">
+                <span class="badge">${esc(def.turnScope)}</span>
+                <span class="badge">${esc(def.categoryPhase)}</span>
+              </div>
+              <div class="muted" style="font-size:12px;">${esc(def.description)}</div>
+            </div>
+            <button type="button" class="primary btn-choose-powerup" data-powerup-id="${esc(pid)}">Choose ${esc(def.name)}</button>
+          </div>
+        `;
+      })
+      .join("");
+    const handSummary = (view.ownHand || [])
+      .map((c, idx) => `<span class="badge">${idx + 1}. ${esc(c.name)} (T${c.chemistry?.tier ?? 0})</span>`)
+      .join(" ");
+    return `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Pre-Game Power-Up Draft (1 of 2 · 1 per match)</strong>
+            <span class="badge">${view.opponentPowerUpPicked ? "AI Ready" : "AI Choosing"}</span>
+          </div>
+          <span class="muted">Bo${view.deckSize} · ${esc(view.pool)}</span>
+        </div>
+        <div class="muted" style="margin-top:4px;">Pick 1 of your 2 offered power-ups before Round 1's category is drawn.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">${offersHtml}</div>
+        <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+          <span class="muted" style="font-size:11px;">Arranged hand:</span> ${handSummary}
         </div>
       </div>
     `;
@@ -1169,6 +1216,16 @@ function bindPlayEvents() {
     next = advanceAiIfNeeded(next);
     appState.matchState = next;
     renderPlayTab();
+  });
+
+  document.querySelectorAll(".btn-choose-powerup").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pid = btn.dataset.powerupId;
+      let next = choosePowerUp(appState.matchState, "A", pid, appState.cardsData, appState.chemistryData);
+      next = advanceAiIfNeeded(next);
+      appState.matchState = next;
+      renderPlayTab();
+    });
   });
 }
 

@@ -179,9 +179,32 @@ export function getPowerUpDef(powerUpId) {
 }
 
 /**
+ * Deal `offerSize` distinct random power-up IDs independently to Player A and Player B
+ * for the pre-game 1-of-2 power-up draft.
+ */
+export function dealPowerUpOffers({ offerSize = 2, rngState = 1 } = {}) {
+  const count = Math.max(0, Math.min(POWERUP_IDS.length, Math.floor(Number(offerSize) || 0)));
+  if (count === 0) {
+    return {
+      offers: { A: [], B: [] },
+      rngState: normalizeSeed(rngState),
+    };
+  }
+  const shuffleA = shuffleArray(POWERUP_IDS, rngState);
+  const shuffleB = shuffleArray(POWERUP_IDS, shuffleA.rngState);
+  return {
+    offers: {
+      A: shuffleA.items.slice(0, count),
+      B: shuffleB.items.slice(0, count),
+    },
+    rngState: shuffleB.rngState,
+  };
+}
+
+/**
  * Deal `loadoutSize` distinct random power-up IDs independently to Player A and Player B.
  */
-export function dealMatchPowerUps({ loadoutSize = 2, rngState = 1 } = {}) {
+export function dealMatchPowerUps({ loadoutSize = 1, rngState = 1 } = {}) {
   const count = Math.max(0, Math.min(POWERUP_IDS.length, Math.floor(Number(loadoutSize) || 0)));
   if (count === 0) {
     return {
@@ -609,6 +632,135 @@ export function chooseAiOneFivePick(offerCardIds, cardsData) {
     if (avg > bestAvg) {
       bestAvg = avg;
       bestId = cid;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * Score a single offered power-up for the pre-game 1-of-2 draft using ONLY AI's own arranged hand.
+ * Strictly no-peek: never inspects opponent hand, picks, or offers.
+ */
+function scoreDraftPowerUpOffer(powerUpId, ownHand, statMeta, allCards, chemistry, sideCfg) {
+  const evalChem = evaluateHandChemistry(ownHand, chemistry, sideCfg);
+  const avgChemTier = evalChem.avgTier || 0;
+  const maxChemTier = evalChem.cards.reduce((m, c) => Math.max(m, c?.tier || 0), 0);
+  const cardAvgs = ownHand.map((c) => computeAvgCardPercentile(c, statMeta, allCards));
+  const weakestCard = cardAvgs.length > 0 ? Math.min(...cardAvgs) : 0.5;
+  const edgeWeakest =
+    ownHand.length >= 2
+      ? Math.min(
+          ownHand[0].isCaptainCard ? 1 : cardAvgs[0],
+          ownHand[ownHand.length - 1].isCaptainCard ? 1 : cardAvgs[ownHand.length - 1]
+        )
+      : weakestCard;
+
+  switch (powerUpId) {
+    case "chairman": {
+      let bestGain = 0;
+      for (const card of ownHand) {
+        if (card.isCaptainCard || sideCfg.chairmanCardIds.includes(card.id)) continue;
+        const testCfg = {
+          ...sideCfg,
+          chairmanCardIds: [...sideCfg.chairmanCardIds, card.id],
+        };
+        const afterChem = evaluateHandChemistry(ownHand, chemistry, testCfg);
+        const gain = afterChem.totalTier - evalChem.totalTier;
+        if (gain > bestGain) bestGain = gain;
+      }
+      return bestGain >= 3 ? 0.92 : bestGain === 2 ? 0.78 : bestGain === 1 ? 0.56 : 0.34;
+    }
+    case "mirror_blocking":
+      return avgChemTier >= 1.5 || maxChemTier >= 3 ? 0.8 : maxChemTier >= 2 ? 0.66 : 0.44;
+    case "one_five_team":
+      return weakestCard < 0.28 ? 0.82 : weakestCard < 0.38 ? 0.68 : 0.48;
+    case "exchange_student":
+      return edgeWeakest < 0.28 ? 0.76 : edgeWeakest < 0.4 ? 0.6 : 0.42;
+    case "double_pit": {
+      const statKeys = Object.keys(statMeta || {});
+      let maxSpread = 0;
+      for (const key of statKeys) {
+        const dir = statMeta[key]?.direction || "higher";
+        for (let i = 0; i < ownHand.length - 1; i += 1) {
+          const p0 = computePoolPercentile(ownHand[i]?.stats?.[key], key, allCards, dir);
+          const p1 = computePoolPercentile(ownHand[i + 1]?.stats?.[key], key, allCards, dir);
+          const spread = Math.abs(p0 - p1);
+          if (spread > maxSpread) maxSpread = spread;
+        }
+      }
+      return maxSpread >= 0.55 ? 0.76 : 0.6;
+    }
+    case "reverse_social": {
+      const statKeys = Object.keys(statMeta || {});
+      let hasNull = false;
+      let hasLowOutlier = false;
+      for (const card of ownHand) {
+        for (const key of statKeys) {
+          const v = card?.stats?.[key];
+          if (v === null || v === undefined || Number.isNaN(v)) {
+            hasNull = true;
+          } else {
+            const p = computePoolPercentile(v, key, allCards, statMeta[key]?.direction || "higher");
+            if (p <= 0.12) hasLowOutlier = true;
+          }
+        }
+      }
+      return hasNull ? 0.81 : hasLowOutlier ? 0.67 : 0.5;
+    }
+    case "one_team_one_dream": {
+      if (cardAvgs.length < 2) return 0.4;
+      const mean = cardAvgs.reduce((a, b) => a + b, 0) / cardAvgs.length;
+      const variance = cardAvgs.reduce((a, b) => a + (b - mean) ** 2, 0) / cardAvgs.length;
+      const stdDev = Math.sqrt(variance);
+      return stdDev >= 0.18 ? 0.71 : 0.54;
+    }
+    case "game_of_questions":
+      return 0.84;
+    case "timeout":
+      return 0.74;
+    case "vuvuzela":
+      return 0.64;
+    case "empty_vessel":
+      return 0.61;
+    case "score_sheet":
+      return 0.58;
+    case "bomb_squad":
+      return cardAvgs.some((a) => a >= 0.65) ? 0.63 : 0.5;
+    case "vk":
+      return avgChemTier < 0.8 && cardAvgs.reduce((a, b) => a + b, 0) / Math.max(1, cardAvgs.length) < 0.45
+        ? 0.62
+        : 0.46;
+    case "bucs_play_app":
+      return 0.52;
+    default:
+      return 0.5;
+  }
+}
+
+/**
+ * Choose 1 of the offered pre-game power-ups for AI using ONLY its own arranged hand (strictly no-peek).
+ */
+export function chooseAiPowerUpDraft(state, aiSide, cardsData, chemistry) {
+  const offers = state?.powerUpOffers?.[aiSide] || [];
+  if (offers.length === 0) {
+    throw new Error(`No power-up offers available for Player ${aiSide}`);
+  }
+  if (offers.length === 1) return offers[0];
+
+  const allCards = getCardList(cardsData);
+  const cardsById = buildCardsMap(cardsData);
+  const statMeta = Array.isArray(cardsData) ? {} : cardsData?.statMeta || {};
+  const ownIds = aiSide === "A" ? state.handA || [] : state.handB || [];
+  const ownHand = ownIds.map((id) => cardsById.get(id)).filter(Boolean);
+  const sideCfg = getPlayerSideConfig(state, aiSide);
+
+  let bestId = offers[0];
+  let bestScore = -Infinity;
+  for (const id of offers) {
+    const score = scoreDraftPowerUpOffer(id, ownHand, statMeta, allCards, chemistry, sideCfg);
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = id;
     }
   }
   return bestId;

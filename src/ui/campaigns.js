@@ -13,6 +13,7 @@ import {
   autoDraftDailyChallenge,
   setDailyDeckOrder,
   lockDailyDeckOrder,
+  chooseDailyPowerUp,
   chooseDailyCategory,
   playDailyCard,
   useDailyPowerUp,
@@ -27,6 +28,7 @@ import {
   startCampaignAMatch,
   setCampaignADeckOrder,
   lockCampaignADeckOrder,
+  chooseCampaignAPowerUp,
   swapCampaignAArrangeBench,
   chooseCampaignACategory,
   useCampaignATacticalSub,
@@ -214,8 +216,20 @@ function renderForecastComparisonHtml(title, fixture, comparison) {
   `;
 }
 
-function bindTableArrangeEvents(container, idPrefix, match, { onSetOrder, onLockOrder, onRender }) {
-  if (!match || match.phase !== "arrange_deck") return;
+function bindTableArrangeEvents(container, idPrefix, match, { onSetOrder, onLockOrder, onChoosePowerUp, onRender }) {
+  if (!match) return;
+  if (match.phase === "choose_powerup") {
+    container.querySelectorAll(`.${idPrefix}-choose-powerup`).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (onChoosePowerUp) {
+          onChoosePowerUp(btn.dataset.powerupId);
+        }
+        onRender();
+      });
+    });
+    return;
+  }
+  if (match.phase !== "arrange_deck") return;
   container.querySelectorAll(`.${idPrefix}-arr-swap`).forEach((btn) => {
     btn.addEventListener("click", () => {
       const cid = btn.dataset.cardId;
@@ -382,6 +396,42 @@ function renderMatchShell(view, ctx, { idPrefix, tacticalSubPanelHtml = "" }) {
         </div>
         <div class="muted" style="margin-top:4px;">Order your straight-row hand before Round 1's category is drawn (stats stay hidden).</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch;">${rowHtml}</div>
+      </div>
+    `;
+  }
+
+  if (view.phase === "choose_powerup") {
+    const offers = view.ownPowerUpOffers || [];
+    const offersHtml = offers
+      .map((pid) => {
+        const def = getPowerUpDef(pid);
+        if (!def) return "";
+        return `
+          <div class="panel" style="flex:1 1 220px;margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div>
+              <div><strong>${esc(def.name)}</strong></div>
+              <div style="margin:4px 0;display:flex;gap:4px;flex-wrap:wrap;">
+                <span class="badge">${esc(def.turnScope)}</span>
+                <span class="badge">${esc(def.categoryPhase)}</span>
+              </div>
+              <div class="muted" style="font-size:12px;">${esc(def.description)}</div>
+            </div>
+            <button type="button" class="primary ${idPrefix}-choose-powerup" data-powerup-id="${esc(pid)}">Choose ${esc(def.name)}</button>
+          </div>
+        `;
+      })
+      .join("");
+    return `
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Pre-Game Power-Up Draft (1 of 2 · 1 per match)</strong>
+            <span class="badge">${view.opponentPowerUpPicked ? "AI Ready" : "AI Choosing"}</span>
+          </div>
+          <span class="muted">Bo${view.deckSize} · ${esc(view.pool)}</span>
+        </div>
+        <div class="muted" style="margin-top:4px;">Choose 1 power-up before Round 1's category is drawn.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">${offersHtml}</div>
       </div>
     `;
   }
@@ -1884,6 +1934,9 @@ export function renderCampaignATab(container, ctx) {
         onLockDeckOrder: () => {
           cs.runA = lockCampaignADeckOrder(cs.runA, ctx.cardsData, chemistryData);
         },
+        onChoosePowerUp: (powerUpId) => {
+          cs.runA = chooseCampaignAPowerUp(cs.runA, powerUpId, ctx.cardsData, chemistryData);
+        },
         onArrangeBenchSwap: (outId, inId) => {
           cs.runA = swapCampaignAArrangeBench(cs.runA, outId, inId, ctx.cardsData);
         },
@@ -2012,6 +2065,9 @@ export function renderCampaignATab(container, ctx) {
       },
       onLockOrder: () => {
         cs.runA = lockCampaignADeckOrder(cs.runA, ctx.cardsData, chemistryData);
+      },
+      onChoosePowerUp: (powerUpId) => {
+        cs.runA = chooseCampaignAPowerUp(cs.runA, powerUpId, ctx.cardsData, chemistryData);
       },
       onRender: ctx.onRender,
     });
@@ -2385,6 +2441,9 @@ export function renderCampaignBTab(container, ctx) {
         onLockDeckOrder: () => {
           cs.runB = lockCampaignBDeckOrder(cs.runB, ctx.cardsData, chemistryData);
         },
+        onChoosePowerUp: (powerUpId) => {
+          cs.runB = chooseCampaignBPowerUp(cs.runB, powerUpId, ctx.cardsData, chemistryData);
+        },
         onChooseCategory: (statKey) => {
           cs.runB = chooseCampaignBCategory(cs.runB, statKey, ctx.cardsData, chemistryData);
         },
@@ -2460,6 +2519,9 @@ export function renderCampaignBTab(container, ctx) {
       },
       onLockOrder: () => {
         cs.runB = lockCampaignBDeckOrder(cs.runB, ctx.cardsData, chemistryData);
+      },
+      onChoosePowerUp: (powerUpId) => {
+        cs.runB = chooseCampaignBPowerUp(cs.runB, powerUpId, ctx.cardsData, chemistryData);
       },
       onRender: ctx.onRender,
     });
@@ -2679,6 +2741,9 @@ export function renderCampaignCTab(container, ctx) {
         onLockDeckOrder: () => {
           cs.runC = lockDailyDeckOrder(cs.runC, ctx.cardsData, chemistryData);
         },
+        onChoosePowerUp: (powerUpId) => {
+          cs.runC = chooseDailyPowerUp(cs.runC, powerUpId, ctx.cardsData, chemistryData);
+        },
         onChooseCategory: (statKey) => {
           applyDailyClaim(chooseDailyCategory(cs.runC, statKey, ctx.cardsData, chemistryData));
         },
@@ -2760,6 +2825,9 @@ export function renderCampaignCTab(container, ctx) {
       },
       onLockOrder: () => {
         cs.runC = lockDailyDeckOrder(cs.runC, ctx.cardsData, chemistryData);
+      },
+      onChoosePowerUp: (powerUpId) => {
+        cs.runC = chooseDailyPowerUp(cs.runC, powerUpId, ctx.cardsData, chemistryData);
       },
       onRender: ctx.onRender,
     });
