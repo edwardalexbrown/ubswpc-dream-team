@@ -10,6 +10,7 @@ import {
   optimizeDeckOrder,
   computeBattleScore,
   compareBattleScores,
+  isAnchorCard,
 } from "./chemistry.js";
 import {
   indexCards,
@@ -21,6 +22,7 @@ import {
   activatePowerUp,
   resolveTimeoutCategory,
   resolveOneFiveTeamPick,
+  getEffectiveBattleStat,
 } from "./match.js";
 import {
   isCategoryHiddenFrom,
@@ -59,12 +61,13 @@ function computePercentileScore(val, statKey, cards, direction, { nullWins = fal
   return worseOrEqual / poolVals.length;
 }
 
-function getHandScoresForCategory(handCards, statKey, statMeta, chemistry, config, directionOverride = null) {
+function getHandScoresForCategory(handCards, statKey, statMeta, chemistry, config, directionOverride = null, state = null) {
   const handEval = evaluateHandChemistry(handCards, chemistry, config);
   const direction = directionOverride || statMeta[statKey]?.direction || "higher";
   return handCards.map((card, idx) => {
     const chem = handEval.cards[idx];
-    const bs = computeBattleScore(card.stats?.[statKey], statKey, statMeta, chem?.pct || 0, config, {
+    const raw = getEffectiveBattleStat(card, statKey, state, config);
+    const bs = computeBattleScore(raw, statKey, statMeta, chem?.pct || 0, config, {
       effectiveDirection: direction,
     });
     return {
@@ -124,10 +127,10 @@ export function chooseAiCategory(state, aiSide, cardsData, chemistry, difficulty
   for (const cat of options) {
     const direction = statMeta[cat]?.direction || "higher";
     let score = 0;
-    const aiScored = getHandScoresForCategory(aiHand, cat, statMeta, chemistry, aiCfg);
+    const aiScored = getHandScoresForCategory(aiHand, cat, statMeta, chemistry, aiCfg, null, state);
 
     if (difficulty === "optimal") {
-      const oppScored = getHandScoresForCategory(oppHand, cat, statMeta, chemistry, oppCfg);
+      const oppScored = getHandScoresForCategory(oppHand, cat, statMeta, chemistry, oppCfg, null, state);
       const oppScores = oppScored.map((s) => s.battleScore);
       let bestCardWinRate = 0;
       let totalWinRate = 0;
@@ -225,7 +228,7 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
   const oppIds = aiSide === "A" ? state.handB : state.handA;
   const oppHand = oppIds.map((id) => cardsById.get(id));
   const oppCfg = sideConfig(state, aiSide === "A" ? "B" : "A");
-  const aiScored = getHandScoresForCategory(aiHand, category, statMeta, chemistry, aiCfg, direction);
+  const aiScored = getHandScoresForCategory(aiHand, category, statMeta, chemistry, aiCfg, direction, state);
 
   // Legitimate Game of Questions intel: play minimal winning card or dump weakest
   const goq = state.currentRound?.intel?.[aiSide]?.gameOfQuestions;
@@ -264,7 +267,7 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
 
   const oppScores =
     difficulty === "optimal"
-      ? getHandScoresForCategory(oppHand, category, statMeta, chemistry, oppCfg, direction).map(
+      ? getHandScoresForCategory(oppHand, category, statMeta, chemistry, oppCfg, direction, state).map(
           (s) => s.battleScore
         )
       : [];
@@ -294,12 +297,16 @@ export function chooseAiCard(state, aiSide, cardsData, chemistry, difficulty = "
       });
     }
 
-    // Collapsing-row lookahead & Talisman/GK preservation when hand has >= 3 cards
+    // Collapsing-row lookahead & Talisman/Anchor/Iron Man/GK preservation when hand has >= 3 cards
     if (aiHand.length >= 3 && difficulty !== "campaign_easy") {
       const remainingAfter = aiHand.filter((_, i) => i !== idx);
       const afterChem = evaluateHandChemistry(remainingAfter, chemistry, aiCfg);
       utility += (afterChem.avgTier - aiChemBefore.avgTier) * 0.08;
       if (card.isCaptainCard) utility -= 0.05;
+      if (isAnchorCard(card)) utility -= 0.05;
+      if (card.tier === "Iron Man" && (state.currentRound?.roundNumber || 0) < (state.deckSize || 7)) {
+        utility -= 0.04;
+      }
       if (card.isGK && statMeta[category]?.bucket === "attack") utility -= 0.03;
     }
 

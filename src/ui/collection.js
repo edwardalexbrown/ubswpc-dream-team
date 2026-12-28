@@ -51,7 +51,7 @@ function renderCardVisual(card, styled, opts = {}) {
     <div class="col-plain-card">
       <div class="col-plain-tier">${esc(card.tier)}</div>
       <div class="col-plain-name">${esc(card.name)}</div>
-      <div class="col-plain-meta">${esc(card.season)} · ${esc(card.team)}${card.isGK ? " · GK" : ""}</div>
+      <div class="col-plain-meta">${card.matchLabel ? esc(card.matchLabel) : `${esc(card.season)} · ${esc(card.team)}${card.isGK ? " · GK" : ""}`}</div>
     </div>
   `;
 }
@@ -121,6 +121,7 @@ function renderPlayerModalHtml(cardsData, ownedCardIds, styled) {
               <div class="col-modal-card-label">
                 <strong>${esc(card.tier)}</strong><br/>
                 <span class="muted">${esc(card.season)} · ${esc(card.team)}</span>
+                ${card.matchLabel ? `<br/><span class="muted">${esc(card.matchLabel)}</span>` : ""}
               </div>
               <button type="button" class="col-toggle-card-own ${owned ? "" : "primary"}" data-toggle-card-id="${esc(card.id)}" style="font-size:11px;padding:3px 8px;">
                 ${owned ? "Owned (Lock)" : "Locked (Unlock)"}

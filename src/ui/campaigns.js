@@ -42,6 +42,8 @@ import {
   getCampaignAShopState,
   buyCampaignAShopRespin,
   buyCampaignAShopSkipSocial,
+  buyCampaignAShopBalloonBar,
+  buyCampaignAShopTieAcquisition,
   buyCampaignAShopRarity,
   buyCampaignAShopChemistryDrill,
   buyCampaignAShopBenchUpgrade,
@@ -795,7 +797,11 @@ function renderCampaignASquadDrawer(run, ctx) {
   const { cardsById, statMeta, chemistryData, setup } = ctx;
   const starters = run.starterIds.map((id) => cardsById.get(id)).filter(Boolean);
   const bench = run.benchIds.map((id) => cardsById.get(id)).filter(Boolean);
-  const runCfg = { ...ctx.getRuntimeConfig(), runLinks: run.runLinks };
+  const runCfg = {
+    ...ctx.getRuntimeConfig(),
+    runLinks: run.runLinks,
+    runPlayerChemBonus: run.runPlayerChemBonus || {},
+  };
 
   const renderList = (cards, label, lockFirst = false) =>
     cards
@@ -803,7 +809,9 @@ function renderCampaignASquadDrawer(run, ctx) {
         const card = sanitizeCard(raw, { revealStats: setup.revealOwnStats || run.status !== "active" });
         const ov = getCardChemistryOverview(raw, starters, statMeta, chemistryData, runCfg);
         const slotTag = lockFirst && idx === 0 ? "GK · Locked" : label;
-        return `<li><strong>${esc(card.name)}</strong> (${esc(slotTag)}) ${roleBadgesHtml(card)} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
+        const bb = Math.max(0, Number(run.runPlayerChemBonus?.[card.playerId] || 0));
+        const bbBadge = bb > 0 ? ` <span class="badge badge-ok">Balloon Bar +${bb}</span>` : "";
+        return `<li><strong>${esc(card.name)}</strong> (${esc(slotTag)}) ${roleBadgesHtml(card)}${bbBadge} — <span class="muted">${formatChemSummary(ov)}</span></li>`;
       })
       .join("");
 
@@ -812,6 +820,14 @@ function renderCampaignASquadDrawer(run, ctx) {
     return `<span class="badge badge-ok">${esc(pA)} ↔ ${esc(pB)} (Tier ${tier} Drill)</span>`;
   });
 
+  const balloonList = Object.entries(run.runPlayerChemBonus || {})
+    .filter(([, bonus]) => Number(bonus) > 0)
+    .map(([pid, bonus]) => {
+      const matchCard = [...starters, ...bench].find((c) => c.playerId === pid);
+      const label = matchCard ? matchCard.name : pid;
+      return `<span class="badge badge-ok">${esc(label)} (+${bonus} chem)</span>`;
+    });
+
   return `
     <div class="panel">
       <h4>Squad Inspector (${starters.length} Starters + ${bench.length} Subs)</h4>
@@ -819,6 +835,7 @@ function renderCampaignASquadDrawer(run, ctx) {
         <div><strong>Starters (${starters.length})</strong><ol>${renderList(starters, "Starter", true)}</ol></div>
         <div><strong>Bench (${bench.length})</strong><ol>${renderList(bench, "Sub", false)}</ol></div>
       </div>
+      ${balloonList.length > 0 ? `<div style="margin-top:6px;"><strong>Pre-training Balloon Bar:</strong> ${balloonList.join(" ")}</div>` : ""}
       ${linksList.length > 0 ? `<div style="margin-top:6px;"><strong>Run-Only Chemistry Drills:</strong> ${linksList.join(" ")}</div>` : ""}
     </div>
   `;
@@ -891,6 +908,8 @@ function getDefaultDevSettingsA() {
     maxTacticalSubs: 1,
     socialSkipCost: 2,
     respinCost: 2,
+    balloonBarCost: 2,
+    tieAcquisitionCost: 2,
     rarityPrimeCost: 4,
     rarityTalismanCost: 5,
     chemDrillCost: 3,
@@ -923,6 +942,8 @@ function buildCampaignAConfigFromDev(ctx) {
       shopCosts: {
         ...base.campaign.shopCosts,
         respinPlayer: Math.max(1, Number(s.respinCost) || 2),
+        balloonBar: Math.max(1, Number(s.balloonBarCost) || 2),
+        tieAcquisition: Math.max(1, Number(s.tieAcquisitionCost) || 2),
         buyRarityPrime: Math.max(1, Number(s.rarityPrimeCost) || 4),
         buyRarityEusa: Math.max(1, Number(s.rarityPrimeCost) || 4),
         buyRarityTalisman: Math.max(1, Number(s.rarityTalismanCost) || 5),
@@ -1001,6 +1022,8 @@ function renderCampaignADevSettingsHtml(cs) {
           <strong>Shop &amp; Social Costs:</strong>
           <label>Social Skip: <input id="devASocialCost" type="number" min="0" max="10" value="${esc(s.socialSkipCost)}" style="width:55px;" /></label>
           <label>Re-spin: <input id="devARespinCost" type="number" min="1" max="10" value="${esc(s.respinCost)}" style="width:55px;" /></label>
+          <label>Balloon Bar: <input id="devABalloonCost" type="number" min="1" max="10" value="${esc(s.balloonBarCost)}" style="width:55px;" /></label>
+          <label>Tie Acq: <input id="devATieCost" type="number" min="1" max="10" value="${esc(s.tieAcquisitionCost)}" style="width:55px;" /></label>
           <label>Prime/EUSA: <input id="devAPrimeCost" type="number" min="1" max="10" value="${esc(s.rarityPrimeCost)}" style="width:55px;" /></label>
           <label>Talisman: <input id="devATalCost" type="number" min="1" max="10" value="${esc(s.rarityTalismanCost)}" style="width:55px;" /></label>
           <label>Chem Drill: <input id="devADrillCost" type="number" min="1" max="10" value="${esc(s.chemDrillCost)}" style="width:55px;" /></label>
@@ -1035,6 +1058,8 @@ function bindCampaignADevSettingsEvents(cs, ctx) {
   bindVal("devAAiDiff", "aiDifficultyOverride");
   bindVal("devASocialCost", "socialSkipCost", Number);
   bindVal("devARespinCost", "respinCost", Number);
+  bindVal("devABalloonCost", "balloonBarCost", Number);
+  bindVal("devATieCost", "tieAcquisitionCost", Number);
   bindVal("devAPrimeCost", "rarityPrimeCost", Number);
   bindVal("devATalCost", "rarityTalismanCost", Number);
   bindVal("devADrillCost", "chemDrillCost", Number);
@@ -1247,8 +1272,12 @@ function renderRetroWhiteboardPhone(run, ctx) {
   const shop = getCampaignAShopState(run, ctx.cardsData);
   const respinDrill = shop.drills.find((d) => d.id === "respin_player");
   const skipSocialDrill = shop.drills.find((d) => d.id === "skip_social");
+  const balloonBarDrill = shop.drills.find((d) => d.id === "balloon_bar");
+  const tieAcqDrill = shop.drills.find((d) => d.id === "tie_acquisition");
+  const tieEligibleSet = new Set(tieAcqDrill?.eligibleCardIds || []);
   const allSquad = [...run.starterIds, ...run.benchIds].map((id) => cardsById.get(id)).filter(Boolean);
   const gkId = run.gkCardId || run.starterIds[0];
+  const pickMode = cs.shopPickModeA || null;
 
   let bodyContent = "";
   if (shop.pendingShopAction?.type === "respin_choice") {
@@ -1271,7 +1300,7 @@ function renderRetroWhiteboardPhone(run, ctx) {
         </div>
       </div>
     `;
-  } else if (cs.shopRespinPickingA) {
+  } else if (pickMode === "respin") {
     const listHtml = allSquad.map((c) => {
       const slotTag = c.id === gkId ? "GK" : run.starterIds.includes(c.id) ? "Starter" : "Sub";
       return `
@@ -1288,10 +1317,50 @@ function renderRetroWhiteboardPhone(run, ctx) {
         <button type="button" id="btnWbCancelPick" class="ca-wb-action-btn ca-wb-action-secondary">Back</button>
       </div>
     `;
+  } else if (pickMode === "balloon_bar") {
+    const listHtml = allSquad.map((c) => {
+      const slotTag = c.id === gkId ? "GK" : run.starterIds.includes(c.id) ? "Starter" : "Sub";
+      const bonus = Math.max(0, Number(run.runPlayerChemBonus?.[c.playerId] || 0));
+      const tag = bonus > 0 ? `${slotTag} (+${bonus})` : slotTag;
+      return `
+        <button type="button" class="ca-wb-pick-btn" data-wb-balloon-id="${esc(c.id)}">
+          <span>${esc(c.name)}</span>
+          <span class="ca-wb-pick-role">${tag}</span>
+        </button>
+      `;
+    }).join("");
+    bodyContent = `
+      <div class="ca-wb-heading">Balloon Bar (+1 chem):</div>
+      <div class="ca-wb-pick-list">${listHtml}</div>
+      <div class="ca-wb-footer">
+        <button type="button" id="btnWbCancelPick" class="ca-wb-action-btn ca-wb-action-secondary">Back</button>
+      </div>
+    `;
+  } else if (pickMode === "tie_acquisition") {
+    const listHtml = allSquad.map((c) => {
+      const eligible = tieEligibleSet.has(c.id);
+      const statusTag = c.tier === "Prime" ? "Prime" : eligible ? "→ Prime" : "No Prime";
+      return `
+        <button type="button" class="ca-wb-pick-btn" data-wb-tie-id="${esc(c.id)}" ${eligible ? "" : "disabled"}>
+          <span>${esc(c.name)}</span>
+          <span class="ca-wb-pick-role">${statusTag}</span>
+        </button>
+      `;
+    }).join("");
+    bodyContent = `
+      <div class="ca-wb-heading">Tie Acquisition (Prime):</div>
+      <div class="ca-wb-pick-list">${listHtml}</div>
+      <div class="ca-wb-footer">
+        <button type="button" id="btnWbCancelPick" class="ca-wb-action-btn ca-wb-action-secondary">Back</button>
+      </div>
+    `;
   } else {
     const respinDisabled = !respinDrill?.affordable;
     const skipBought = Boolean(skipSocialDrill?.purchased);
     const skipDisabled = skipBought || !skipSocialDrill?.affordable;
+    const balloonDisabled = !balloonBarDrill?.affordable;
+    const tieNoEligible = (tieAcqDrill?.eligibleCardIds?.length || 0) === 0;
+    const tieDisabled = !tieAcqDrill?.affordable;
     bodyContent = `
       <div class="ca-wb-drills">
         <button type="button" id="btnWbOpenRespin" class="ca-wb-drill" ${respinDisabled ? "disabled" : ""}>
@@ -1307,6 +1376,20 @@ function renderRetroWhiteboardPhone(run, ctx) {
             <span class="ca-wb-drill-cost ${skipBought ? "ca-wb-drill-cost-ok" : ""}">${skipBought ? "Bought" : `${skipSocialDrill?.cost ?? 2} pts`}</span>
           </div>
           <div class="ca-wb-drill-desc">Protect squad from Match 6 Social</div>
+        </button>
+        <button type="button" id="btnWbOpenBalloonBar" class="ca-wb-drill" ${balloonDisabled ? "disabled" : ""}>
+          <div class="ca-wb-drill-top">
+            <span class="ca-wb-drill-name">Pre-training Balloon Bar</span>
+            <span class="ca-wb-drill-cost">${balloonBarDrill?.cost ?? 2} pts</span>
+          </div>
+          <div class="ca-wb-drill-desc">+1 permanent chem to 1 player</div>
+        </button>
+        <button type="button" id="btnWbOpenTieAcq" class="ca-wb-drill" ${tieDisabled ? "disabled" : ""}>
+          <div class="ca-wb-drill-top">
+            <span class="ca-wb-drill-name">Tie Acquisition</span>
+            <span class="ca-wb-drill-cost">${tieNoEligible ? "None" : `${tieAcqDrill?.cost ?? 2} pts`}</span>
+          </div>
+          <div class="ca-wb-drill-desc">Upgrade 1 player to Prime card</div>
         </button>
       </div>
       <div class="ca-wb-footer">
@@ -1375,7 +1458,7 @@ export function renderCampaignATab(container, ctx) {
       cs.trainingCalendarGateA = false;
       cs.postWinSpinAnimatingA = false;
       cs.postWinSwapSelectedIdA = null;
-      cs.shopRespinPickingA = false;
+      cs.shopPickModeA = null;
       cs.socialDismissedMatchA = false;
       cs.runA = createCampaignARun({
         pool: cs.poolA,
@@ -1787,6 +1870,9 @@ export function renderCampaignATab(container, ctx) {
     }
 
     const rDrill = shop.drills.find((d) => d.id === "buy_rarity");
+    const balloonBarDrill = shop.drills.find((d) => d.id === "balloon_bar");
+    const tieAcqDrill = shop.drills.find((d) => d.id === "tie_acquisition");
+    const tieEligibleSet = new Set(tieAcqDrill?.eligibleCardIds || []);
     const costs = run.config.campaign.shopCosts;
     const locked = Boolean(shop.pendingShopAction);
 
@@ -1795,14 +1881,14 @@ export function renderCampaignATab(container, ctx) {
         <div class="row" style="justify-content:space-between;">
           <div>
             <h3 style="margin:0;">Training Shop (Day ${run.currentDay}) — BUCS Points: ${run.bucsPoints}</h3>
-            <div class="muted">All 4 Stage 2 drills shown. Buy as many as you can afford! (Immortal/Talisman upgrade &amp; Match Power-Up deferred)</div>
+            <div class="muted">Active + legacy drills shown. Buy as many as you can afford!</div>
           </div>
           <button id="btnCampALeaveShop" class="primary" ${locked ? "disabled" : ""}>Finish Training → Next Match</button>
         </div>
         ${pendingHtml}
         <div class="grid-2" style="margin-top:10px;">
           <div class="panel">
-            <h4>1. Re-spin Individual Player (${costs.respinPlayer} BUCS Pts)</h4>
+            <h4>1. Give it a go — Re-spin Player (${costs.respinPlayer} BUCS Pts)</h4>
             <div class="row">
               <select id="shopRespinTarget">
                 ${allSquad.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${run.starterIds.includes(c.id) ? "Starter" : "Sub"} · ${esc(c.tier)})</option>`).join("")}
@@ -1812,7 +1898,34 @@ export function renderCampaignATab(container, ctx) {
           </div>
 
           <div class="panel">
-            <h4>2. Trial Specific Rarity</h4>
+            <h4>2. Pre-training Balloon Bar — +1 Chem (${balloonBarDrill?.cost ?? 2} BUCS Pts)</h4>
+            <div class="row">
+              <select id="shopBalloonTarget">
+                ${allSquad.map((c) => {
+                  const bb = Math.max(0, Number(run.runPlayerChemBonus?.[c.playerId] || 0));
+                  return `<option value="${esc(c.id)}">${esc(c.name)} (${run.starterIds.includes(c.id) ? "Starter" : "Sub"}${bb > 0 ? ` · +${bb}` : ""})</option>`;
+                }).join("")}
+              </select>
+              <button id="btnShopBalloon" ${locked || !balloonBarDrill?.affordable ? "disabled" : ""}>Give +1 Chem (${balloonBarDrill?.cost ?? 2} Pts)</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h4>3. Tie Acquisition — Upgrade to Prime (${tieAcqDrill?.cost ?? 2} BUCS Pts)</h4>
+            <div class="row">
+              <select id="shopTieTarget">
+                ${allSquad.map((c) => {
+                  const ok = tieEligibleSet.has(c.id);
+                  const note = c.tier === "Prime" ? "Already Prime" : ok ? `${c.tier} → Prime` : "No Prime card";
+                  return `<option value="${esc(c.id)}" ${ok ? "" : "disabled"}>${esc(c.name)} (${note})</option>`;
+                }).join("")}
+              </select>
+              <button id="btnShopTie" ${locked || !tieAcqDrill?.affordable ? "disabled" : ""}>Upgrade (${tieAcqDrill?.cost ?? 2} Pts)</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h4>4. Trial Specific Rarity</h4>
             <div class="row">
               ${rDrill.rarities
                 .map(
@@ -1823,7 +1936,7 @@ export function renderCampaignATab(container, ctx) {
           </div>
 
           <div class="panel">
-            <h4>3. Chemistry Drill — +2 Run Adjacency Link (${costs.chemistryDrill} BUCS Pts)</h4>
+            <h4>5. Chemistry Drill — +2 Run Adjacency Link (${costs.chemistryDrill} BUCS Pts)</h4>
             <div class="row">
               <select id="shopDrillA">
                 ${allSquad.map((c) => `<option value="${esc(c.playerId)}" ${cs.shopDrillPlayerA === c.playerId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
@@ -1836,7 +1949,7 @@ export function renderCampaignATab(container, ctx) {
           </div>
 
           <div class="panel">
-            <h4>4. Bench Upgrade — 1-of-3 Sub Re-roll (${costs.benchUpgrade} BUCS Pts)</h4>
+            <h4>6. Bench Upgrade — 1-of-3 Sub Re-roll (${costs.benchUpgrade} BUCS Pts)</h4>
             ${benchCards.length > 0 ? `
               <div class="row">
                 <select id="shopBenchTarget">
@@ -1978,7 +2091,7 @@ export function renderCampaignATab(container, ctx) {
     cs.trainingCalendarGateA = false;
     cs.postWinSpinAnimatingA = false;
     cs.postWinSwapSelectedIdA = null;
-    cs.shopRespinPickingA = false;
+    cs.shopPickModeA = null;
     cs.socialDismissedMatchA = false;
     cs.runA = createCampaignARun({
       pool: cs.poolA,
@@ -2000,7 +2113,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampACalTrain")?.addEventListener("click", () => {
     cs.trainingCalendarGateA = false;
-    cs.shopRespinPickingA = false;
+    cs.shopPickModeA = null;
     ctx.onRender();
   });
   document.getElementById("btnCampAToggleSquad")?.addEventListener("click", () => {
@@ -2159,17 +2272,40 @@ export function renderCampaignATab(container, ctx) {
 
   // Whiteboard Retro Shop handlers
   document.getElementById("btnWbOpenRespin")?.addEventListener("click", () => {
-    cs.shopRespinPickingA = true;
+    cs.shopPickModeA = "respin";
+    ctx.onRender();
+  });
+  document.getElementById("btnWbOpenBalloonBar")?.addEventListener("click", () => {
+    cs.shopPickModeA = "balloon_bar";
+    ctx.onRender();
+  });
+  document.getElementById("btnWbOpenTieAcq")?.addEventListener("click", () => {
+    cs.shopPickModeA = "tie_acquisition";
     ctx.onRender();
   });
   document.getElementById("btnWbCancelPick")?.addEventListener("click", () => {
-    cs.shopRespinPickingA = false;
+    cs.shopPickModeA = null;
     ctx.onRender();
   });
   container.querySelectorAll("[data-wb-respin-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      cs.shopRespinPickingA = false;
+      cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopRespin(cs.runA, btn.dataset.wbRespinId, ctx.cardsData);
+      ctx.onRender();
+    });
+  });
+  container.querySelectorAll("[data-wb-balloon-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cs.shopPickModeA = null;
+      cs.runA = buyCampaignAShopBalloonBar(cs.runA, btn.dataset.wbBalloonId, ctx.cardsData);
+      ctx.onRender();
+    });
+  });
+  container.querySelectorAll("[data-wb-tie-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      cs.shopPickModeA = null;
+      cs.runA = buyCampaignAShopTieAcquisition(cs.runA, btn.dataset.wbTieId, ctx.cardsData);
       ctx.onRender();
     });
   });
@@ -2183,6 +2319,24 @@ export function renderCampaignATab(container, ctx) {
     const tid = document.getElementById("shopRespinTarget")?.value;
     cs.runA = buyCampaignAShopRespin(cs.runA, tid, ctx.cardsData);
     ctx.onRender();
+  });
+  document.getElementById("btnShopBalloon")?.addEventListener("click", () => {
+    const tid = document.getElementById("shopBalloonTarget")?.value;
+    if (tid) {
+      cs.runA = buyCampaignAShopBalloonBar(cs.runA, tid, ctx.cardsData);
+      ctx.onRender();
+    }
+  });
+  document.getElementById("btnShopTie")?.addEventListener("click", () => {
+    const tid = document.getElementById("shopTieTarget")?.value;
+    if (tid) {
+      try {
+        cs.runA = buyCampaignAShopTieAcquisition(cs.runA, tid, ctx.cardsData);
+        ctx.onRender();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
   });
   document.getElementById("btnShopRespinSwap")?.addEventListener("click", () => {
     cs.runA = resolveCampaignAShopAction(cs.runA, { decision: "swap" });

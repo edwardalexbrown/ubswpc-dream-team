@@ -124,6 +124,11 @@ function getGkCardId(run) {
   return run?.gkCardId || run?.starterIds?.[0] || null;
 }
 
+function findPrimeCardForPlayer(playerId, cards) {
+  if (!playerId || !Array.isArray(cards)) return null;
+  return cards.find((c) => c.playerId === playerId && c.tier === "Prime") || null;
+}
+
 function buildPostWinSpinState(fixture, starterIds, benchIds, cardsData) {
   const { cards, cardsById } = indexCards(cardsData);
   const byPlayer = new Map();
@@ -186,6 +191,7 @@ function buildRunConfig(run) {
   return mergeConfig({
     ...run.config,
     runLinks: { ...(run.runLinks || {}) },
+    runPlayerChemBonus: { ...(run.runPlayerChemBonus || {}) },
   });
 }
 
@@ -433,6 +439,7 @@ export function createCampaignARun({
     firstTeamWeight,
     playerTeamMap,
     runLinks: {},
+    runPlayerChemBonus: {},
     starterIds: [],
     benchIds: [],
     gkCardId: null,
@@ -1127,6 +1134,15 @@ export function getCampaignAShopState(run, cardsData) {
     (c) => (run.pool === "Mixed" || c.gender === run.pool) && !squadPlayerSet.has(c.playerId)
   ).length;
 
+  const squadIds = getAllSquadCardIds(run);
+  const balloonBarCost = costs.balloonBar ?? 2;
+  const tieAcquisitionCost = costs.tieAcquisition ?? 2;
+  const tieEligibleCardIds = squadIds.filter((id) => {
+    const c = cardsById.get(id);
+    if (!c || c.tier === "Prime") return false;
+    return Boolean(findPrimeCardForPlayer(c.playerId, cards));
+  });
+
   return {
     bucsPoints: run.bucsPoints,
     pendingShopAction: run.pendingShopAction,
@@ -1145,6 +1161,21 @@ export function getCampaignAShopState(run, cardsData) {
         purchased: Boolean(run.skipSocialPurchased),
         available: !run.skipSocialPurchased,
         affordable: !run.skipSocialPurchased && run.bucsPoints >= run.config.campaign.socialSkipCost,
+      },
+      {
+        id: "balloon_bar",
+        name: "Pre-training Balloon Bar",
+        cost: balloonBarCost,
+        available: squadIds.length >= 1,
+        affordable: squadIds.length >= 1 && run.bucsPoints >= balloonBarCost,
+      },
+      {
+        id: "tie_acquisition",
+        name: "Tie Acquisition",
+        cost: tieAcquisitionCost,
+        eligibleCardIds: tieEligibleCardIds,
+        available: tieEligibleCardIds.length > 0,
+        affordable: tieEligibleCardIds.length > 0 && run.bucsPoints >= tieAcquisitionCost,
       },
       {
         id: "buy_rarity",
@@ -1166,7 +1197,7 @@ export function getCampaignAShopState(run, cardsData) {
         hiddenInRetroUi: true,
         cost: costs.chemistryDrill,
         linkTier: run.config.campaign.chemistryDrillTier,
-        available: getAllSquadCardIds(run).length >= 2,
+        available: squadIds.length >= 2,
         affordable: run.bucsPoints >= costs.chemistryDrill,
       },
       {
@@ -1209,6 +1240,89 @@ export function buyCampaignAShopSkipSocial(run) {
     shopPurchasesThisVisit: [
       ...run.shopPurchasesThisVisit,
       { type: "skip_social", cost },
+    ],
+  };
+}
+
+/**
+ * Buy Drill: Pre-training Balloon Bar — grants 1 player +1 permanent chemistry for the rest of the run
+ * (stackable up to the normal 3/3 chemistry cap; keyed by playerId so it persists across upgrades).
+ */
+export function buyCampaignAShopBalloonBar(run, targetCardId, cardsData) {
+  assertShopReady(run);
+  const cost = run.config.campaign.shopCosts.balloonBar ?? 2;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for Pre-training Balloon Bar (have ${run.bucsPoints})`);
+  }
+  const inSquad = run.starterIds.includes(targetCardId) || run.benchIds.includes(targetCardId);
+  if (!inSquad) {
+    throw new Error(`Card ${targetCardId} is not in your Campaign A squad`);
+  }
+  const { cardsById } = indexCards(cardsData);
+  const card = cardsById.get(targetCardId);
+  if (!card) {
+    throw new Error(`Unknown squad card ${targetCardId}`);
+  }
+  const prevBonus = Math.max(0, Number(run.runPlayerChemBonus?.[card.playerId] || 0));
+  const nextBonus = prevBonus + 1;
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    runPlayerChemBonus: {
+      ...(run.runPlayerChemBonus || {}),
+      [card.playerId]: nextBonus,
+    },
+    shopPurchasesThisVisit: [
+      ...run.shopPurchasesThisVisit,
+      { type: "balloon_bar", targetCardId, playerId: card.playerId, bonus: nextBonus, cost },
+    ],
+  };
+}
+
+/**
+ * Buy Drill: Tie Acquisition — upgrades an eligible non-Prime squad card immediately to its Prime card.
+ */
+export function buyCampaignAShopTieAcquisition(run, targetCardId, cardsData) {
+  assertShopReady(run);
+  const cost = run.config.campaign.shopCosts.tieAcquisition ?? 2;
+  if (run.bucsPoints < cost) {
+    throw new Error(`Need ${cost} BUCS Points for Tie Acquisition (have ${run.bucsPoints})`);
+  }
+  const inStarters = run.starterIds.includes(targetCardId);
+  const inBench = run.benchIds.includes(targetCardId);
+  if (!inStarters && !inBench) {
+    throw new Error(`Card ${targetCardId} is not in your Campaign A squad`);
+  }
+  const { cards, cardsById } = indexCards(cardsData);
+  const card = cardsById.get(targetCardId);
+  if (!card) {
+    throw new Error(`Unknown squad card ${targetCardId}`);
+  }
+  if (card.tier === "Prime") {
+    throw new Error(`${card.name} is already a Prime card`);
+  }
+  const primeCard = findPrimeCardForPlayer(card.playerId, cards);
+  if (!primeCard) {
+    throw new Error(`${card.name} does not have a Prime card`);
+  }
+  const starterIds = run.starterIds.map((id) => (id === targetCardId ? primeCard.id : id));
+  const benchIds = run.benchIds.map((id) => (id === targetCardId ? primeCard.id : id));
+  const gkCardId = targetCardId === getGkCardId(run) ? primeCard.id : getGkCardId(run);
+  return {
+    ...run,
+    bucsPoints: run.bucsPoints - cost,
+    starterIds,
+    benchIds,
+    gkCardId,
+    shopPurchasesThisVisit: [
+      ...run.shopPurchasesThisVisit,
+      {
+        type: "tie_acquisition",
+        targetCardId,
+        primeCardId: primeCard.id,
+        playerId: card.playerId,
+        cost,
+      },
     ],
   };
 }

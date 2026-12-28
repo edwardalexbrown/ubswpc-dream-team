@@ -33,9 +33,10 @@ export const DEFAULT_CONFIG = Object.freeze({
   minClubSquadCollection: 20,
   clubSquadCompDeckSize: 10,
   blindDraftOfferSize: 2,
-  percentCappedStats: Object.freeze(["winRate", "awayWinRate"]),
+  percentCappedStats: Object.freeze(["winRate", "awayWinRate", "pctGamesScored"]),
   signedStats: Object.freeze(["goalDiffPerGame"]),
   runLinks: Object.freeze({}),
+  runPlayerChemBonus: Object.freeze({}),
   powerUps: Object.freeze({
     enabled: true,
     offerSize: 2,
@@ -51,6 +52,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     chemistryDrillTier: 2,
     shopCosts: Object.freeze({
       respinPlayer: 2,
+      balloonBar: 2,
+      tieAcquisition: 2,
       buyRarityPrime: 4,
       buyRarityEusa: 4,
       buyRarityTalisman: 5,
@@ -91,6 +94,7 @@ export function mergeConfig(overrides = {}) {
       percentCappedStats: [...DEFAULT_CONFIG.percentCappedStats],
       signedStats: [...DEFAULT_CONFIG.signedStats],
       runLinks: {},
+      runPlayerChemBonus: {},
       powerUps: { ...DEFAULT_CONFIG.powerUps },
       campaign: {
         ...defaultCampaign,
@@ -120,6 +124,10 @@ export function mergeConfig(overrides = {}) {
       overrides.runLinks && typeof overrides.runLinks === "object"
         ? { ...overrides.runLinks }
         : {},
+    runPlayerChemBonus:
+      overrides.runPlayerChemBonus && typeof overrides.runPlayerChemBonus === "object"
+        ? { ...overrides.runPlayerChemBonus }
+        : {},
     powerUps: {
       ...DEFAULT_CONFIG.powerUps,
       ...(overrides.powerUps && typeof overrides.powerUps === "object"
@@ -138,7 +146,7 @@ export function mergeConfig(overrides = {}) {
 }
 
 /**
- * Return a side-scoped config view so Player A's run-only Chemistry Drill links never leak to Player B.
+ * Return a side-scoped config view so Player A's run-only chemistry bonuses never leak to Player B.
  */
 export function configForSide(config, side) {
   if (!config) return config;
@@ -146,5 +154,6 @@ export function configForSide(config, side) {
   return {
     ...config,
     runLinks: {},
+    runPlayerChemBonus: {},
   };
 }

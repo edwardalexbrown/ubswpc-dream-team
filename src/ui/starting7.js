@@ -169,7 +169,7 @@ function getUsedPlayerIdSet(cardsById, excludeSlotId = null) {
 function assignCardToSlot(slotId, cardId, cardsById) {
   const slot = SLOT_BY_ID.get(slotId);
   const card = cardsById.get(cardId);
-  if (!slot || !card) return;
+  if (!slot || !card || card.isDuo) return;
 
   const usedPlayers = getUsedPlayerIdSet(cardsById, slotId);
   if (usedPlayers.has(card.playerId)) return;
@@ -185,8 +185,9 @@ function assignCardToSlot(slotId, cardId, cardsById) {
 }
 
 function fillRandomValid7(cards) {
-  const gkCards = cards.filter((c) => c.isGK);
-  const pool = [...cards];
+  const nonDuo = cards.filter((c) => !c.isDuo);
+  const gkCards = nonDuo.filter((c) => c.isGK);
+  const pool = [...nonDuo];
 
   // Fisher-Yates shuffle
   const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -442,6 +443,7 @@ export function renderStarting7Tab(container, cardsData, chemistryData, cardsByI
   const q = p.search.trim().toLowerCase();
 
   const filteredCards = cards.filter((c) => {
+    if (c.isDuo) return false;
     if (p.gender !== "All" && c.gender !== p.gender) return false;
     if (p.tier !== "All" && c.tier !== p.tier) return false;
     if (p.season !== "All" && c.season !== p.season) return false;

@@ -4,6 +4,7 @@
 
 import { mergeConfig } from "./config.js";
 import { normalizeSeed, nextRandom, nextInt, pickRandom, shuffleArray } from "./rng.js";
+import { getCardPlayerIds } from "./chemistry.js";
 
 /**
  * Filter cards by pool ("Open", "Female", or "Mixed").
@@ -23,6 +24,8 @@ export function sanitizeCard(card, { revealStats = false } = {}) {
   const base = {
     id: card.id,
     playerId: card.playerId,
+    ...(Array.isArray(card.playerIds) ? { playerIds: [...card.playerIds] } : {}),
+    ...(card.isDuo ? { isDuo: true } : {}),
     name: card.name,
     gender: card.gender,
     type: card.type,
@@ -72,7 +75,7 @@ function buildOffer(
   playerTeamMap = null
 ) {
   const excluded = new Set([...(pickedPlayerIds || []), ...(excludePlayerIds || [])]);
-  const available = poolCards.filter((c) => !excluded.has(c.playerId));
+  const available = poolCards.filter((c) => !getCardPlayerIds(c).some((pid) => excluded.has(pid)));
 
   // Group by playerId so one offer never shows two versions of the same player
   const byPlayer = new Map();
@@ -98,11 +101,14 @@ function buildOffer(
       const cPick = pickRandom(pPick.item[1], state);
       state = cPick.rngState;
       chosen.push(cPick.item.id);
-      chosenPlayers.add(cPick.item.playerId);
+      for (const pid of getCardPlayerIds(cPick.item)) chosenPlayers.add(pid);
     }
   }
 
-  const remainingPlayers = [...byPlayer.keys()].filter((pid) => !chosenPlayers.has(pid));
+  const remainingPlayers = [...byPlayer.keys()].filter((pid) => {
+    const sample = byPlayer.get(pid)?.[0];
+    return !getCardPlayerIds(sample).some((p) => chosenPlayers.has(p));
+  });
 
   if (typeof firstTeamWeight === "number" && Number.isFinite(firstTeamWeight) && playerTeamMap) {
     const firstPids = [];
@@ -257,15 +263,19 @@ export function pickDraftCandidate(draftState, cardId, cards, rawConfig) {
   if (!card) {
     throw new Error(`Card ${cardId} not found in pool ${draftState.pool}`);
   }
+  const cardPids = getCardPlayerIds(card);
   if (
-    draftState.pickedPlayerIds.includes(card.playerId) ||
-    (draftState.excludePlayerIds || []).includes(card.playerId)
+    cardPids.some(
+      (pid) =>
+        draftState.pickedPlayerIds.includes(pid) ||
+        (draftState.excludePlayerIds || []).includes(pid)
+    )
   ) {
     throw new Error(`Max 1 copy per player allowed: ${card.name} (${card.playerId}) already drafted`);
   }
 
   const pickedIds = [...draftState.pickedIds, card.id];
-  const pickedPlayerIds = [...draftState.pickedPlayerIds, card.playerId];
+  const pickedPlayerIds = [...draftState.pickedPlayerIds, ...cardPids];
   const offerHadGk = draftState.currentOffer.some((id) => {
     const c = poolCards.find((x) => x.id === id);
     return Boolean(c?.isGK);
@@ -399,10 +409,12 @@ export function validateClubSquadDeck({
     if (pool !== "Mixed" && card.gender !== pool) {
       errors.push(`Card ${card.name} (${card.gender}) is not eligible for ${pool} pool.`);
     }
-    if (seenPlayerIds.has(card.playerId)) {
-      errors.push(`Duplicate player in deck: ${card.name} (${card.playerId})`);
+    for (const pid of getCardPlayerIds(card)) {
+      if (seenPlayerIds.has(pid)) {
+        errors.push(`Duplicate player in deck: ${card.name} (${pid})`);
+      }
+      seenPlayerIds.add(pid);
     }
-    seenPlayerIds.add(card.playerId);
   }
 
   return {

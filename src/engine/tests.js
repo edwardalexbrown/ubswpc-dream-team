@@ -78,6 +78,9 @@ import {
   getCampaignAShopState,
   buyCampaignAShopRespin,
   buyCampaignAShopSkipSocial,
+  buyCampaignAShopBalloonBar,
+  buyCampaignAShopTieAcquisition,
+  configForSide,
   buyCampaignAShopRarity,
   buyCampaignAShopChemistryDrill,
   buyCampaignAShopBenchUpgrade,
@@ -104,6 +107,7 @@ import {
   getPlayerCards,
   getPlayerCollectionProfile,
   SPECIAL_BINDER_TIERS,
+  SPECIAL_PACK_TIERS,
   PACK_ORDER,
   PACK_CATALOG,
   DECK_SPIN_COST_KEYS,
@@ -195,7 +199,7 @@ export function runEngineTests(cardsData, chemistryData) {
         `Expected 34 Open / 20 Female Primes, got ${primeOpen.length}/${primeFem.length}`
       );
       assert(eusas.length === 12, `Expected 12 EUSA cards, got ${eusas.length}`);
-      assert(talismans.length === 15, `Expected 15 Talisman cards, got ${talismans.length}`);
+      assert(talismans.length === 14, `Expected 14 Talisman cards, got ${talismans.length}`);
 
       const careerByPlayer = new Map(careers.map((c) => [c.playerId, c]));
       for (const p of primes) {
@@ -226,6 +230,9 @@ export function runEngineTests(cardsData, chemistryData) {
         "scoringStreak",
         "cleanestGame",
         "gpgVsWelsh",
+        "gpgVsDevon",
+        "gpgVsBathUwe",
+        "gpgInCup",
         "gpgVsTop3",
         "bestSeasonGpg",
       ];
@@ -261,7 +268,7 @@ export function runEngineTests(cardsData, chemistryData) {
         }
       }
 
-      const uniquePlayers = new Set(cards.map((c) => c.playerId));
+      const uniquePlayers = new Set(cards.flatMap((c) => (Array.isArray(c.playerIds) && c.playerIds.length > 0 ? c.playerIds : [c.playerId])));
       assert(uniquePlayers.size === cardsData.meta.eligiblePlayers, `Expected ${cardsData.meta.eligiblePlayers} unique players, got ${uniquePlayers.size}`);
 
       const sampleKeys = Object.keys(chemistryData.pairs).slice(0, 100);
@@ -272,7 +279,7 @@ export function runEngineTests(cardsData, chemistryData) {
         assert(sumM === p.m, `Pair ${k} bySeason sum ${sumM} != pair.m ${p.m}`);
       }
 
-      return `${cards.length} cards (${uniquePlayers.size} players): 171 Career, 54 Prime (34M/20F), 12 EUSA, 15 Talisman, EUSA isolated`;
+      return `${cards.length} cards (${uniquePlayers.size} players): 171 Career, 54 Prime (34M/20F), 12 EUSA, 14 Talisman (incl. Joint Duo), EUSA isolated`;
     })
   );
 
@@ -779,8 +786,8 @@ export function runEngineTests(cardsData, chemistryData) {
           excludePlayerIds: [],
           seed: seedB,
         });
-        assert(new Set(dA.playerIds).size === deckSize, `Match ${i} deckA repeated playerId`);
-        assert(new Set(dB.playerIds).size === deckSize, `Match ${i} deckB repeated playerId`);
+        assert(new Set(dA.playerIds).size === dA.playerIds.length && dA.deckIds.length === deckSize, `Match ${i} deckA repeated playerId`);
+        assert(new Set(dB.playerIds).size === dB.playerIds.length && dB.deckIds.length === deckSize, `Match ${i} deckB repeated playerId`);
 
         let match = createMatch({
           mode,
@@ -845,7 +852,11 @@ export function runEngineTests(cardsData, chemistryData) {
           assert(spun.rewardCard.tier === "Career", "Deck Spin must award a Career card");
           assert(spun.costKeys === 5, "Deck Spin costKeys must be 5");
           assert(
-            dA.deckIds.some((id) => cardsById.get(id)?.playerId === spun.rewardCard.playerId),
+            dA.deckIds.some((id) => {
+              const card = cardsById.get(id);
+              const pids = Array.isArray(card?.playerIds) && card.playerIds.length > 0 ? card.playerIds : [card?.playerId];
+              return pids.includes(spun.rewardCard.playerId);
+            }),
             "Deck Spin must return Career card for a player from drafted deck"
           );
         }
@@ -1288,8 +1299,16 @@ export function runEngineTests(cardsData, chemistryData) {
       // Give extra BUCS points to test active drills + legacy drills in one Training Shop visit (multi-buy)
       run = { ...run, bucsPoints: 20 };
       const shop = getCampaignAShopState(run, cardsData);
-      assert(shop.drills.length === 5, `Expected 5 Training Shop drills (2 retro + 3 hidden), got ${shop.drills.length}`);
-      assert(shop.drills[0].name === "Give it a go" && shop.drills[1].id === "skip_social", "Retro drills must be Give it a go & Skip social");
+      assert(shop.drills.length === 7, `Expected 7 Training Shop drills (4 retro + 3 hidden), got ${shop.drills.length}`);
+      assert(
+        shop.drills[0].name === "Give it a go" &&
+          shop.drills[1].id === "skip_social" &&
+          shop.drills[2].id === "balloon_bar" &&
+          shop.drills[2].name === "Pre-training Balloon Bar" &&
+          shop.drills[3].id === "tie_acquisition" &&
+          shop.drills[3].name === "Tie Acquisition",
+        "Retro drills must be Give it a go, Skip social, Pre-training Balloon Bar & Tie Acquisition"
+      );
 
       // 0) Skip social (max 1 per run)
       run = buyCampaignAShopSkipSocial(run);
@@ -3065,6 +3084,295 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(m1.powerUps.B[0] === aiPick1, "AI picked its deterministic no-peek choice");
 
       return "Pre-game 1-of-2 power-up draft config, hiding, guards, and AI no-peek verified";
+    })
+  );
+
+  // 47. Campaign A Training Shop: Pre-training Balloon Bar & Tie Acquisition
+  results.push(
+    runTestCase("Campaign A Pre-training Balloon Bar & Tie Acquisition", () => {
+      let run = createCampaignARun({ pool: "Mixed", cardsData, chemistryData, seed: 777 });
+      run = autoDraftCampaignA(run, cardsData);
+      run = devAutoWinCampaignAMatch(run, cardsData, chemistryData);
+      run = advanceCampaignAFromPostMatch(run);
+      run = devAutoWinCampaignAMatch(run, cardsData, chemistryData);
+      run = advanceCampaignAFromPostMatch(run);
+      assert(run.phase === "training", `Expected training phase, got ${run.phase}`);
+
+      // Build deterministic squad with: [0] non-Prime player WITH Prime card, [1] already Prime, [2] player WITHOUT Prime card
+      const primePlayerIds = new Set(cards.filter((c) => c.tier === "Prime").map((c) => c.playerId));
+      const careerWithPrime = cards.find((c) => c.tier === "Career" && primePlayerIds.has(c.playerId) && c.isGK) ||
+        cards.find((c) => c.tier === "Career" && primePlayerIds.has(c.playerId));
+      const matchingPrime = cards.find((c) => c.tier === "Prime" && c.playerId === careerWithPrime.playerId);
+      const alreadyPrime = cards.find((c) => c.tier === "Prime" && c.playerId !== careerWithPrime.playerId);
+      const noPrime = cards.find((c) => c.tier === "Career" && !primePlayerIds.has(c.playerId));
+      assert(careerWithPrime && matchingPrime && alreadyPrime && noPrime, "Need test cards for Tie Acquisition");
+
+      const baseStarters = [...run.starterIds];
+      baseStarters[0] = careerWithPrime.id;
+      baseStarters[1] = alreadyPrime.id;
+      baseStarters[2] = noPrime.id;
+      // Ensure remaining starters don't duplicate those 3 playerIds
+      const reservedPids = new Set([careerWithPrime.playerId, alreadyPrime.playerId, noPrime.playerId]);
+      const fillerPool = cards.filter((c) => c.tier === "Career" && !reservedPids.has(c.playerId));
+      for (let i = 3; i < baseStarters.length; i += 1) {
+        const curr = cardsById.get(baseStarters[i]);
+        if (!curr || reservedPids.has(curr.playerId)) {
+          const pick = fillerPool.find((c) => !reservedPids.has(c.playerId));
+          baseStarters[i] = pick.id;
+          reservedPids.add(pick.playerId);
+        } else {
+          reservedPids.add(curr.playerId);
+        }
+      }
+
+      run = {
+        ...run,
+        starterIds: baseStarters,
+        gkCardId: baseStarters[0],
+        bucsPoints: 6,
+      };
+
+      const shop = getCampaignAShopState(run, cardsData);
+      const bbDrill = shop.drills.find((d) => d.id === "balloon_bar");
+      const tieDrill = shop.drills.find((d) => d.id === "tie_acquisition");
+      assert(bbDrill && bbDrill.cost === 2 && bbDrill.affordable, "Balloon Bar must cost 2 and be affordable");
+      assert(tieDrill && tieDrill.cost === 2 && tieDrill.affordable, "Tie Acquisition must cost 2 and be affordable");
+      assert(tieDrill.eligibleCardIds.includes(careerWithPrime.id), "Eligible Career card must be listed");
+      assert(!tieDrill.eligibleCardIds.includes(alreadyPrime.id), "Already-Prime card must NOT be eligible");
+      assert(!tieDrill.eligibleCardIds.includes(noPrime.id), "No-Prime card must NOT be eligible");
+
+      // Buy Pre-training Balloon Bar twice on careerWithPrime (stackable up to 3/3 cap)
+      const soloEval0 = evaluateHandChemistry([careerWithPrime], chemistryData, { runPlayerChemBonus: run.runPlayerChemBonus });
+      assert(soloEval0.cards[0].rawPts === 0 && soloEval0.cards[0].tier === 0, "Solo card baseline must be 0/3");
+      run = buyCampaignAShopBalloonBar(run, careerWithPrime.id, cardsData);
+      assert(run.bucsPoints === 4 && run.runPlayerChemBonus[careerWithPrime.playerId] === 1, "First Balloon Bar must cost 2 and add +1");
+      run = buyCampaignAShopBalloonBar(run, careerWithPrime.id, cardsData);
+      assert(run.bucsPoints === 2 && run.runPlayerChemBonus[careerWithPrime.playerId] === 2, "Second Balloon Bar must stack to +2");
+
+      // Verify 3/3 cap with artificial +4 bonus
+      const cappedEval = evaluateHandChemistry([careerWithPrime], chemistryData, {
+        runPlayerChemBonus: { [careerWithPrime.playerId]: 4 },
+      });
+      assert(cappedEval.cards[0].rawPts === 4 && cappedEval.cards[0].tier === 3, "Balloon Bar must respect 3/3 cap");
+
+      // Verify configForSide clears runPlayerChemBonus for opponent B
+      const sideACfg = configForSide({ runPlayerChemBonus: run.runPlayerChemBonus }, "A");
+      const sideBCfg = configForSide({ runPlayerChemBonus: run.runPlayerChemBonus }, "B");
+      assert(sideACfg.runPlayerChemBonus[careerWithPrime.playerId] === 2, "Side A keeps Balloon Bar bonus");
+      assert(Object.keys(sideBCfg.runPlayerChemBonus).length === 0, "Side B must NOT inherit Balloon Bar bonus");
+
+      // Tie Acquisition rejects already-Prime & no-Prime cards
+      let errPrime = false;
+      try { buyCampaignAShopTieAcquisition(run, alreadyPrime.id, cardsData); } catch (_e) { errPrime = true; }
+      assert(errPrime, "Tie Acquisition must reject already-Prime card");
+      let errNoPrime = false;
+      try { buyCampaignAShopTieAcquisition(run, noPrime.id, cardsData); } catch (_e) { errNoPrime = true; }
+      assert(errNoPrime, "Tie Acquisition must reject player without Prime card");
+
+      // Buy Tie Acquisition on careerWithPrime (also verifies gkCardId updates & Balloon Bar persists!)
+      run = buyCampaignAShopTieAcquisition(run, careerWithPrime.id, cardsData);
+      assert(run.bucsPoints === 0, "Tie Acquisition must cost 2 BUCS pts");
+      assert(run.starterIds[0] === matchingPrime.id, "Starter slot must upgrade to Prime card");
+      assert(run.gkCardId === matchingPrime.id, "gkCardId must follow upgraded Prime GK");
+      assert(run.runPlayerChemBonus[matchingPrime.playerId] === 2, "Balloon Bar bonus must persist across Prime upgrade");
+
+      // Enter match and verify runPlayerChemBonus flows into active match config & card chemistry
+      run = leaveCampaignATrainingShop(run);
+      run = startCampaignAMatch(run, cardsData, chemistryData);
+      assert(run.activeMatch.config.runPlayerChemBonus[matchingPrime.playerId] === 2, "Match config must carry runPlayerChemBonus");
+      const matchEval = evaluateHandChemistry([matchingPrime], chemistryData, configForSide(run.activeMatch.config, "A"));
+      assert(matchEval.cards[0].runBonusPts === 2 && matchEval.cards[0].tier === 2, "Upgraded Prime card keeps +2 Balloon Bar chem in match");
+      assert(matchEval.cards[0].reason.includes("Pre-training Balloon Bar (+2)"), "Reason text must mention Pre-training Balloon Bar");
+
+      return "Balloon Bar (+1 stackable, 3/3 cap, A-only, persists) & Tie Acquisition (Prime upgrade, guards, GK sync) verified";
+    })
+  );
+
+  // 48. Anchor Special Cards (9 curated cards + Battle Mode unconditional adjacent 3/3 aura, leaves hand on play, Starting 7 excluded, Vuvuzela overrides)
+  results.push(
+    runTestCase("Anchor special cards (9 cards, unconditional adjacent 3/3 aura, leaves on play, no S7, Vuvuzela overrides)", () => {
+      const anchors = cards.filter((c) => c.tier === "Anchor" && c.type === "anchor");
+      assert(anchors.length === 9, `Expected 9 Anchor cards, got ${anchors.length}`);
+      const openAnchors = anchors.filter((c) => c.gender === "Open");
+      const femAnchors = anchors.filter((c) => c.gender === "Female");
+      assert(openAnchors.length === 6 && femAnchors.length === 3, `Expected 6 Open / 3 Female Anchors, got ${openAnchors.length}/${femAnchors.length}`);
+
+      // Pick 1 Open Anchor and 3 unrelated cards (different season & gender) with 0 natural chem links
+      const anchorCard = openAnchors.find((c) => c.playerId === "callum-fawkes") || openAnchors[0];
+      const unrelated = cards
+        .filter((c) => c.tier === "Career" && c.gender === "Female" && c.playerId !== anchorCard.playerId && !(c.seasons || []).some((s) => (anchorCard.seasons || []).includes(s)))
+        .slice(0, 3);
+      assert(unrelated.length >= 3, "Need 3 unrelated Female Career cards for cross-era/gender Anchor test");
+      const [u0, u1, u2] = unrelated;
+
+      // Baseline without Anchor: u0 and u1 have no Anchor aura
+      const handWithAnchor = [u0, anchorCard, u1, u2];
+      const evalWith = evaluateHandChemistry(handWithAnchor, chemistryData);
+      assert(evalWith.cards[0].tier === 3 && evalWith.cards[0].pct === 0.15 && evalWith.cards[0].anchorAuraActive, "Left neighbour must get 3/3 (15%) from Anchor");
+      assert(evalWith.cards[1].tier === 3 && evalWith.cards[1].pct === 0.15 && evalWith.cards[1].isAnchor, "Anchor itself must get 3/3 (15%)");
+      assert(evalWith.cards[2].tier === 3 && evalWith.cards[2].pct === 0.15 && evalWith.cards[2].anchorAuraActive, "Right neighbour must get 3/3 (15%) from Anchor");
+      assert(!evalWith.cards[3].anchorAuraActive, "Non-adjacent card (index 3) must NOT get Anchor aura");
+
+      // Once Anchor leaves hand, aura disappears
+      const evalAfter = evaluateHandChemistry([u0, u1, u2], chemistryData);
+      assert(!evalAfter.cards[0].anchorAuraActive && !evalAfter.cards[1].anchorAuraActive, "Anchor aura must vanish once Anchor leaves hand");
+
+      // Starting 7 mode must NOT apply Anchor aura
+      const s7 = evaluateStarting7(
+        {
+          gk: cards.find((c) => c.isGK && c.gender === "Female") || u2,
+          pit: anchorCard,
+          cb: u0,
+          lw: u1,
+          rw: u2,
+          ld: null,
+          rd: null,
+        },
+        chemistryData
+      );
+      assert(s7.slotScores.pit.chem === 0, `Starting 7 must NOT apply Anchor aura (got pit chem ${s7.slotScores.pit.chem})`);
+
+      // optimizeDeckOrder places Anchor in an interior slot (not index 0 or n-1) to boost 2 neighbours when isolated
+      const opt = optimizeDeckOrder([anchorCard, u0, u1], chemistryData);
+      assert(opt.orderedCards[1].id === anchorCard.id && opt.totalTier === 9, `optimizeDeckOrder should center Anchor for 9/9 total tier (got ${opt.totalTier})`);
+
+      // Vuvuzela still overrides Anchor 3/3 chemistry to 0%
+      const deckBIds = cards.filter((c) => c.tier === "Career" && ![u0.playerId, anchorCard.playerId, u1.playerId, u2.playerId, openAnchors[1].playerId].includes(c.playerId)).slice(0, 5).map((c) => c.id);
+      const vuvuMatch = createMatch({
+        mode: "club_squad",
+        matchLength: 5,
+        pool: "Mixed",
+        deckA: [u0.id, anchorCard.id, u1.id, u2.id, openAnchors[1].id],
+        deckB: deckBIds,
+        cardsData,
+        chemistryData,
+        powerUps: { A: ["vk"], B: ["vuvuzela"] },
+      });
+      let ms = lockDeckOrder(vuvuMatch, "A", cardsData, chemistryData);
+      ms = lockDeckOrder(ms, "B", cardsData, chemistryData);
+      const pickedCat = (ms.currentRound.options || ms.currentRound.categoryOptions)[0];
+      ms = chooseCategory(ms, "A", pickedCat, cardsData, chemistryData);
+      ms = activatePowerUp(ms, "B", "vuvuzela", {}, cardsData, chemistryData);
+      ms = playCard(ms, "A", anchorCard.id, cardsData, chemistryData);
+      ms = playCard(ms, "B", deckBIds[0], cardsData, chemistryData);
+      const lastRound = ms.history[ms.history.length - 1];
+      assert(
+        lastRound && lastRound.A.chem.tier === 3 && lastRound.A.effectiveChemPct === 0 && lastRound.A.vuvuzelaBlocked,
+        `Vuvuzela must override Anchor 3/3 chemistry to 0% (got tier=${lastRound?.A?.chem?.tier}, effPct=${lastRound?.A?.effectiveChemPct}, blocked=${lastRound?.A?.vuvuzelaBlocked})`
+      );
+
+      return "9 Anchors (6 Open / 3 Female); unconditional adjacent 3/3 in Battle Mode; vanishes on play; excluded from Starting 7; Vuvuzela overrides";
+    })
+  );
+
+  // 49. Joint Talisman Duo Card (Jacob & Llewellyn): combined union stats, playerIds dedupe, either-player capped Battle chem, blocked in Starting 7, unlocks both in Binder
+  results.push(
+    runTestCase("Joint Talisman Duo (Jacob & Llewellyn: union stats, dedupe, either-player capped chem, no S7, binder unlock)", () => {
+      const duo = cards.find((c) => c.id === "captain|23-24|2nd|jacob-halperin+llewellyn-rogers");
+      assert(duo, "Joint Talisman card for Jacob & Llewellyn must exist");
+      assert(duo.name === "Jacob & Llewellyn" && duo.isDuo === true && duo.isCaptainCard === true, "Duo metadata mismatch");
+      assert(
+        Array.isArray(duo.playerIds) && duo.playerIds.includes("jacob-halperin") && duo.playerIds.includes("llewellyn-rogers"),
+        "Duo must expose both playerIds"
+      );
+      assert(!cards.some((c) => c.id === "captain|23-24|2nd|jacob-halperin" || c.id === "captain|23-24|2nd|llewellyn-rogers"), "Old solo captain cards must be replaced");
+      assert(duo.stats.appearances === 29 && duo.stats.teammatesCount === 59 && duo.stats.gpg === 1 && duo.stats.cupApps === 3, `Unexpected union stats: apps=${duo.stats.appearances}, tm=${duo.stats.teammatesCount}, gpg=${duo.stats.gpg}, cup=${duo.stats.cupApps}`);
+
+      // Dedupe: cannot pair Joint Talisman with Jacob's or Llewellyn's solo Career card in a deck
+      const jacobCareer = cards.find((c) => c.id === "career|jacob-halperin");
+      const llewCareer = cards.find((c) => c.id === "career|llewellyn-rogers");
+      const fillers = cards.filter((c) => c.tier === "Career" && c.gender === "Open" && !["jacob-halperin", "llewellyn-rogers"].includes(c.playerId)).slice(0, 3);
+      const dupCheck = validateClubSquadDeck({
+        deckCardIds: [duo.id, jacobCareer.id, ...fillers.map((c) => c.id)],
+        ownedCardIds: [duo.id, jacobCareer.id, ...fillers.map((c) => c.id)],
+        pool: "Open",
+        deckSize: 5,
+        cardsData,
+      });
+      assert(!dupCheck.ok, "Duo + Jacob solo Career in same deck must fail validation");
+
+      // Battle Mode chemistry: evaluates against either player, capped at usual edge points (never stacks)
+      // Find a player who played in 25-26 only (Jacob's era, not Llewellyn's) and a player who played in 23-24 (both eras) without both-scored
+      const s25Only = cards.find((c) => c.tier === "Career" && (c.seasons || []).length === 1 && c.seasons[0] === "25-26" && !c.isGK && c.playerId !== "jacob-halperin");
+      if (s25Only) {
+        const edge25 = evaluateBattleEdge(duo, s25Only, chemistryData);
+        assert(edge25.pts >= 1 && edge25.pts <= 2, `Duo must link to 25-26-only player via Jacob (got ${edge25.pts})`);
+      }
+      // Even when sharing a season with BOTH Jacob and Llewellyn (no both-scored), edge must be capped at +1 (never +2)
+      const sharedEraNoScore = cards.find((c) => {
+        if (c.tier !== "Career" || c.isGK || ["jacob-halperin", "llewellyn-rogers"].includes(c.playerId)) return false;
+        const pj = chemistryData.pairs?.[c.playerId < "jacob-halperin" ? `${c.playerId}|jacob-halperin` : `jacob-halperin|${c.playerId}`];
+        const pl = chemistryData.pairs?.[c.playerId < "llewellyn-rogers" ? `${c.playerId}|llewellyn-rogers` : `llewellyn-rogers|${c.playerId}`];
+        return (c.seasons || []).includes("23-24") && (pj?.g || 0) === 0 && (pl?.g || 0) === 0;
+      });
+      assert(sharedEraNoScore, "Need a 23-24 non-GK player with 0 both-scored games with Jacob & Llewellyn");
+      const edgeBothShared = evaluateBattleEdge(duo, sharedEraNoScore, chemistryData);
+      assert(edgeBothShared.pts === 1, `Shared season with BOTH Jacob and Llewellyn must still give +1, not +2 (got ${edgeBothShared.pts})`);
+
+      // Starting 7: Duo card is strictly invalid and gets 0 chem
+      const s7Res = evaluateStarting7({ gk: cards.find((c) => c.isGK), cb: duo, lw: null, rw: null, ld: null, rd: null, pit: null }, chemistryData);
+      assert(!s7Res.valid && s7Res.duoSlotIds.includes("cb") && s7Res.slotScores.cb.chem === 0, "Duo card must invalidate Starting 7 and have 0 chem");
+
+      // Collection Binder: 1 Joint Talisman on Talisman page, and owning it unlocks BOTH Jacob & Llewellyn on 23-24 2nd
+      const binder = buildCollectionBinder(cardsData, [duo.id]);
+      const talPage = binder.pages.find((p) => p.kind === "special" && p.tier === "Talisman");
+      assert(talPage && talPage.slots.length === 14 && talPage.slots.some((s) => s.displayCard?.id === duo.id && s.unlocked), "Talisman binder page must show 14 Talismans incl. unlocked Joint Talisman");
+      const s23Page = binder.pages.find((p) => p.id === "season|23-24|2nd");
+      const jSlot = s23Page?.slots.find((s) => s.playerId === "jacob-halperin");
+      const lSlot = s23Page?.slots.find((s) => s.playerId === "llewellyn-rogers");
+      assert(jSlot?.unlocked && lSlot?.unlocked, "Owning Joint Talisman must unlock BOTH Jacob and Llewellyn on 23-24 2nd binder page");
+
+      return "Jacob & Llewellyn Joint Talisman: 29 apps, 59 teammates, 1.0 GPG, dedupe, capped either-player chem, S7 blocked, unlocks both binder slots";
+    })
+  );
+
+  // 50. Wall Pure GK Special Cards (10 cards, Option B) & Hattrick Hero updates (13 cards, matchLabel)
+  results.push(
+    runTestCase("Wall (10 Pure GKs, Option B, Downer exempt) & Hattrick Hero (13 cards, matchLabel)", () => {
+      const walls = cards.filter((c) => c.tier === "Wall" && c.type === "wall");
+      assert(walls.length === 10, `Expected 10 Wall cards, got ${walls.length}`);
+      const wOpen = walls.filter((c) => c.gender === "Open");
+      const wFem = walls.filter((c) => c.gender === "Female");
+      assert(wOpen.length === 5 && wFem.length === 5, `Expected 5 Open / 5 Female Walls, got ${wOpen.length}/${wFem.length}`);
+      assert(walls.every((c) => c.isGK === true && !c.isHybridGK), "All Wall cards must be Pure GKs (no hybrid GKs)");
+      assert(walls.every((c) => typeof c.matchLabel === "string" && c.matchLabel.length > 0), "Every Wall must have a non-empty matchLabel");
+
+      // Zachary Downer holds both Talisman and Wall
+      const downerTal = cards.find((c) => c.playerId === "zachary-downer" && c.tier === "Talisman");
+      const downerWall = walls.find((c) => c.playerId === "zachary-downer");
+      assert(downerTal && downerWall, "Zachary Downer must hold both Talisman and Wall");
+
+      // Option B stats spot-checks
+      const handley = walls.find((c) => c.playerId === "edward-handley");
+      const fenton = walls.find((c) => c.playerId === "ashleigh-fenton");
+      const wilkinson = walls.find((c) => c.playerId === "madeline-wilkinson");
+      assert(handley?.stats.concededPerGame === 2 && handley?.stats.goalDiffPerGame === 32, "Edward Handley Wall Option B mismatch");
+      assert(fenton?.stats.concededPerGame === 2 && fenton?.stats.goalDiffPerGame === 29, "Ashleigh Fenton Wall Option B mismatch");
+      assert(wilkinson?.stats.concededPerGame === 14 && wilkinson?.stats.goalDiffPerGame === -1, "Madeline Wilkinson Wall Option B mismatch");
+
+      // Hattrick Hero updates (13 cards, James Williams removed, 6 new added, all matchLabels set)
+      const hattricks = cards.filter((c) => c.tier === "Hattrick Hero" && c.type === "hattrick");
+      assert(hattricks.length === 13, `Expected 13 Hattrick Hero cards, got ${hattricks.length}`);
+      assert(!hattricks.some((c) => c.playerId === "james-williams"), "James Williams Hattrick Hero must be removed");
+      assert(hattricks.some((c) => c.playerId === "sasha-lamb"), "Sasha Lamb Hattrick Hero must exist");
+      assert(hattricks.some((c) => c.playerId === "aaron-stevens"), "Aaron Stevens Hattrick Hero must exist");
+      assert(hattricks.some((c) => c.playerId === "martin-stefanov"), "Martin Stefanov Hattrick Hero must exist");
+      assert(hattricks.find((c) => c.playerId === "bethan-payne")?.matchLabel === "Hattrick vs Aberystwyth 25-26", "Bethan Payne matchLabel mismatch");
+      assert(hattricks.find((c) => c.playerId === "lauren-hart")?.matchLabel === "Hattrick vs Cardiff Met 22-23", "Lauren Hart matchLabel mismatch");
+      assert(hattricks.find((c) => c.playerId === "abbie-tinkler-davies")?.matchLabel === "Hattrick vs Exeter 25-26", "Abbie Tinkler Davies matchLabel mismatch");
+      assert(hattricks.every((c) => typeof c.matchLabel === "string" && c.matchLabel.startsWith("Hattrick vs ")), "Every Hattrick Hero must have matchLabel starting with 'Hattrick vs '");
+      assert(hattricks.find((c) => c.playerId === "lucy-wright")?.matchLabel === "Hattrick vs King's College 23-24", "Lucy Wright matchLabel mismatch");
+      assert(hattricks.find((c) => c.playerId === "elizabeth-arnold")?.matchLabel === "Hattrick vs King's College 23-24", "Elizabeth Arnold matchLabel mismatch");
+      assert(hattricks.find((c) => c.playerId === "daniel-ewart")?.matchLabel === "Hattrick vs Plymouth 25-26", "Daniel Ewart matchLabel mismatch");
+      assert(hattricks.find((c) => c.playerId === "jake-menich")?.matchLabel === "Hattrick vs Cardiff Met 25-26", "Jake Menich matchLabel mismatch");
+
+      // Binder & Economy registration
+      const binder = buildCollectionBinder(cardsData, []);
+      const wallPage = binder.pages.find((p) => p.kind === "special" && p.tier === "Wall");
+      assert(wallPage && wallPage.slots.length === 10, "Wall binder page must exist with 10 slots");
+      assert(SPECIAL_PACK_TIERS.includes("Wall"), "SPECIAL_PACK_TIERS must include Wall");
+
+      return "10 Walls (5 Open / 5 Female, Pure GKs, Option B, Downer exempt) & 13 Hattrick Heroes with matchLabels; Binder + Economy wired";
     })
   );
 

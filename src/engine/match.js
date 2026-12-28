@@ -7,6 +7,7 @@ import { SNAKE_SCHEDULES, mergeConfig, configForSide } from "./config.js";
 import { normalizeSeed, nextInt, shuffleArray } from "./rng.js";
 import {
   round2,
+  getCardPlayerIds,
   evaluateHandChemistry,
   getCardAdjacencyChemistry,
   computeBattleScore,
@@ -65,10 +66,12 @@ function assertUniqueDeck(deckIds, sideLabel, cardsById, deckSize) {
     }
     seenCards.add(id);
     const card = getCardOrThrow(cardsById, id);
-    if (seenPlayers.has(card.playerId)) {
-      throw new Error(`Deck ${sideLabel} contains duplicate player ${card.playerId}`);
+    for (const pid of getCardPlayerIds(card)) {
+      if (seenPlayers.has(pid)) {
+        throw new Error(`Deck ${sideLabel} contains duplicate player ${pid}`);
+      }
+      seenPlayers.add(pid);
     }
-    seenPlayers.add(card.playerId);
   }
 }
 
@@ -198,7 +201,9 @@ export function createMatch({
 
   const normalizedBenchA = Array.isArray(benchA) ? [...benchA] : [];
   if (normalizedBenchA.length > 0) {
-    const deckAPlayers = new Set(deckA.map((id) => getCardOrThrow(cardsById, id).playerId));
+    const deckAPlayers = new Set(
+      deckA.flatMap((id) => getCardPlayerIds(getCardOrThrow(cardsById, id)))
+    );
     const benchSeenCards = new Set();
     const benchSeenPlayers = new Set();
     for (const bid of normalizedBenchA) {
@@ -207,10 +212,12 @@ export function createMatch({
       }
       benchSeenCards.add(bid);
       const bCard = getCardOrThrow(cardsById, bid);
-      if (deckAPlayers.has(bCard.playerId) || benchSeenPlayers.has(bCard.playerId)) {
-        throw new Error(`Duplicate player ${bCard.playerId} across deckA and benchA`);
+      for (const pid of getCardPlayerIds(bCard)) {
+        if (deckAPlayers.has(pid) || benchSeenPlayers.has(pid)) {
+          throw new Error(`Duplicate player ${pid} across deckA and benchA`);
+        }
+        benchSeenPlayers.add(pid);
       }
-      benchSeenPlayers.add(bCard.playerId);
     }
   }
 
@@ -512,7 +519,7 @@ export function chooseCategory(state, player, statKey) {
   };
 }
 
-function getEffectiveBattleStat(card, category, state, config) {
+export function getEffectiveBattleStat(card, category, state, config) {
   const raw = card?.stats?.[category];
   if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
     return raw;
@@ -1585,8 +1592,12 @@ export function getDeckSpinCandidates(state, player, cardsData) {
   return deckIds.map((id) => {
     const drafted = getCardOrThrow(cardsById, id);
     if (drafted.tier === "Career") return drafted;
+    const pids = getCardPlayerIds(drafted);
+    const targetPid = pids.length > 1
+      ? pids[nextInt(state.rngState ?? 1, pids.length).value]
+      : drafted.playerId;
     const careerCard = cards.find(
-      (c) => c.playerId === drafted.playerId && c.tier === "Career"
+      (c) => c.playerId === targetPid && c.tier === "Career"
     );
     return careerCard || drafted;
   });

@@ -32,6 +32,25 @@ export function getPairData(chemistry, playerIdA, playerIdB) {
 }
 
 /**
+ * Return all constituent playerIds for a card (length 2 for Duo cards, length 1 for solo cards).
+ */
+export function getCardPlayerIds(card) {
+  if (Array.isArray(card?.playerIds) && card.playerIds.length > 0) {
+    return card.playerIds.filter(Boolean);
+  }
+  return card?.playerId ? [card.playerId] : [];
+}
+
+/**
+ * Return true if two cards share any constituent playerId.
+ */
+export function cardsSharePlayer(cardA, cardB) {
+  const idsA = getCardPlayerIds(cardA);
+  const idsB = new Set(getCardPlayerIds(cardB));
+  return idsA.some((id) => idsB.has(id));
+}
+
+/**
  * Return the list of active seasons a card participates in for chemistry scoping.
  */
 export function getActiveSeasons(card) {
@@ -118,12 +137,27 @@ function getPlayerHistoryIndex(chemistry) {
 }
 
 /**
- * Return a player's full Career season list for Battle Mode links across all card types.
+ * Return a player's full Career season list for Battle Mode links across all card types
+ * (for Duo cards, returns the union of both players' Career seasons).
  */
 function getCareerSeasonsForCard(card, chemistry) {
   const result = new Set(getActiveSeasons(card));
   const { seasonsByPlayer } = getPlayerHistoryIndex(chemistry);
-  const hist = card?.playerId ? seasonsByPlayer.get(card.playerId) : null;
+  for (const pid of getCardPlayerIds(card)) {
+    const hist = seasonsByPlayer.get(pid);
+    if (hist) {
+      for (const s of hist) {
+        result.add(s);
+      }
+    }
+  }
+  return [...result];
+}
+
+function getCareerSeasonsForPlayerId(pid, fallbackCard, chemistry) {
+  const result = new Set(getActiveSeasons(fallbackCard));
+  const { seasonsByPlayer } = getPlayerHistoryIndex(chemistry);
+  const hist = pid ? seasonsByPlayer.get(pid) : null;
   if (hist) {
     for (const s of hist) {
       result.add(s);
@@ -132,35 +166,10 @@ function getCareerSeasonsForCard(card, chemistry) {
   return [...result];
 }
 
-/**
- * Evaluate the Battle Mode straight-row adjacency edge between two cards.
- * Every card type forms adjacent links using each player's full Career season/match history:
- * - +0: zero overlapping Career seasons
- * - +1: 1+ overlapping Career seasons (works across 1s/2s and Men's/Women's in Mixed mode)
- * - +2: 1+ shared game where both scored (bySeason[sk].g >= 1) OR either card is GK (isGK === true)
- *       with 1+ shared match (bySeason[sk].m >= 1) OR an active Campaign A run-only Chemistry Drill link.
- */
-export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
-  const zeroResult = {
-    pts: 0,
-    tier: "none",
-    sharedMatches: 0,
-    bothScoredGames: 0,
-    overlappingSeasons: [],
-    sharedTeams: [],
-    isGkBonus: false,
-    isChemDrill: false,
-    reason: "No link",
-  };
-
-  if (!cardA || !cardB || cardA.id === cardB.id || cardA.playerId === cardB.playerId) {
-    return zeroResult;
-  }
-
-  const config = mergeConfig(rawConfig);
-  const pair = getPairData(chemistry, cardA.playerId, cardB.playerId);
-  const seasonsA = getCareerSeasonsForCard(cardA, chemistry);
-  const seasonsBSet = new Set(getCareerSeasonsForCard(cardB, chemistry));
+function evaluateSinglePairBattleEdge(pidA, cardA, pidB, cardB, chemistry, config) {
+  const pair = getPairData(chemistry, pidA, pidB);
+  const seasonsA = getCareerSeasonsForPlayerId(pidA, cardA, chemistry);
+  const seasonsBSet = new Set(getCareerSeasonsForPlayerId(pidB, cardB, chemistry));
   const overlapSeasons = seasonsA.filter((s) => seasonsBSet.has(s));
 
   let m = 0;
@@ -193,7 +202,7 @@ export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
   }
 
   const sharedTeams = [...sharedTeamsSet].sort();
-  const pairKey = getPairKey(cardA.playerId, cardB.playerId);
+  const pairKey = getPairKey(pidA, pidB);
   const drillVal = config.runLinks?.[pairKey] || chemistry?.runLinks?.[pairKey] || 0;
   const isChemDrill = Boolean(drillVal > 0);
   const isGkBonus = Boolean((cardA.isGK === true || cardB.isGK === true) && m >= 1);
@@ -234,6 +243,55 @@ export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
 }
 
 /**
+ * Evaluate the Battle Mode straight-row adjacency edge between two cards.
+ * Every card type forms adjacent links using each player's full Career season/match history:
+ * - +0: zero overlapping Career seasons
+ * - +1: 1+ overlapping Career seasons (works across 1s/2s and Men's/Women's in Mixed mode)
+ * - +2: 1+ shared game where both scored (bySeason[sk].g >= 1) OR either card is GK (isGK === true)
+ *       with 1+ shared match (bySeason[sk].m >= 1) OR an active Campaign A run-only Chemistry Drill link.
+ * For Duo cards, evaluates against each constituent player and takes the single best edge (never stacking points).
+ */
+export function evaluateBattleEdge(cardA, cardB, chemistry, rawConfig) {
+  const zeroResult = {
+    pts: 0,
+    tier: "none",
+    sharedMatches: 0,
+    bothScoredGames: 0,
+    overlappingSeasons: [],
+    sharedTeams: [],
+    isGkBonus: false,
+    isChemDrill: false,
+    reason: "No link",
+  };
+
+  if (!cardA || !cardB || cardA.id === cardB.id || cardsSharePlayer(cardA, cardB)) {
+    return zeroResult;
+  }
+
+  const config = mergeConfig(rawConfig);
+  const pidsA = getCardPlayerIds(cardA);
+  const pidsB = getCardPlayerIds(cardB);
+  let best = null;
+
+  for (const pidA of pidsA) {
+    for (const pidB of pidsB) {
+      const cand = evaluateSinglePairBattleEdge(pidA, cardA, pidB, cardB, chemistry, config);
+      if (
+        !best ||
+        cand.pts > best.pts ||
+        (cand.pts === best.pts && cand.bothScoredGames > best.bothScoredGames) ||
+        (cand.pts === best.pts && cand.bothScoredGames === best.bothScoredGames && cand.sharedMatches > best.sharedMatches) ||
+        (cand.pts === best.pts && cand.bothScoredGames === best.bothScoredGames && cand.sharedMatches === best.sharedMatches && cand.overlappingSeasons.length > best.overlappingSeasons.length)
+      ) {
+        best = cand;
+      }
+    }
+  }
+
+  return best || zeroResult;
+}
+
+/**
  * Evaluate Talisman across-deck boost for `card` from all other remaining cards in `remainingHand`.
  * While a Talisman (`isCaptainCard`) remains in hand, any teammate in the deck/hand who appeared
  * in that captain's team during the season they were captain (evaluated against the teammate's
@@ -255,17 +313,18 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
   const talismanSources = [];
   let talismanBonusPts = 0;
 
+  const cardPids = getCardPlayerIds(card);
   for (let i = 0; i < remainingHand.length; i += 1) {
     const other = remainingHand[i];
-    if (!other || other.id === card.id || other.playerId === card.playerId) {
+    if (!other || other.id === card.id || cardsSharePlayer(card, other)) {
       continue;
     }
 
     let countedAsRealTalisman = false;
     if (other.isCaptainCard && other.season) {
       const matched = other.team
-        ? Boolean(teamSeasonsByPlayer.get(card.playerId)?.has(`${other.season}|${other.team}`))
-        : Boolean(seasonsByPlayer.get(card.playerId)?.has(other.season));
+        ? cardPids.some((pid) => Boolean(teamSeasonsByPlayer.get(pid)?.has(`${other.season}|${other.team}`)))
+        : cardPids.some((pid) => Boolean(seasonsByPlayer.get(pid)?.has(other.season)));
 
       if (matched) {
         countedAsRealTalisman = true;
@@ -301,7 +360,14 @@ export function evaluateTalismanAura(card, remainingHand, chemistry, rawConfig) 
 }
 
 /**
- * Evaluate straight-row adjacency chemistry + Talisman aura across the ordered `remainingHand`.
+ * Return true if the card is an Anchor special card (puts self and immediate Battle Mode neighbours on 3/3 full chemistry while in hand).
+ */
+export function isAnchorCard(card) {
+  return Boolean(card && (card.tier === "Anchor" || card.type === "anchor"));
+}
+
+/**
+ * Evaluate straight-row adjacency chemistry + Talisman aura + Anchor aura across the ordered `remainingHand`.
  */
 export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
   const config = mergeConfig(rawConfig);
@@ -335,19 +401,44 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
     const leftPts = leftEdge?.pts || 0;
     const rightPts = rightEdge?.pts || 0;
     const { talismanBonusPts, talismanSources } = evaluateTalismanAura(card, hand, chemistry, config);
+    const runBonusPts = Math.max(0, Number(config.runPlayerChemBonus?.[card?.playerId] || 0));
 
-    const rawPts = leftPts + rightPts + talismanBonusPts;
-    const tier = Math.min(3, rawPts);
+    const selfIsAnchor = isAnchorCard(card);
+    const anchorSources = [];
+    if (selfIsAnchor) {
+      anchorSources.push({ id: card?.id || null, playerId: card?.playerId || null, name: card?.name || "Anchor", isSelf: true });
+    }
+    if (i > 0 && isAnchorCard(hand[i - 1])) {
+      anchorSources.push({ id: hand[i - 1]?.id || null, playerId: hand[i - 1]?.playerId || null, name: hand[i - 1]?.name || "Anchor", isSelf: false });
+    }
+    if (i < hand.length - 1 && isAnchorCard(hand[i + 1])) {
+      anchorSources.push({ id: hand[i + 1]?.id || null, playerId: hand[i + 1]?.playerId || null, name: hand[i + 1]?.name || "Anchor", isSelf: false });
+    }
+    const anchorAuraActive = anchorSources.length > 0;
+
+    const rawPts = leftPts + rightPts + talismanBonusPts + runBonusPts;
+    const tier = anchorAuraActive ? 3 : Math.min(3, rawPts);
     const pct = config.chemTierBoosts[tier] ?? 0;
 
     const contribNames = [];
     const reasonParts = [];
+    if (anchorAuraActive) {
+      const adjAnchors = anchorSources.filter((s) => !s.isSelf);
+      for (const src of adjAnchors) {
+        if (src.name && !contribNames.includes(src.name)) contribNames.push(src.name);
+      }
+      if (selfIsAnchor) {
+        reasonParts.push("Anchor Aura (Full Chem 3/3)");
+      } else {
+        reasonParts.push(`Anchor Aura from ${adjAnchors.map((s) => s.name).join(", ")} (Full Chem 3/3)`);
+      }
+    }
     if (leftPts > 0 && hand[i - 1]?.name) {
-      contribNames.push(hand[i - 1].name);
+      if (!contribNames.includes(hand[i - 1].name)) contribNames.push(hand[i - 1].name);
       reasonParts.push(`Left ${hand[i - 1].name} (+${leftPts})`);
     }
     if (rightPts > 0 && hand[i + 1]?.name) {
-      contribNames.push(hand[i + 1].name);
+      if (!contribNames.includes(hand[i + 1].name)) contribNames.push(hand[i + 1].name);
       reasonParts.push(`Right ${hand[i + 1].name} (+${rightPts})`);
     }
     if (talismanBonusPts > 0) {
@@ -357,13 +448,16 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
       const srcNames = talismanSources.map((s) => s.name).join(", ");
       reasonParts.push(`Talisman Aura +${talismanBonusPts} (${srcNames})`);
     }
+    if (runBonusPts > 0) {
+      reasonParts.push(`Pre-training Balloon Bar (+${runBonusPts})`);
+    }
 
     const primaryPartner =
       rightPts >= leftPts && rightPts > 0
         ? hand[i + 1]
         : leftPts > 0
           ? hand[i - 1]
-          : talismanSources[0] || null;
+          : talismanSources[0] || anchorSources.find((s) => !s.isSelf) || null;
 
     const cardChem = {
       cardId: card?.id || null,
@@ -378,8 +472,12 @@ export function evaluateHandChemistry(remainingHand, chemistry, rawConfig) {
       rightEdge,
       talismanBonusPts,
       talismanSources,
+      runBonusPts,
       isTalisman: Boolean(card?.isCaptainCard),
       isChairman: chairmanIds.has(card?.id),
+      isAnchor: selfIsAnchor,
+      anchorAuraActive,
+      anchorSources,
       partnerId: primaryPartner?.id || null,
       partnerPlayerId: primaryPartner?.playerId || null,
       partnerName: contribNames.length > 0 ? contribNames.join(" + ") : null,
@@ -522,6 +620,7 @@ export function optimizeDeckOrder(cards, chemistry, rawConfig) {
   const talismanPts = list.map(
     (c) => evaluateTalismanAura(c, list, chemistry, config).talismanBonusPts
   );
+  const isAnchor = list.map((c) => isAnchorCard(c));
 
   const scoreOrder = (order) => {
     let totalTier = 0;
@@ -532,7 +631,11 @@ export function optimizeDeckOrder(cards, chemistry, rawConfig) {
       const left = k > 0 ? edgePts[order[k - 1]][idx] : 0;
       const right = k < n - 1 ? edgePts[idx][order[k + 1]] : 0;
       if (k < n - 1) edgeSum += right;
-      const t = Math.min(3, left + right + talismanPts[idx]);
+      const anchorBoost =
+        isAnchor[idx] ||
+        (k > 0 && isAnchor[order[k - 1]]) ||
+        (k < n - 1 && isAnchor[order[k + 1]]);
+      const t = anchorBoost ? 3 : Math.min(3, left + right + talismanPts[idx]);
       totalTier += t;
       if (t < minTier) minTier = t;
     }
@@ -706,7 +809,17 @@ export function evaluateStarting7Edge(slotA, cardA, slotB, cardB, chemistryData)
       reason: "Empty slot",
     };
   }
-  if (cardA.playerId === cardB.playerId) {
+  if (cardA.isDuo || cardB.isDuo) {
+    return {
+      pts: 0,
+      tier: "dead",
+      sharedMatches: 0,
+      overlappingSeasons: [],
+      sharedTeams: [],
+      reason: "Duo cards cannot be used in Starting 7",
+    };
+  }
+  if (cardsSharePlayer(cardA, cardB)) {
     return {
       pts: 0,
       tier: "dead",
@@ -828,16 +941,20 @@ export function evaluateStarting7(slots, chemistryData) {
   const slotIds = Object.keys(STARTING7_LINKS);
   const seenPlayers = new Set();
   const duplicatePlayerIds = [];
+  const duoSlotIds = [];
 
   for (const id of slotIds) {
     const card = slots?.[id];
-    if (card?.playerId) {
-      if (seenPlayers.has(card.playerId)) {
-        if (!duplicatePlayerIds.includes(card.playerId)) {
-          duplicatePlayerIds.push(card.playerId);
+    if (card?.isDuo) {
+      duoSlotIds.push(id);
+    }
+    for (const pid of getCardPlayerIds(card)) {
+      if (seenPlayers.has(pid)) {
+        if (!duplicatePlayerIds.includes(pid)) {
+          duplicatePlayerIds.push(pid);
         }
       } else {
-        seenPlayers.add(card.playerId);
+        seenPlayers.add(pid);
       }
     }
   }
@@ -875,7 +992,7 @@ export function evaluateStarting7(slots, chemistryData) {
       const key = id < n ? `${id}|${n}` : `${n}|${id}`;
       rawPts += edges[key]?.pts || 0;
     }
-    const chem = id === "gk" && gkOutOfPosition ? 0 : Math.min(maxChem, rawPts);
+    const chem = (id === "gk" && gkOutOfPosition) || card.isDuo ? 0 : Math.min(maxChem, rawPts);
     slotScores[id] = { chem, maxChem, rawPts };
     totalChemistry += chem;
   }
@@ -887,8 +1004,9 @@ export function evaluateStarting7(slots, chemistryData) {
     edges,
     gkOutOfPosition,
     duplicatePlayerIds,
-    // Outfielders in GK are allowed (penalised via 0 chem + 0-share squad stats), so only duplicates invalidate.
-    valid: duplicatePlayerIds.length === 0,
+    duoSlotIds,
+    // Outfielders in GK are allowed (penalised via 0 chem + 0-share squad stats); duplicates and Duo cards invalidate.
+    valid: duplicatePlayerIds.length === 0 && duoSlotIds.length === 0,
   };
 }
 

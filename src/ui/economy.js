@@ -658,7 +658,7 @@ function renderSbcsHtml(ctx, eco) {
           <div class="row" style="margin-bottom:6px;">
             <input id="ecoSbcSearch" type="text" placeholder="Search owned fodder..." value="${esc(uiState.sbcSearch)}" />
             <select id="ecoSbcTierFilter">
-              ${["All", "Career", "Prime", "EUSA", "Talisman", "Debut", "Hattrick Hero", "Iron Man", "Fresher", "Immortal"]
+              ${["All", "Career", "Prime", "EUSA", "Talisman", "Debut", "Hattrick Hero", "Iron Man", "Fresher", "Anchor", "Wall", "Immortal"]
                 .map((t) => `<option value="${t}" ${uiState.sbcTierFilter === t ? "selected" : ""}>Tier: ${t}</option>`)
                 .join("")}
             </select>

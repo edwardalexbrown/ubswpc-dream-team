@@ -28,6 +28,8 @@ export const SPECIAL_PACK_TIERS = Object.freeze([
   "Hattrick Hero",
   "Iron Man",
   "Fresher",
+  "Anchor",
+  "Wall",
   "Immortal",
 ]);
 

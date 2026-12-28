@@ -693,7 +693,7 @@ export function executeDeckSpin({
 /**
  * Build 4 deterministic daily rotating store offers (zero Prime cards).
  * - Slot 1 (2 Keys): Featured Career player
- * - Slot 2 (3 Keys): Featured Special (Debut/Fresher/Hattrick Hero/Iron Man/Immortal)
+ * - Slot 2 (3 Keys): Featured Special (Debut/Fresher/Hattrick Hero/Iron Man/Anchor/Wall/Immortal)
  * - Slot 3 (4 Keys): Featured Talisman or EUSA
  * - Slot 4 (5 Keys): High-stat Featured Special
  */
@@ -716,7 +716,7 @@ export function getRotatingStoreOffers(dayKey, pool = "Mixed", cardsData) {
     return chosen;
   };
 
-  const basicSpecials = ["Debut", "Fresher", "Hattrick Hero", "Iron Man", "Immortal"];
+  const basicSpecials = ["Debut", "Fresher", "Hattrick Hero", "Iron Man", "Anchor", "Wall", "Immortal"];
   const eliteSpecials = ["Talisman", "EUSA"];
 
   const slot1 = pickFrom(

@@ -362,8 +362,12 @@ function fmtStat(val) {
 
 const STAT_UNITS = {
   gpg: " gpg",
+  pctGamesScored: "%",
   bestSeasonGpg: " gpg",
   gpgVsWelsh: " gpg",
+  gpgVsDevon: " gpg",
+  gpgVsBathUwe: " gpg",
+  gpgInCup: " gpg",
   gpgVsTop3: " gpg",
   winRate: "%",
   awayWinRate: "%",

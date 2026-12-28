@@ -35,6 +35,8 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - **Active Retro UI options:**
     - **Give it a go** (`2` BUCS Pts) — re-spin an individual player (keep or swap).
     - **Skip social** (`2` BUCS Pts, max 1/run) — buy immunity from Match 6's Wednesday Social (only purchasable at Training).
+    - **Pre-training Balloon Bar** (`2` BUCS Pts) — grant 1 squad player `+1` permanent chemistry for the rest of the run (stackable up to the normal `3/3` cap; persists across card upgrades).
+    - **Tie Acquisition** (`2` BUCS Pts) — immediately upgrade an eligible non-Prime squad player to their `Prime` card (players who are already `Prime` or have no `Prime` card are greyed out).
   - **Hidden / parked legacy Stage 2 options** *(kept in engine while additional drills are designed)*:
     - Trial specific rarity (`Prime`, `EUSA`, `Talisman`, `Immortal`).
     - Chemistry Drill (`+2` permanent run-only link).

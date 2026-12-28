@@ -27,20 +27,32 @@ REVIEW_IMMORTALS_OUT = DATA_DIR / "review_immortals.md"
 AUDIT_OUT = DATA_DIR / "audit_report.txt"
 
 WELSH_CLUBS = {"Aberystwyth", "Cardiff", "Cardiff Met", "Swansea"}
+DEVON_CLUBS = {"Plymouth", "Exeter", "Marjon"}
+BATH_UWE_CLUBS = {"Bath", "UWE"}
 CUP_KEYWORDS = ("championship", "trophy", "eusa")
 PRE_ERAS = {"21-22", "22-23"}
 POST_ERAS = {"23-24", "24-25", "25-26", "26-27"}
 IN_PROGRESS_SEASONS = {"26-27"}
 MIN_CAREER_APPS = 3
+JOINT_CAPTAIN_SPECS = {
+    ("23-24", "2nd"): {
+        "players": ["Jacob Halperin", "Llewellyn Rogers"],
+        "name": "Jacob & Llewellyn",
+    },
+}
 GOALS_TOKEN_RE = re.compile(r"^(\d+)\s*x\s*Goals$", re.IGNORECASE)
 OPP_SUFFIX_RE = re.compile(r"\s+(?:Men's|Women's|Open|Female)\s+\d+$")
 
 STAT_META = {
     "gpg": {"bucket": "attack", "direction": "higher", "label": "Goals / Game"},
+    "pctGamesScored": {"bucket": "attack", "direction": "higher", "label": "% of Games Scored In"},
     "bestGameGoals": {"bucket": "attack", "direction": "higher", "label": "Best Single Game (Goals)"},
     "bestSeasonGpg": {"bucket": "attack", "direction": "higher", "label": "Best Season (GPG)"},
     "scoringStreak": {"bucket": "attack", "direction": "higher", "label": "Longest Scoring Streak"},
     "gpgVsWelsh": {"bucket": "attack", "direction": "higher", "label": "GPG vs Welsh Unis"},
+    "gpgVsDevon": {"bucket": "attack", "direction": "higher", "label": "GPG vs Devonian Unis"},
+    "gpgVsBathUwe": {"bucket": "attack", "direction": "higher", "label": "GPG vs Bath & UWE"},
+    "gpgInCup": {"bucket": "attack", "direction": "higher", "label": "GPG in Cup Games"},
     "gpgVsTop3": {"bucket": "attack", "direction": "higher", "label": "GPG vs Top-3 Teams"},
     "winRate": {"bucket": "defence", "direction": "higher", "label": "Win Rate (%)"},
     "awayWinRate": {"bucket": "defence", "direction": "higher", "label": "Away Win Rate (%)"},
@@ -210,6 +222,8 @@ def parse_matches(raw: dict, corr: dict, norm_key, top3_divs: dict[str, list[str
                     "comp": comp,
                     "is_cup": is_cup,
                     "is_welsh": opp_club in WELSH_CLUBS,
+                    "is_devon": opp_club in DEVON_CLUBS,
+                    "is_bath_uwe": opp_club in BATH_UWE_CLUBS,
                     "is_top3": is_top3,
                     "bs": bs,
                     "os": os_,
@@ -239,6 +253,8 @@ def parse_matches(raw: dict, corr: dict, norm_key, top3_divs: dict[str, list[str
                 "comp": m.get("competition", ""),
                 "is_cup": True,
                 "is_welsh": False,
+                "is_devon": False,
+                "is_bath_uwe": False,
                 "is_top3": False,
                 "bs": int(m["bs"]),
                 "os": int(m["os"]),
@@ -294,9 +310,15 @@ def compute_rate_stats(player_key: str, scope_matches: list[dict]) -> tuple[dict
     scorer_ms = [m for m in scope_matches if m["has_scorers"]]
     s_apps = len(scorer_ms)
     gpg = round(sum(m["players"][player_key] for m in scorer_ms) / s_apps, 2) if s_apps > 0 else None
+    pct_scored = (
+        round(100.0 * sum(1 for m in scorer_ms if m["players"][player_key] >= 1) / s_apps, 1)
+        if s_apps > 0
+        else None
+    )
 
     rate_stats = {
         "gpg": gpg,
+        "pctGamesScored": pct_scored,
         "winRate": round(100.0 * wins / apps, 1),
         "awayWinRate": round(100.0 * away_wins / len(away_ms), 1) if away_ms else None,
         "concededPerGame": round(total_conceded / apps, 2),
@@ -325,7 +347,7 @@ def compute_shared_career_stats(
 
     scorer_ms = [m for m in bucs_matches if m["has_scorers"]]
     s_apps = len(scorer_ms)
-    career_gpg = best_game = streak = gpg_welsh = gpg_top3 = None
+    career_gpg = best_game = streak = gpg_welsh = gpg_devon = gpg_bath_uwe = gpg_cup = gpg_top3 = None
 
     if s_apps > 0:
         goals_list = [m["players"][player_key] for m in scorer_ms]
@@ -343,6 +365,18 @@ def compute_shared_career_stats(
         if welsh_ms:
             gpg_welsh = round(sum(m["players"][player_key] for m in welsh_ms) / len(welsh_ms), 2)
 
+        devon_ms = [m for m in scorer_ms if m["is_devon"]]
+        if devon_ms:
+            gpg_devon = round(sum(m["players"][player_key] for m in devon_ms) / len(devon_ms), 2)
+
+        bath_uwe_ms = [m for m in scorer_ms if m["is_bath_uwe"]]
+        if bath_uwe_ms:
+            gpg_bath_uwe = round(sum(m["players"][player_key] for m in bath_uwe_ms) / len(bath_uwe_ms), 2)
+
+        cup_ms = [m for m in scorer_ms if m["is_cup"]]
+        if cup_ms:
+            gpg_cup = round(sum(m["players"][player_key] for m in cup_ms) / len(cup_ms), 2)
+
         top3_ms = [m for m in scorer_ms if m["is_top3"]]
         if top3_ms:
             gpg_top3 = round(sum(m["players"][player_key] for m in top3_ms) / len(top3_ms), 2)
@@ -354,6 +388,9 @@ def compute_shared_career_stats(
         "bestSeasonGpg": best_season_gpg,
         "scoringStreak": streak,
         "gpgVsWelsh": gpg_welsh,
+        "gpgVsDevon": gpg_devon,
+        "gpgVsBathUwe": gpg_bath_uwe,
+        "gpgInCup": gpg_cup,
         "gpgVsTop3": gpg_top3,
         "cleanestGame": cleanest,
         "biggestWinMargin": max(win_margins) if win_margins else None,
@@ -419,6 +456,8 @@ def build_card(
         "hattrick": "Hattrick Hero",
         "ironman": "Iron Man",
         "fresher": "Fresher",
+        "anchor": "Anchor",
+        "wall": "Wall",
     }
     if seasons is not None:
         card_seasons = list(seasons)
@@ -705,9 +744,9 @@ def build_audit_report(
     lines.append("\n2. OPEN VS FEMALE COVERAGE & CARD POOL SUMMARY")
     lines.append(
         f"  {'Group':<10} {'Matches':>7} {'Sheets':>7} {'Scorers':>8} {'Scorer%':>8} {'Players':>8} "
-        f"{'Career':>7} {'Prime':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6} {'Spec4':>6} {'Total':>6}"
+        f"{'Career':>7} {'Prime':>7} {'Talisman':>8} {'EUSA':>5} {'Immort':>6} {'Spec5':>6} {'Total':>6}"
     )
-    special_types = {"debut", "hattrick", "ironman", "fresher"}
+    special_types = {"debut", "hattrick", "ironman", "fresher", "anchor", "wall"}
     for g in ("Open", "Female"):
         gm = [m for m in matches if m["gender"] == g]
         sht = sum(1 for m in gm if m["players"])
@@ -823,7 +862,7 @@ def main() -> None:
         "approved": [],
     })
     special_cards_cfg = ensure_template(SPECIAL_CARDS_PATH, {
-        "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher). Max 1 special card per player across Talisman, Immortal, and this file (EUSA and Prime cards do not block eligibility).",
+        "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher, Anchor). Max 1 special card per player across Talisman, Immortal, and this file (EUSA and Prime cards do not block eligibility).",
         "cards": [],
     })
     top3_exists = TOP3_PATH.exists()
@@ -1019,8 +1058,128 @@ def main() -> None:
             continue
         ms = st_matches.get((sk, tk), [])
         gender = "Female" if tk.startswith("w") else "Open"
+
+        joint_spec = JOINT_CAPTAIN_SPECS.get((sk, tk))
+        joint_pks: set[str] = set()
+        if joint_spec:
+            duo_pks = [norm_key(n) for n in joint_spec["players"]]
+            duo_pks = [pk for pk in duo_pks if pk in eligible_set]
+            if len(duo_pks) >= 2:
+                duo_set = set(duo_pks)
+                joint_pks = duo_set
+                duo_pids = [to_player_id(pk) for pk in duo_pks]
+                union_bucs = [
+                    m for m in matches
+                    if not m["eusa"] and any(pk in m["players"] for pk in duo_set)
+                ]
+                scope_ms = [m for m in ms if any(pk in m["players"] for pk in duo_set)]
+                if scope_ms and union_bucs:
+                    def duo_goals(m: dict) -> int:
+                        return sum(m["players"].get(pk, 0) for pk in duo_set)
+
+                    s_apps_tot = len(scope_ms)
+                    s_wins = sum(1 for m in scope_ms if m["bs"] > m["os"])
+                    s_away = [m for m in scope_ms if not m["is_home"] and not m["eusa"]]
+                    s_away_wins = sum(1 for m in s_away if m["bs"] > m["os"])
+                    s_scorer = [m for m in scope_ms if m["has_scorers"]]
+                    s_gpg = round(sum(duo_goals(m) for m in s_scorer) / len(s_scorer), 2) if s_scorer else None
+                    s_pct_scored = (
+                        round(100.0 * sum(1 for m in s_scorer if duo_goals(m) >= 1) / len(s_scorer), 1)
+                        if s_scorer else None
+                    )
+                    rate_stats = {
+                        "gpg": s_gpg,
+                        "pctGamesScored": s_pct_scored,
+                        "winRate": round(100.0 * s_wins / s_apps_tot, 1),
+                        "awayWinRate": round(100.0 * s_away_wins / len(s_away), 1) if s_away else None,
+                        "concededPerGame": round(sum(m["os"] for m in scope_ms) / s_apps_tot, 2),
+                        "goalDiffPerGame": round(sum(m["bs"] - m["os"] for m in scope_ms) / s_apps_tot, 2),
+                    }
+
+                    u_apps = len(union_bucs)
+                    u_cleanest = min(m["os"] for m in union_bucs)
+                    u_win_margins = [m["bs"] - m["os"] for m in union_bucs if m["bs"] > m["os"]]
+                    u_active_st = len({(m["season"], m["team"]) for m in union_bucs})
+                    u_cup_apps = sum(1 for m in union_bucs if m["is_cup"])
+                    u_teammates = {
+                        pk for m in union_bucs for pk in m["players"] if pk not in duo_set
+                    }
+                    u_scorer = [m for m in union_bucs if m["has_scorers"]]
+                    u_best_game = u_streak = u_best_s_gpg = None
+                    u_welsh = u_devon = u_bath = u_cup = u_top3 = None
+                    if u_scorer:
+                        g_list = [duo_goals(m) for m in u_scorer]
+                        u_best_game = max(g_list)
+                        cur = best_st = 0
+                        for g in g_list:
+                            cur = cur + 1 if g >= 1 else 0
+                            if cur > best_st:
+                                best_st = cur
+                        u_streak = best_st
+
+                        by_s_duo: defaultdict[str, list[dict]] = defaultdict(list)
+                        for m in union_bucs:
+                            by_s_duo[m["season"]].append(m)
+                        s_gpgs = []
+                        for sms in by_s_duo.values():
+                            sm_sc = [m for m in sms if m["has_scorers"]]
+                            if len(sm_sc) >= 2:
+                                s_gpgs.append(round(sum(duo_goals(m) for m in sm_sc) / len(sm_sc), 2))
+                        u_best_s_gpg = max(s_gpgs) if s_gpgs else round(sum(g_list) / len(u_scorer), 2)
+
+                        def grp_gpg(flag_key: str) -> float | None:
+                            sub = [m for m in u_scorer if m[flag_key]]
+                            return round(sum(duo_goals(m) for m in sub) / len(sub), 2) if sub else None
+
+                        u_welsh = grp_gpg("is_welsh")
+                        u_devon = grp_gpg("is_devon")
+                        u_bath = grp_gpg("is_bath_uwe")
+                        u_cup = grp_gpg("is_cup")
+                        u_top3 = grp_gpg("is_top3")
+
+                    shared_duo = {
+                        "bestGameGoals": u_best_game,
+                        "bestSeasonGpg": u_best_s_gpg,
+                        "scoringStreak": u_streak,
+                        "gpgVsWelsh": u_welsh,
+                        "gpgVsDevon": u_devon,
+                        "gpgVsBathUwe": u_bath,
+                        "gpgInCup": u_cup,
+                        "gpgVsTop3": u_top3,
+                        "cleanestGame": u_cleanest,
+                        "biggestWinMargin": max(u_win_margins) if u_win_margins else None,
+                        "appearances": u_apps,
+                        "appsPerSeason": round(u_apps / u_active_st, 2) if u_active_st > 1 else float(u_apps),
+                        "cupApps": u_cup_apps,
+                        "teammatesCount": len(u_teammates),
+                    }
+                    merged_duo = {**shared_duo, **rate_stats}
+                    duo_stats = {k: merged_duo[k] for k in STAT_META}
+                    joint_pid = "+".join(duo_pids)
+                    cards.append({
+                        "id": f"captain|{sk}|{tk}|{joint_pid}",
+                        "playerId": joint_pid,
+                        "playerIds": duo_pids,
+                        "isDuo": True,
+                        "name": joint_spec["name"],
+                        "gender": gender,
+                        "type": "captain",
+                        "tier": "Talisman",
+                        "season": sk,
+                        "seasons": [sk],
+                        "team": tk,
+                        "isGK": False,
+                        "isHybridGK": False,
+                        "position": "",
+                        "isCaptainCard": True,
+                        "apps": s_apps_tot,
+                        "scorerApps": len(s_scorer),
+                        "scorerCoverage": round(len(s_scorer) / s_apps_tot, 3) if s_apps_tot else 0.0,
+                        "stats": duo_stats,
+                    })
+
         for pk in cap_keys:
-            if pk not in eligible_set:
+            if pk not in eligible_set or pk in joint_pks:
                 continue
             p_ms = [m for m in ms if pk in m["players"]]
             if not p_ms:
@@ -1079,13 +1238,15 @@ def main() -> None:
                 card["stats"][stat_k] = stat_v
         cards.append(card)
 
-    # 6. Dev-curated Special Cards (Debut, Hattrick Hero, Iron Man, Fresher)
-    # Talisman & Immortal players are excluded; EUSA & Prime cards do not block eligibility.
-    blocked_special_pids = {
-        c["playerId"] for c in cards if c.get("type") in ("captain", "immortal")
-    }
+    # 6. Dev-curated Special Cards (Debut, Hattrick Hero, Iron Man, Fresher, Anchor, Wall)
+    # Talisman & Immortal players are excluded (except Wall); EUSA & Prime cards do not block eligibility.
+    blocked_special_pids = set()
+    for c in cards:
+        if c.get("type") in ("captain", "immortal"):
+            for bpid in (c.get("playerIds") or [c["playerId"]]):
+                blocked_special_pids.add(bpid)
     seen_special_pids: set[str] = set()
-    valid_special_types = {"debut", "hattrick", "ironman", "fresher"}
+    valid_special_types = {"debut", "hattrick", "ironman", "fresher", "anchor", "wall"}
     for entry in special_cards_cfg.get("cards", []):
         ctype = str(entry.get("type", "")).strip().lower()
         if ctype not in valid_special_types:
@@ -1096,10 +1257,10 @@ def main() -> None:
             print(f"WARNING: Special card player not found in match data: {entry.get('player')}")
             continue
         pid = to_player_id(pk)
-        if pid in blocked_special_pids:
+        if pid in blocked_special_pids and ctype != "wall":
             print(f"WARNING: Skipping {ctype} special card for {entry.get('player')} (already has Talisman/Immortal).")
             continue
-        if pid in seen_special_pids:
+        if pid in seen_special_pids and ctype != "wall":
             print(f"WARNING: Skipping duplicate {ctype} special card for {entry.get('player')} (max 1 special card per player).")
             continue
 
@@ -1120,7 +1281,8 @@ def main() -> None:
             print(f"WARNING: No matches found for {entry.get('player')} in season '{sk}' ({ctype}).")
             continue
 
-        seen_special_pids.add(pid)
+        if ctype != "wall":
+            seen_special_pids.add(pid)
         gender = "Female" if player_genders[pk]["Female"] > player_genders[pk]["Open"] else "Open"
         t_counts = Counter(m["team"] for m in p_ms)
         badge_teams = sorted(
@@ -1139,14 +1301,22 @@ def main() -> None:
             bucs_ms if bucs_ms else player_matches[pk],
         )
         cid = entry.get("id") or f"{ctype}|{card_season}|{pid}"
+        extra = {"teams": badge_teams}
+        if entry.get("matchLabel"):
+            extra["matchLabel"] = str(entry["matchLabel"])
         card = build_card(
             cid, pk, display_names[pk], gender,
             ctype, card_season, team_str, p_ms, shared_st,
             gk_keys, hybrid_gk_keys, positions,
             seasons=[card_season] if card_season != "All" else sorted({m["season"] for m in p_ms}),
-            extra={"teams": badge_teams},
+            extra=extra,
             away_win_rate_fallback=career_away_win_rate.get(pk),
         )
+        if ctype == "wall":
+            if entry.get("conceded") is not None:
+                card["stats"]["concededPerGame"] = float(entry["conceded"])
+            if entry.get("goalDiff") is not None:
+                card["stats"]["goalDiffPerGame"] = float(entry["goalDiff"])
         cards.append(card)
 
     # Uncovered GK matches (>2 in a season only, skipping rotated-GK seasons)

@@ -1,5 +1,5 @@
 {
-  "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher). Max 1 special card per player across Talisman, Immortal, and this file (EUSA and Prime cards do not block eligibility).",
+  "_about": "Dev-curated special cards (Debut, Hattrick Hero, Iron Man, Fresher, Anchor, Wall). Max 1 special card per player across Talisman, Immortal, and this file (EUSA, Prime, and Wall do not block / are exempt from Talisman exclusivity).",
   "cards": [
     { "type": "debut", "player": "Rachel Nelson", "season": "25-26", "team": "All" },
     { "type": "debut", "player": "Joseph Mathews", "season": "26-27", "team": "All" },
@@ -8,14 +8,19 @@
     { "type": "debut", "player": "George English", "season": "24-25", "team": "All" },
     { "type": "debut", "player": "Cerys Larsen", "season": "22-23", "team": "All" },
 
-    { "type": "hattrick", "player": "Amy Morris", "season": "25-26", "team": "All" },
-    { "type": "hattrick", "player": "Lucy Wright", "season": "23-24", "team": "All" },
-    { "type": "hattrick", "player": "Erin Gilchrist", "season": "23-24", "team": "All" },
-    { "type": "hattrick", "player": "Elizabeth Arnold", "season": "23-24", "team": "All" },
-    { "type": "hattrick", "player": "Oliver Bass", "season": "22-23", "team": "All" },
-    { "type": "hattrick", "player": "Daniel Ewart", "season": "25-26", "team": "All" },
-    { "type": "hattrick", "player": "Jake Menich", "season": "25-26", "team": "All" },
-    { "type": "hattrick", "player": "James Williams", "season": "23-24", "team": "All" },
+    { "type": "hattrick", "player": "Amy Morris", "season": "25-26", "team": "All", "matchLabel": "Hattrick vs Aberystwyth 25-26" },
+    { "type": "hattrick", "player": "Lucy Wright", "season": "23-24", "team": "All", "matchLabel": "Hattrick vs King's College 23-24" },
+    { "type": "hattrick", "player": "Erin Gilchrist", "season": "23-24", "team": "All", "matchLabel": "Hattrick vs Cambridge 23-24" },
+    { "type": "hattrick", "player": "Elizabeth Arnold", "season": "23-24", "team": "All", "matchLabel": "Hattrick vs King's College 23-24" },
+    { "type": "hattrick", "player": "Oliver Bass", "season": "22-23", "team": "All", "matchLabel": "Hattrick vs Aberystwyth 22-23" },
+    { "type": "hattrick", "player": "Daniel Ewart", "season": "25-26", "team": "All", "matchLabel": "Hattrick vs Plymouth 25-26" },
+    { "type": "hattrick", "player": "Jake Menich", "season": "25-26", "team": "All", "matchLabel": "Hattrick vs Cardiff Met 25-26" },
+    { "type": "hattrick", "player": "Sasha Lamb", "season": "24-25", "team": "All", "matchLabel": "Hattrick vs Cardiff Met 24-25" },
+    { "type": "hattrick", "player": "Aaron Stevens", "season": "22-23", "team": "All", "matchLabel": "Hattrick vs Aberystwyth 22-23" },
+    { "type": "hattrick", "player": "Martin Stefanov", "season": "21-22", "team": "All", "matchLabel": "Hattrick vs Exeter 21-22" },
+    { "type": "hattrick", "player": "Bethan Payne", "season": "25-26", "team": "All", "matchLabel": "Hattrick vs Aberystwyth 25-26" },
+    { "type": "hattrick", "player": "Lauren Hart", "season": "22-23", "team": "All", "matchLabel": "Hattrick vs Cardiff Met 22-23" },
+    { "type": "hattrick", "player": "Abbie Tinkler Davies", "season": "25-26", "team": "All", "matchLabel": "Hattrick vs Exeter 25-26" },
 
     { "type": "ironman", "player": "Grace Bennett", "season": "25-26", "team": "All" },
     { "type": "ironman", "player": "Lydia Gammon", "season": "23-24", "team": "All" },
@@ -31,6 +36,27 @@
     { "type": "fresher", "player": "Gemma Lankester", "season": "23-24", "team": "All" },
     { "type": "fresher", "player": "Max Rowley Sanchez", "season": "22-23", "team": "All" },
     { "type": "fresher", "player": "Ahmed Zaghw", "season": "22-23", "team": "All" },
-    { "type": "fresher", "player": "Callum McKenzie", "season": "24-25", "team": "All" }
+    { "type": "fresher", "player": "Callum McKenzie", "season": "24-25", "team": "All" },
+
+    { "type": "anchor", "player": "Murdoch McCrum", "season": "24-25", "team": "All" },
+    { "type": "anchor", "player": "Oliver Coupland", "season": "25-26", "team": "All" },
+    { "type": "anchor", "player": "Conell Sareen", "season": "23-24", "team": "All" },
+    { "type": "anchor", "player": "Joe Kinsey", "season": "25-26", "team": "All" },
+    { "type": "anchor", "player": "Cam Sydenham", "season": "22-23", "team": "All" },
+    { "type": "anchor", "player": "Callum Fawkes", "season": "21-22", "team": "All" },
+    { "type": "anchor", "player": "Libby Nawarycz", "season": "25-26", "team": "All" },
+    { "type": "anchor", "player": "Rachel Cox", "season": "23-24", "team": "All" },
+    { "type": "anchor", "player": "Amy Wright", "season": "25-26", "team": "All" },
+
+    { "type": "wall", "player": "Edward Handley", "season": "22-23", "team": "2nd", "conceded": 2.0, "goalDiff": 32.0, "matchLabel": "vs Aberystwyth 34-2 (22-23)" },
+    { "type": "wall", "player": "Simon Halstead", "season": "21-22", "team": "1st", "conceded": 3.0, "goalDiff": 24.0, "matchLabel": "vs Bath 27-3 (21-22)" },
+    { "type": "wall", "player": "Zachary Downer", "season": "25-26", "team": "1st", "conceded": 3.0, "goalDiff": 25.0, "matchLabel": "vs Cardiff Met 28-3 (25-26)" },
+    { "type": "wall", "player": "Alex Stretch", "season": "24-25", "team": "2nd", "conceded": 3.0, "goalDiff": 4.0, "matchLabel": "vs Aberystwyth 7-3 (24-25)" },
+    { "type": "wall", "player": "Sacha Sebbagh", "season": "24-25", "team": "1st", "conceded": 8.0, "goalDiff": 13.0, "matchLabel": "vs King's College 21-8 (24-25)" },
+    { "type": "wall", "player": "Ashleigh Fenton", "season": "24-25", "team": "w1st", "conceded": 2.0, "goalDiff": 29.0, "matchLabel": "vs Southampton 31-2 (24-25)" },
+    { "type": "wall", "player": "Anneke Dykgraaff", "season": "25-26", "team": "w1st", "conceded": 3.0, "goalDiff": 11.0, "matchLabel": "vs Birmingham 14-3 (25-26)" },
+    { "type": "wall", "player": "Emily Horne", "season": "24-25", "team": "w2nd", "conceded": 3.0, "goalDiff": 11.0, "matchLabel": "vs Aberystwyth 14-3 (24-25)" },
+    { "type": "wall", "player": "Isabella Kateley", "season": "22-23", "team": "w1st", "conceded": 8.0, "goalDiff": 8.0, "matchLabel": "vs Cambridge 16-8 (22-23)" },
+    { "type": "wall", "player": "Madeline Wilkinson", "season": "25-26", "team": "w2nd", "conceded": 14.0, "goalDiff": -1.0, "matchLabel": "vs Swansea 13-14 (25-26)" }
   ]
 }

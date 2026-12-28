@@ -3,6 +3,8 @@
  * Shared by Dev Sandbox UI, future mobile app, and Cloudflare Worker.
  */
 
+import { getCardPlayerIds } from "./chemistry.js";
+
 export const CARD_DISPLAY_PRIORITY = [
   "Career",
   "Prime",
@@ -13,6 +15,8 @@ export const CARD_DISPLAY_PRIORITY = [
   "Hattrick Hero",
   "Iron Man",
   "Fresher",
+  "Anchor",
+  "Wall",
 ];
 
 export const SPECIAL_BINDER_TIERS = [
@@ -22,6 +26,8 @@ export const SPECIAL_BINDER_TIERS = [
   "Hattrick Hero",
   "Iron Man",
   "Fresher",
+  "Anchor",
+  "Wall",
 ];
 
 const PRIORITY_RANK = new Map(
@@ -51,8 +57,10 @@ function toOwnedSet(ownedCardIds) {
 function groupCardsByPlayer(cards) {
   const byPlayer = new Map();
   for (const c of cards) {
-    if (!byPlayer.has(c.playerId)) byPlayer.set(c.playerId, []);
-    byPlayer.get(c.playerId).push(c);
+    for (const pid of getCardPlayerIds(c)) {
+      if (!byPlayer.has(pid)) byPlayer.set(pid, []);
+      byPlayer.get(pid).push(c);
+    }
   }
   for (const list of byPlayer.values()) {
     list.sort(
@@ -71,7 +79,7 @@ function groupCardsByPlayer(cards) {
 export function getPlayerCards(playerId, cardsData) {
   const cards = cardsData?.cards || [];
   return cards
-    .filter((c) => c.playerId === playerId)
+    .filter((c) => getCardPlayerIds(c).includes(playerId))
     .sort(
       (a, b) =>
         tierRank(a.tier) - tierRank(b.tier) ||

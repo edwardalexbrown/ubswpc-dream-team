@@ -1,6 +1,6 @@
 // Shared Card Renderer — Single HTML/SVG/CSS-var pipeline used by Card Lab & Mobile Battle UI
 
-export const LAB_TIERS = ["Career", "Prime", "Talisman", "EUSA", "Immortal", "Debut", "Hattrick Hero", "Iron Man", "Fresher"];
+export const LAB_TIERS = ["Career", "Prime", "Talisman", "EUSA", "Immortal", "Debut", "Hattrick Hero", "Iron Man", "Fresher", "Anchor", "Wall"];
 export const SUGGESTED_TIERS = ["Any", ...LAB_TIERS, "Duo"];
 
 export const THEMES = [
@@ -1211,7 +1211,9 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
   const seasonLabel = card.season || (eras.length > 1 ? `${eras.length} Seasons` : eras[0] || "");
   const seasonText = elements.season ? esc(seasonLabel) : "";
   const teamText = elements.team ? esc(card.team || "") : "";
-  const metaParts = [seasonText, teamText].filter(Boolean).join(" · ");
+  const metaParts = card.matchLabel
+    ? esc(card.matchLabel)
+    : [seasonText, teamText].filter(Boolean).join(" · ");
 
   const stat1Val = card.isGK ? fmtStat(card.stats?.concededPerGame) : fmtStat(card.stats?.gpg);
   const stat1Lbl = card.isGK ? "Conc/G" : card.isDuo ? "GPG / 2" : "GPG";

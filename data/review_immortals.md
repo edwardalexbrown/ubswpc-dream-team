@@ -53,7 +53,7 @@
 - **GK / Defensive Wall:** **Max Rowntree** — 20.17 conceded/g, cleanest 12 (6 apps)
 - **Outfield Stopper:** **Alex Cooper Marcos** — 19.6 team conceded/g, cleanest 12 (5 apps)
 - **Club Folklore:** **Matthew Oldcorn & Ciaran Collins** — half each in goal (`2023-12-06` vs Cardiff Met Men's 1, `3-50` Men's National Trophy)
-- *Separate Captain Card (does NOT count toward the 2):* Jacob Halperin (25.0% W), Llewellyn Rogers (25.0% W)
+- *Separate Captain Card (does NOT count toward the 2):* Jacob & Llewellyn (25.0% W)
 
 ### 23-24 w1st (Female, 12 matches)
 - **Single-Game Haul:** **Cate Du Toit** — 12g (2023-11-11 vs Cambridge Women's 1, 39-5) *(also strong in: 24-25 w1st)*
