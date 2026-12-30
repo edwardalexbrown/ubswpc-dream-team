@@ -3852,15 +3852,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   animation: bm-hand-selected-float 2.4s ease-in-out infinite;
 }
 
-/* 6. HELO pot Power-Up hotspot subtle rare brushed-gold ring strictly when playable */
+/* 6. HELO pot Power-Up hotspot subtle brushed-gold ring strictly when playable */
 @keyframes bm-helo-glint {
-  0%, 58% {
+  0%, 35% {
     box-shadow: 0 0 0 1px rgba(201, 151, 59, 0.14);
   }
-  74% {
+  58% {
     box-shadow: 0 0 0 1.5px rgba(212, 166, 68, 0.56), 0 0 6px rgba(212, 166, 68, 0.24);
   }
-  82% {
+  72% {
     box-shadow: 0 0 0 2px rgba(218, 173, 72, 0.78), 0 0 8px rgba(218, 173, 72, 0.34);
   }
   100% {
@@ -3874,7 +3874,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-helo-hotspot.is-pu-ready {
-  animation: bm-helo-glint 6.5s ease-in-out infinite;
+  animation: bm-helo-glint 3.0s ease-in-out infinite;
 }
 
 .bm-phone-styled .bm-helo-hotspot.is-lid-off {
