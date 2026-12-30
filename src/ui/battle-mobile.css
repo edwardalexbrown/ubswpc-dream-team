@@ -3069,13 +3069,28 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   color: #f8f8f4;
 }
 
-.ca-cal-row-today .ca-cal-row-day,
+.ca-cal-row-today .ca-cal-row-day {
+  position: relative;
+  color: #ffffff;
+  text-decoration: none;
+  z-index: 1;
+}
+
+.ca-cal-row-today .ca-cal-row-day::after {
+  content: "";
+  position: absolute;
+  inset: -4px -9px -3px -9px;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-radius: 54% 46% 52% 48% / 48% 54% 46% 52%;
+  box-shadow:
+    0 0 2px rgba(255, 255, 255, 0.55),
+    inset 0 0 1px rgba(255, 255, 255, 0.35);
+  transform: rotate(-2deg);
+  pointer-events: none;
+}
+
 .ca-cal-row-today .ca-cal-row-evt {
   color: #ffffff;
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
-  text-decoration-color: rgba(255, 255, 255, 0.7);
 }
 
 .ca-cal-row-match .ca-cal-row-evt,
@@ -3494,9 +3509,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .ca-wb-drill:hover:not(:disabled) .ca-wb-drill-name {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .ca-wb-drill:disabled {
@@ -3597,9 +3610,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .ca-wb-pick-btn:hover:not(:disabled) {
   background: transparent;
   border: none;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .ca-wb-pick-btn:disabled {
@@ -3670,9 +3681,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .ca-wb-action-btn:hover:not(:disabled) {
   background: transparent;
   border: none;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  text-decoration: none;
 }
 
 /* Match 6 Wednesday Social Overlay */

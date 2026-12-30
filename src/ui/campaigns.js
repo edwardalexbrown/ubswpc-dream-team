@@ -1133,17 +1133,18 @@ function renderRetroLauncherPhone(viewportPreset) {
 
 function renderRetroCalendarPhone(run, viewportPreset, actionMode) {
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
-  const startDay = Math.max(1, Math.min(28, Number(run.currentDay) || 1));
-  const weekNum = Math.ceil(startDay / 7);
+  const currentDay = Math.max(1, Math.min(28, Number(run.currentDay) || 1));
+  const weekNum = Math.ceil(currentDay / 7);
+  const weekStartDay = (weekNum - 1) * 7 + 1;
   const rows = [];
   for (let i = 0; i < 7; i += 1) {
-    const dayNum = startDay + i;
+    const dayNum = weekStartDay + i;
     const calDay = run.calendar.days.find((d) => d.day === dayNum);
     if (!calDay) {
       rows.push(`<div class="ca-cal-row ca-cal-row-rest"><span class="ca-cal-row-day">—</span><span class="ca-cal-row-evt"></span></div>`);
       continue;
     }
-    const isToday = i === 0;
+    const isToday = dayNum === currentDay;
     const evtText = formatRetroCalendarEvent(calDay, run);
     const typeCls =
       calDay.eventType === "match"
