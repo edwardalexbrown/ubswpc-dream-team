@@ -2206,8 +2206,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 /* Maroon retro stepped 8-bit pixel buttons for categories & Lock Starting 7 */
-.bm-phone-styled .bm-cat-btn,
-.bm-phone-styled .bm-lock-rail-btn {
+.bm-phone-styled button.bm-cat-btn,
+.bm-phone-styled button.bm-lock-rail-btn,
+.bm-phone-styled button.bm-lock-rail-btn.primary,
+.bm-phone-styled button.bm-play-again-btn.primary {
   background: #651624;
   border: 0;
   border-radius: 0;
@@ -2231,13 +2233,19 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   outline: none;
 }
 
-.bm-phone-styled .bm-lock-rail-btn:focus,
-.bm-phone-styled .bm-lock-rail-btn:focus-visible {
+.bm-phone-styled button.bm-lock-rail-btn:focus,
+.bm-phone-styled button.bm-lock-rail-btn:focus-visible,
+.bm-phone-styled button.bm-lock-rail-btn.primary:focus,
+.bm-phone-styled button.bm-lock-rail-btn.primary:focus-visible {
+  background: #651624;
+  color: #f8d88e;
   outline: none;
 }
 
-.bm-phone-styled .bm-cat-btn:hover,
-.bm-phone-styled .bm-lock-rail-btn:hover {
+.bm-phone-styled button.bm-cat-btn:hover:not(:disabled),
+.bm-phone-styled button.bm-lock-rail-btn:hover:not(:disabled),
+.bm-phone-styled button.bm-lock-rail-btn.primary:hover:not(:disabled),
+.bm-phone-styled button.bm-play-again-btn.primary:hover:not(:disabled) {
   background: #7a1c2d;
   color: #ffe7a8;
   box-shadow:
@@ -2250,8 +2258,30 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     0 6px 0 0 #1a0608;
 }
 
-.bm-phone-styled .bm-cat-btn:active,
-.bm-phone-styled .bm-lock-rail-btn:active {
+@media (hover: none) and (pointer: coarse) {
+  .bm-phone-styled button.bm-cat-btn:hover:not(:disabled),
+  .bm-phone-styled button.bm-lock-rail-btn:hover:not(:disabled),
+  .bm-phone-styled button.bm-lock-rail-btn.primary:hover:not(:disabled),
+  .bm-phone-styled button.bm-play-again-btn.primary:hover:not(:disabled) {
+    background: #651624;
+    color: #f8d88e;
+    box-shadow:
+      inset 3px 3px 0 0 #9b3648,
+      inset -3px -3px 0 0 #440d17,
+      0 -3px 0 0 #2b090f,
+      0 3px 0 0 #2b090f,
+      -3px 0 0 0 #2b090f,
+      3px 0 0 0 #2b090f,
+      0 6px 0 0 #1a0608;
+  }
+}
+
+.bm-phone-styled button.bm-cat-btn:active:not(:disabled),
+.bm-phone-styled button.bm-lock-rail-btn:active:not(:disabled),
+.bm-phone-styled button.bm-lock-rail-btn.primary:active:not(:disabled),
+.bm-phone-styled button.bm-play-again-btn.primary:active:not(:disabled) {
+  background: #651624;
+  color: #f8d88e;
   transform: translateY(3px);
   box-shadow:
     inset 3px 3px 0 0 #9b3648,
@@ -5393,7 +5423,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   transform: translateY(3px);
 }
 
-.bm-phone-styled .bm-pu-arm-btn.primary {
+.bm-phone-styled button.bm-pu-arm-btn.primary {
   background: #651624;
   color: #f8d88e;
   box-shadow:
@@ -5406,7 +5436,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     0 6px 0 0 #1a0608;
 }
 
-.bm-phone-styled .bm-pu-arm-btn.primary:hover {
+.bm-phone-styled button.bm-pu-arm-btn.primary:hover:not(:disabled) {
   background: #7a1c2d;
   color: #ffe7a8;
   box-shadow:
@@ -5419,7 +5449,24 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     0 6px 0 0 #1a0608;
 }
 
-.bm-phone-styled .bm-pu-arm-btn.primary:active {
+@media (hover: none) and (pointer: coarse) {
+  .bm-phone-styled button.bm-pu-arm-btn.primary:hover:not(:disabled) {
+    background: #651624;
+    color: #f8d88e;
+    box-shadow:
+      inset 3px 3px 0 0 #9b3648,
+      inset -3px -3px 0 0 #440d17,
+      0 -3px 0 0 #2b090f,
+      0 3px 0 0 #2b090f,
+      -3px 0 0 0 #2b090f,
+      3px 0 0 0 #2b090f,
+      0 6px 0 0 #1a0608;
+  }
+}
+
+.bm-phone-styled button.bm-pu-arm-btn.primary:active:not(:disabled) {
+  background: #651624;
+  color: #f8d88e;
   box-shadow:
     inset 3px 3px 0 0 #9b3648,
     inset -3px -3px 0 0 #440d17,
