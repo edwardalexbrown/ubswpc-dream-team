@@ -2406,10 +2406,12 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-bench-pop-tray .bm-mini-card-btn .bm-mini-shell {
-  filter:
-    drop-shadow(0 2px 0 rgba(20, 9, 3, 0.95))
-    drop-shadow(3px 6px 0 rgba(12, 5, 2, 0.65))
-    drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+  border-radius: 2px;
+  filter: none;
+  box-shadow:
+    0 2px 0 rgba(20, 9, 3, 0.95),
+    3px 6px 0 rgba(12, 5, 2, 0.65),
+    0 8px 12px rgba(0, 0, 0, 0.45);
 }
 
 .bm-phone-styled .bm-hand-dock.is-bench-swap-picking .bm-mini-card-btn.is-swap-locked {
@@ -2552,10 +2554,12 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-mini-shell {
-  filter:
-    drop-shadow(0 1px 0 rgba(20, 9, 3, 0.95))
-    drop-shadow(3px 5px 0 rgba(12, 5, 2, 0.68))
-    drop-shadow(0 7px 8px rgba(0, 0, 0, 0.42));
+  border-radius: 2px;
+  filter: none;
+  box-shadow:
+    0 1px 0 rgba(20, 9, 3, 0.95),
+    3px 5px 0 rgba(12, 5, 2, 0.68),
+    0 7px 8px rgba(0, 0, 0, 0.42);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2565,10 +2569,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   }
 
   .bm-phone-styled .bm-mini-card-btn:hover:not(.is-static) .bm-mini-shell {
-    filter:
-      drop-shadow(0 2px 0 rgba(20, 9, 3, 0.9))
-      drop-shadow(4px 9px 0 rgba(12, 5, 2, 0.55))
-      drop-shadow(0 11px 12px rgba(0, 0, 0, 0.45));
+    filter: none;
+    box-shadow:
+      0 2px 0 rgba(20, 9, 3, 0.9),
+      4px 9px 0 rgba(12, 5, 2, 0.55),
+      0 11px 12px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -2578,10 +2583,34 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-mini-card-btn.is-selected .bm-mini-shell {
-  filter:
-    drop-shadow(0 0 4px rgba(250, 204, 21, 0.78))
-    drop-shadow(5px 11px 0 rgba(12, 5, 2, 0.58))
-    drop-shadow(0 12px 14px rgba(0, 0, 0, 0.48));
+  filter: none;
+  box-shadow:
+    0 0 0 2px rgba(254, 243, 199, 0.9),
+    5px 11px 0 rgba(12, 5, 2, 0.58),
+    0 12px 14px rgba(0, 0, 0, 0.48);
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn:active:not(:disabled):not(.is-dragging) {
+  transform: translateY(-4px) scale(0.98);
+  transition-duration: 0.06s;
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn.is-dp-donor:not(.is-selected),
+.bm-hand-card.is-dp-donor:not(.bm-hand-card-staged) {
+  transform: translateY(-6px);
+  z-index: 5;
+}
+
+.bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn.is-dp-donor:not(.is-selected) .bm-mini-shell {
+  box-shadow:
+    0 0 0 2px rgba(254, 243, 199, 0.85),
+    3px 7px 0 rgba(12, 5, 2, 0.65),
+    0 9px 12px rgba(0, 0, 0, 0.45);
+}
+
+.bm-hand-card.is-dp-donor:not(.bm-hand-card-staged) {
+  border-color: #0f4c81;
+  background: #f0f7ff;
 }
 
 .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn.is-dragging,
@@ -2625,6 +2654,21 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   transform: translate(var(--pile-x, 0px), var(--pile-y, 0px)) rotate(var(--pile-rot, 0deg));
 }
 
+@keyframes bm-pile-drop {
+  from {
+    opacity: 0.4;
+    transform: translate(var(--pile-x, 0px), calc(var(--pile-y, 0px) - 10px)) rotate(var(--pile-rot, 0deg)) scale(1.12);
+  }
+  to {
+    opacity: 1;
+    transform: translate(var(--pile-x, 0px), var(--pile-y, 0px)) rotate(var(--pile-rot, 0deg)) scale(1);
+  }
+}
+
+.bm-pile-card.is-pile-new {
+  animation: bm-pile-drop 180ms ease-out both;
+}
+
 .bm-won-pile-player .bm-pile-card {
   left: 0;
 }
@@ -2634,10 +2678,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-mini-card-btn.is-dragging .bm-mini-shell {
-  filter:
-    drop-shadow(0 0 6px rgba(250, 204, 21, 0.85))
-    drop-shadow(7px 15px 0 rgba(12, 5, 2, 0.48))
-    drop-shadow(0 16px 18px rgba(0, 0, 0, 0.52));
+  filter: none;
+  box-shadow:
+    0 0 0 2px rgba(254, 243, 199, 0.92),
+    7px 15px 0 rgba(12, 5, 2, 0.48),
+    0 16px 18px rgba(0, 0, 0, 0.52);
 }
 
 /* Center arena staged/previewed card placed on the table (30% smaller, no tilt) */
@@ -3948,11 +3993,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-hand-grid-styled .bm-mini-card-btn {
-  transition: transform 0.16s ease, filter 0.16s ease;
+  transition: transform 0.14s ease;
 }
 
 .bm-phone-styled .bm-hand-grid-styled .bm-mini-shell {
-  transition: filter 0.16s ease;
+  transition: none;
+}
+
+.bm-phone-styled .bm-cat-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.98);
 }
 
 .bm-phone-styled .bm-mini-card-btn.is-selected:not(.is-dragging) {
@@ -4266,7 +4315,8 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   .bm-phone-styled .bm-clash-resolved .bm-clash-split-right,
   .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap,
   .bm-phone-styled .bm-clash-spotlight.is-revealed,
-  .bm-phone-styled .bm-clash-skip-cue {
+  .bm-phone-styled .bm-clash-skip-cue,
+  .bm-pile-card.is-pile-new {
     animation: none !important;
     transition: none !important;
   }
@@ -5135,10 +5185,6 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   box-shadow: 0 0 0 2px rgba(15, 76, 129, 0.35);
 }
 
-.bm-phone-styled .bm-hand-dock.is-pu-targeting .bm-mini-card-btn.is-pu-targetable {
-  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.85));
-}
-
 .bm-phone-styled .bm-hand-dock.is-pu-targeting .bm-mini-card-btn.is-swap-locked {
   opacity: 0.36;
   cursor: not-allowed;
@@ -5287,6 +5333,22 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-weight: 700;
   color: #fef3c7;
   text-shadow: 0 2px 0 #1c0c04, 0 -1px 0 #1c0c04, 1px 0 0 #1c0c04, -1px 0 0 #1c0c04, 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.bm-pu-arm-timing {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.25;
+}
+
+.bm-phone-styled .bm-pu-arm-timing {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e5d3b3;
+  text-shadow: 0 2px 0 #1c0c04, 0 -1px 0 #1c0c04, 1px 0 0 #1c0c04, -1px 0 0 #1c0c04, 0 2px 8px rgba(0, 0, 0, 0.85);
 }
 
 .bm-phone-styled .bm-pu-arm-reason {
@@ -5594,7 +5656,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 button.bm-opp-card.is-pu-targetable {
   cursor: pointer;
   padding: 2px;
-  box-shadow: 0 0 0 2px #facc15, 0 0 8px rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 0 2px rgba(254, 243, 199, 0.9), 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 button.bm-opp-card.is-pu-targetable:hover,
@@ -5880,5 +5942,13 @@ button.bm-opp-card.is-ss-zoomed {
   .bm-fullscreen-play .bm-phone-styled .bm-arena > .bm-finished-minimal {
     margin-top: auto;
     margin-bottom: clamp(22px, 5.5dvh, 46px);
+  }
+}
+
+/* 9. Short-viewport breathing room (360x600) */
+@media (max-height: 640px) {
+  .bm-phone-styled .bm-hand-dock-styled,
+  .bm-fullscreen-play .bm-phone.bm-phone-styled .bm-hand-dock-styled {
+    padding-bottom: 42px;
   }
 }

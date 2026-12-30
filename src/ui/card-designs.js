@@ -75,10 +75,17 @@ function writeStorageJson(key, value) {
 
 // In-memory cache synced with localStorage
 let tierOverrides = readStorageJson(STORAGE_KEY_CODES) || {};
+let decodedTierCache = null;
+let activeSilhouetteGroupCache = null;
 let styledCardsEnabled = (() => {
   const saved = readStorageJson(STORAGE_KEY_STYLED);
   return typeof saved === "boolean" ? saved : true;
 })();
+
+function invalidateDesignCache() {
+  decodedTierCache = null;
+  activeSilhouetteGroupCache = null;
+}
 
 export function getStyledCardsEnabled() {
   return styledCardsEnabled;
@@ -125,6 +132,7 @@ export function setTierDesignCode(tier, rawCode) {
     tierOverrides[tier] = code;
   }
   writeStorageJson(STORAGE_KEY_CODES, tierOverrides);
+  invalidateDesignCache();
   return { ok: true, code };
 }
 
@@ -154,12 +162,14 @@ export function applyTierDesignCodes(codeMap) {
   }
   tierOverrides = nextOverrides;
   writeStorageJson(STORAGE_KEY_CODES, tierOverrides);
+  invalidateDesignCache();
   return { ok: true, errors: [] };
 }
 
 export function resetTierDesignCodes() {
   tierOverrides = {};
   writeStorageJson(STORAGE_KEY_CODES, null);
+  invalidateDesignCache();
 }
 
 /**
@@ -168,14 +178,17 @@ export function resetTierDesignCodes() {
  * silhouettes are never mixed on the same screen.
  */
 export function getActiveSilhouetteGroup() {
+  if (activeSilhouetteGroupCache !== null) return activeSilhouetteGroupCache;
   const codes = getTierDesignCodes();
   const res = decodeDesignCode(codes.Career);
+  let group = "ret";
   if (res.ok) {
     const silEntry = SILHOUETTE_BY_ID.get(res.statePatch.silhouette);
-    if (silEntry?.type === "ret") return "ret";
-    if (silEntry?.type === "mod") return "mod";
+    if (silEntry?.type === "ret") group = "ret";
+    else if (silEntry?.type === "mod") group = "mod";
   }
-  return "ret";
+  activeSilhouetteGroupCache = group;
+  return group;
 }
 
 function hashPlayerKey(key) {
@@ -211,16 +224,23 @@ export function getSmartSilhouetteId(card, group = getActiveSilhouetteGroup()) {
 
 /**
  * Resolve complete card rendering options for any card using its tier's CL2 code
- * plus the locked single-group smart pose.
+ * plus the locked single-group smart pose (memoized per tier).
  */
 export function getCardDesignOpts(card) {
-  const codes = getTierDesignCodes();
   const tierKey = TIER_ORDER.includes(card?.tier) ? card.tier : "Career";
-  let decoded = decodeDesignCode(codes[tierKey]);
-  if (!decoded.ok) {
-    decoded = decodeDesignCode(DEFAULT_TIER_CODES[tierKey] || DEFAULT_TIER_CODES.Career);
+  if (!decodedTierCache) {
+    decodedTierCache = Object.create(null);
   }
-  const basePatch = decoded.ok ? decoded.statePatch : decodeDesignCode(DEFAULT_TIER_CODES.Career).statePatch;
+  let basePatch = decodedTierCache[tierKey];
+  if (!basePatch) {
+    const codes = getTierDesignCodes();
+    let decoded = decodeDesignCode(codes[tierKey]);
+    if (!decoded.ok) {
+      decoded = decodeDesignCode(DEFAULT_TIER_CODES[tierKey] || DEFAULT_TIER_CODES.Career);
+    }
+    basePatch = decoded.ok ? decoded.statePatch : decodeDesignCode(DEFAULT_TIER_CODES.Career).statePatch;
+    decodedTierCache[tierKey] = basePatch;
+  }
   const group = getActiveSilhouetteGroup();
   const smartSil = getSmartSilhouetteId(card, group);
 

@@ -243,11 +243,24 @@ export function runEngineTests(cardsData, chemistryData) {
         if (!byPlayer.has(c.playerId)) byPlayer.set(c.playerId, []);
         byPlayer.get(c.playerId).push(c);
       }
+      const hattrickGpgKeys = new Set([
+        "bestSeasonGpg",
+        "gpgVsWelsh",
+        "gpgVsDevon",
+        "gpgVsBathUwe",
+        "gpgInCup",
+      ]);
       for (const [pid, editions] of byPlayer.entries()) {
-        const base = editions[0].stats;
-        for (const ed of editions.slice(1)) {
+        const baseCard = editions.find((e) => e.type !== "hattrick") || editions[0];
+        const base = baseCard.stats;
+        for (const ed of editions) {
+          if (ed.id === baseCard.id) continue;
           for (const sk of sharedKeys) {
-            assert(ed.stats[sk] === base[sk], `Shared stat ${sk} differed for ${pid} on ${ed.id}`);
+            if (ed.type === "hattrick" && hattrickGpgKeys.has(sk)) {
+              assert(ed.stats[sk] === 3.0, `Hattrick Hero ${sk} expected 3.0 for ${pid} on ${ed.id}, got ${ed.stats[sk]}`);
+            } else {
+              assert(ed.stats[sk] === base[sk], `Shared stat ${sk} differed for ${pid} on ${ed.id}`);
+            }
           }
         }
       }
@@ -260,7 +273,8 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(andreiCareer?.stats?.appearances === 10 && andreiCareer?.stats?.cupApps === 1, "Andrei Career must exclude EUSA matches from appearances/cupApps");
       assert(andreiCareer?.seasons?.includes("EUSA 2023"), "Andrei Career.seasons must retain EUSA 2023 for chemistry/3-season check");
       assert(andreiEusa?.stats?.awayWinRate === 100, `Andrei EUSA awayWinRate expected 100 (BUCS career fallback), got ${andreiEusa?.stats?.awayWinRate}`);
-      assert(cardsById.get("captain|EUSA 2023|1st|ben-naish")?.stats?.awayWinRate === benNaishCareer?.stats?.awayWinRate, "Ben Naish EUSA Talisman awayWinRate must match BUCS career fallback");
+      const benNaishEusa = cardsById.get("eusa|EUSA 2023|1st|ben-naish");
+      assert(cardsById.get("captain|EUSA 2023|1st|ben-naish")?.stats?.awayWinRate === benNaishEusa?.stats?.awayWinRate, "Ben Naish EUSA Talisman awayWinRate must match EUSA 2023 (22-23 + EUSA) rate");
       assert(benNaishCareer?.stats?.scoringStreak === 23, `Ben Naish Career scoringStreak expected 23, got ${benNaishCareer?.stats?.scoringStreak}`);
 
       for (const c of cards) {

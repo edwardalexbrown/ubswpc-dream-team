@@ -1072,17 +1072,23 @@ export function silhouetteHtml(silhouetteId, isDuo, customSil, silhouetteColor, 
 }
 
 const preloadedSilhouetteUrls = new Set();
+const preloadedSilhouetteImgs = [];
 
-/** Preload all silhouette raster images once so draft/battle transitions have zero image lag. */
-export function preloadCardSilhouettes() {
+/** Preload silhouette raster images (optionally scoped to "ret" or "mod") asynchronously so transitions have zero image decode stall. */
+export function preloadCardSilhouettes(group = null) {
   if (typeof Image === "undefined") return;
+  const targetGroup = group === "ret" || group === "mod" ? group : null;
   for (const entry of SILHOUETTE_BY_ID.values()) {
     if (!entry?.file) continue;
+    if (targetGroup && entry.type !== targetGroup) continue;
     const url = new URL(entry.file, import.meta.url).href;
     if (preloadedSilhouetteUrls.has(url)) continue;
     preloadedSilhouetteUrls.add(url);
     const img = new Image();
+    img.decoding = "async";
     img.src = url;
+    img.decode?.().catch(() => {});
+    preloadedSilhouetteImgs.push(img);
   }
 }
 

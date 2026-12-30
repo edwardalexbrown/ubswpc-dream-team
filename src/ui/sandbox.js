@@ -1582,10 +1582,13 @@ function getCampaignContext() {
 }
 
 function render() {
-  syncEconomyWithDevState();
-  const invEl = document.getElementById("devInventoryBar");
-  if (invEl && appState.cardsData && !appState.fullscreenPlay) {
-    renderDevInventoryBar(invEl, getCampaignContext());
+  const skipDevChrome = appState.fullscreenPlay && appState.activeTab === "battle-mobile";
+  if (!skipDevChrome) {
+    syncEconomyWithDevState();
+    const invEl = document.getElementById("devInventoryBar");
+    if (invEl && appState.cardsData && !appState.fullscreenPlay) {
+      renderDevInventoryBar(invEl, getCampaignContext());
+    }
   }
 
   document.getElementById("tabPlay").classList.toggle("hidden", appState.activeTab !== "play");

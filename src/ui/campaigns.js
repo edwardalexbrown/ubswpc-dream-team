@@ -84,7 +84,7 @@ import {
   renderDraftPickedDeckHtml,
   renderPubDraftPhoneHtml,
 } from "./battle-mobile.js";
-import { getStyledCardsEnabled, getCardDesignOpts } from "./card-designs.js";
+import { getStyledCardsEnabled, getCardDesignOpts, getActiveSilhouetteGroup } from "./card-designs.js";
 import { LAB_TIERS, renderCardHtml, renderMiniCardTopHtml, preloadCardSilhouettes } from "./card-renderer.js";
 
 let campaignBattleViewMode = "mobile"; // "mobile" | "table"
@@ -1225,7 +1225,7 @@ function renderRetroMatchBlackboardPhone(run, viewportPreset) {
 }
 
 function renderRetroPostWinSpinPhone(run, ctx) {
-  preloadCardSilhouettes();
+  preloadCardSilhouettes(getActiveSilhouetteGroup());
   const cs = ctx.campaignState;
   const { cardsById, setup } = ctx;
   const [vw, vh] = String(getMobileViewportPreset() || "390x780").split("x");
@@ -1334,7 +1334,7 @@ function renderRetroPostWinSpinPhone(run, ctx) {
 }
 
 function renderRetroWhiteboardPhone(run, ctx) {
-  preloadCardSilhouettes();
+  preloadCardSilhouettes(getActiveSilhouetteGroup());
   const cs = ctx.campaignState;
   const { cardsById, setup } = ctx;
   const [vw, vh] = String(getMobileViewportPreset() || "390x780").split("x");
@@ -2123,6 +2123,7 @@ export function renderCampaignATab(container, ctx) {
         scopeKey: "campaign-a",
         match: run.activeMatch,
         cardsData: ctx.cardsData,
+        cardsById: ctx.cardsById,
         chemistryData,
         statMeta,
         revealOwnStats: setup.revealOwnStats,
@@ -2720,6 +2721,7 @@ export function renderCampaignBTab(container, ctx) {
         scopeKey: "campaign-b",
         match: run.activeMatch,
         cardsData: ctx.cardsData,
+        cardsById: ctx.cardsById,
         chemistryData,
         statMeta,
         revealOwnStats: setup.revealOwnStats,
@@ -3020,6 +3022,7 @@ export function renderCampaignCTab(container, ctx) {
         scopeKey: "campaign-c",
         match: run.activeMatch,
         cardsData: ctx.cardsData,
+        cardsById: ctx.cardsById,
         chemistryData,
         statMeta,
         revealOwnStats: setup.revealOwnStats,

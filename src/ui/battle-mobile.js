@@ -148,13 +148,17 @@ const POWERUP_ICON_FILES = {
   game_of_questions: "game-of-questions.png",
 };
 
-let powerUpIconsPreloaded = false;
+const preloadedPowerUpIds = new Set();
 const preloadedPowerUpImgs = [];
 
-function preloadPowerUpIcons() {
-  if (powerUpIconsPreloaded || typeof Image === "undefined") return;
-  powerUpIconsPreloaded = true;
-  for (const file of Object.values(POWERUP_ICON_FILES)) {
+function preloadPowerUpIcons(ids = null) {
+  if (typeof Image === "undefined") return;
+  const targetIds = Array.isArray(ids) ? ids : [];
+  for (const id of targetIds) {
+    if (!id || preloadedPowerUpIds.has(id)) continue;
+    const file = POWERUP_ICON_FILES[id];
+    if (!file) continue;
+    preloadedPowerUpIds.add(id);
     const img = new Image();
     img.decoding = "async";
     img.src = new URL(`./assets/powerups/${file}`, import.meta.url).href;
@@ -236,6 +240,8 @@ function getScopeState(scopeKey) {
       scoreSheetZoomIdx: null,
       scoreSheetZoomTimer: null,
       lastPhaseKey: "",
+      lastPileA: null,
+      lastPileB: null,
       activeSheet: null, // null | "sub" | "pre-sub" | "peek"
       powerUpArmOpen: false,
       powerUpTarget: null, // { id, lostCardId, playedCardId }
@@ -262,6 +268,8 @@ export function clearMobileScopeState(scopeKey) {
   s.clashRevealedForIndex = null;
   s.scoreSheetZoomIdx = null;
   s.lastPhaseKey = "";
+  s.lastPileA = null;
+  s.lastPileB = null;
   s.activeSheet = null;
   s.powerUpArmOpen = false;
   s.powerUpTarget = null;
@@ -300,6 +308,8 @@ function syncScopeMatchKey(scopeKey, match) {
       scope.draggingCardId = null;
       scope.scoreSheetZoomIdx = null;
       scope.lastPhaseKey = "";
+      scope.lastPileA = null;
+      scope.lastPileB = null;
       scope.activeSheet = null;
       scope.powerUpArmOpen = false;
       scope.powerUpTarget = null;
@@ -434,7 +444,7 @@ function formatStatUnit(categoryKey) {
 const PILE_OFFSETS_X = [0, 6, -3, 7, 1, -4, 5];
 const PILE_ROTS = [-8, 6, -4, 9, -6, 5, -9];
 
-function renderPileStackHtml(count, sideClass, label) {
+function renderPileStackHtml(count, sideClass, label, animateLast = false) {
   const safeCount = Math.max(0, Number(count) || 0);
   if (safeCount === 0) return "";
   const cards = [];
@@ -442,15 +452,16 @@ function renderPileStackHtml(count, sideClass, label) {
     const x = PILE_OFFSETS_X[i % PILE_OFFSETS_X.length];
     const y = i * 10;
     const rot = PILE_ROTS[i % PILE_ROTS.length];
+    const newCls = animateLast && i === safeCount - 1 ? " is-pile-new" : "";
     cards.push(
-      `<div class="bm-pile-card" style="--pile-x:${x}px;--pile-y:${y}px;--pile-rot:${rot}deg;z-index:${i + 1};"></div>`
+      `<div class="bm-pile-card${newCls}" style="--pile-x:${x}px;--pile-y:${y}px;--pile-rot:${rot}deg;z-index:${i + 1};"></div>`
     );
   }
   return `<div class="bm-won-pile ${sideClass}" role="img" aria-label="${esc(label)}: ${safeCount}">${cards.join("")}</div>`;
 }
 
-function renderWonPilesHtml(pileA, pileB) {
-  return `${renderPileStackHtml(pileA, "bm-won-pile-player", "Your won rounds")}${renderPileStackHtml(pileB, "bm-won-pile-opp", "Opponent won rounds")}`;
+function renderWonPilesHtml(pileA, pileB, animA = false, animB = false) {
+  return `${renderPileStackHtml(pileA, "bm-won-pile-player", "Your won rounds", animA)}${renderPileStackHtml(pileB, "bm-won-pile-opp", "Opponent won rounds", animB)}`;
 }
 
 function formatRoleBadges(card) {
@@ -787,6 +798,9 @@ function renderPowerUpArmArena(match, view, cardsData, scope, styledCards) {
   const errHtml = scope.powerUpError
     ? `<div class="bm-pu-arm-reason">${esc(scope.powerUpError)}</div>`
     : "";
+  const timingHtml = !check.ok
+    ? `<div class="bm-pu-arm-timing">${esc(formatPowerUpTimingSentence(def.turnScope, def.categoryPhase))}</div>`
+    : "";
   const reasonHtml = !check.ok && check.reason
     ? `<div class="bm-pu-arm-reason">${esc(check.reason)}</div>`
     : "";
@@ -798,6 +812,7 @@ function renderPowerUpArmArena(match, view, cardsData, scope, styledCards) {
       ${renderPowerUpIconHtml(id, "bm-pu-icon-arm")}
       <div class="bm-pu-arm-title">${esc(def.name)}</div>
       <div class="bm-pu-arm-desc">${esc(def.description)}</div>
+      ${timingHtml}
       ${reasonHtml}
       ${errHtml}
       <div class="bm-pu-arm-actions">
@@ -1771,6 +1786,10 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
   const showBucsRaw = !isArrange && !catHidden && Boolean(view.currentRound?.intel?.bucsPlayApp) && Boolean(view.currentRound?.category);
   const rawUnit = showBucsRaw ? formatStatUnit(view.currentRound.category) : "";
   const chairmanSet = new Set(view.chairmanCardIds?.A || []);
+  const dpPlayedIdx = puTargetId === "double_pit" && scope.powerUpTarget?.playedCardId
+    ? view.ownHand.findIndex((c) => c.id === scope.powerUpTarget.playedCardId)
+    : -1;
+  const dpDonorId = dpPlayedIdx >= 1 ? view.ownHand[dpPlayedIdx - 1]?.id || null : null;
 
   const isCardTargetLocked = (card, idx) => {
     if (isSubPicking && lockedSet.has(card.id)) return true;
@@ -1782,6 +1801,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
   if (styledCards) {
     const items = view.ownHand.map((card, idx) => {
       const isStaged = card.id === activeSelection;
+      const isDpDonor = Boolean(dpDonorId && card.id === dpDonorId);
       const isLocked = isCardTargetLocked(card, idx);
       const isTargetable = !isLocked && (isSubPicking || isPuTargetingHand);
       const isChairman = chairmanSet.has(card.id);
@@ -1793,7 +1813,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
       if (showBucsRaw) {
         overlayParts.push(`<span class="bm-bucs-raw-pill" title="BUCS Play App raw stat">${esc(fmtStat(card.revealedActiveRaw))}${esc(rawUnit)}</span>`);
       }
-      const extraCls = `${isLocked ? " is-swap-locked" : ""}${isSubPicking && isTargetable ? " is-sub-targetable" : ""}${isPuTargetingHand && isTargetable ? " is-pu-targetable" : ""}${isChairman ? " is-chairman" : ""}`;
+      const extraCls = `${isLocked ? " is-swap-locked" : ""}${isSubPicking && isTargetable ? " is-sub-targetable" : ""}${isPuTargetingHand && isTargetable ? " is-pu-targetable" : ""}${isChairman ? " is-chairman" : ""}${isDpDonor ? " is-dp-donor" : ""}`;
       const btnHtml = renderMiniCardTopHtml(card, getCardDesignOpts(card), {
         selected: isStaged,
         isStatic: false,
@@ -1824,6 +1844,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
 
   const items = view.ownHand.map((card, idx) => {
     const isStaged = card.id === activeSelection;
+    const isDpDonor = Boolean(dpDonorId && card.id === dpDonorId);
     const isLocked = isCardTargetLocked(card, idx);
     const isTargetable = !isLocked && (isSubPicking || isPuTargetingHand);
     const isChairman = chairmanSet.has(card.id);
@@ -1836,7 +1857,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
       ? `<span class="bm-bucs-raw-pill">${esc(fmtStat(card.revealedActiveRaw))}${esc(rawUnit)}</span>`
       : "";
     return `
-      <button type="button" class="bm-hand-card ${isStaged ? "bm-hand-card-staged" : ""} ${isLocked ? "is-swap-locked" : ""} ${isSubPicking && isTargetable ? "is-sub-targetable" : ""} ${isPuTargetingHand && isTargetable ? "is-pu-targetable" : ""} ${isChairman ? "is-chairman" : ""}" data-hand-card="${esc(card.id)}" ${isLocked ? "disabled" : ""} title="${esc(card.name)} · Chem ${chem.tier}/3">
+      <button type="button" class="bm-hand-card ${isStaged ? "bm-hand-card-staged" : ""} ${isLocked ? "is-swap-locked" : ""} ${isSubPicking && isTargetable ? "is-sub-targetable" : ""} ${isPuTargetingHand && isTargetable ? "is-pu-targetable" : ""} ${isChairman ? "is-chairman" : ""} ${isDpDonor ? "is-dp-donor" : ""}" data-hand-card="${esc(card.id)}" ${isLocked ? "disabled" : ""} title="${esc(card.name)} · Chem ${chem.tier}/3">
         <span class="bm-plain-pips">${pips}</span>
         ${chmTag}
         ${rawTag}
@@ -1912,6 +1933,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
   scopeKey,
   match,
   cardsData,
+  cardsById: providedCardsById = null,
   chemistryData,
   statMeta,
   revealOwnStats = false,
@@ -1935,15 +1957,23 @@ export function mountEmbeddedMobileBattle(mountEl, {
   onRender,
 }) {
   if (!mountEl || !match) return;
-  preloadPowerUpIcons();
+  preloadCardSilhouettes(getActiveSilhouetteGroup());
 
-  const cardsById = new Map((cardsData?.cards || []).map((c) => [c.id, c]));
+  const cardsById = providedCardsById instanceof Map
+    ? providedCardsById
+    : new Map((cardsData?.cards || []).map((c) => [c.id, c]));
   const scope = syncScopeMatchKey(scopeKey, match);
   const view = getPublicMatchView(match, "A", cardsData, chemistryData, {
     revealOwnStats,
     revealOpponent: false,
   });
   view.statMeta = statMeta;
+
+  // Preload only the offered / owned power-up icon(s) for this match
+  preloadPowerUpIcons([
+    ...(Array.isArray(view.ownPowerUpOffers) ? view.ownPowerUpOffers : []),
+    ...(Array.isArray(view.ownPowerUps) ? view.ownPowerUps : []),
+  ]);
 
   const eligiblePowerUps = getEligiblePowerUps(match, "A", cardsData);
   const eligiblePuCount = eligiblePowerUps.length;
@@ -1977,9 +2007,11 @@ export function mountEmbeddedMobileBattle(mountEl, {
   if (scope.lastPhaseKey && scope.lastPhaseKey !== currentPhaseKey) {
     const prevBase = scope.lastPhaseKey.split(":")[0];
     const currBase = currentPhaseKey.split(":")[0];
+    const isCatToCard = prevBase === "choose_category" && currBase === "select_cards";
     if (
-      prevBase !== currBase ||
-      (prevBase === "clash" && scope.lastPhaseKey.endsWith(":wait") && currentPhaseKey.endsWith(":rev"))
+      !isCatToCard &&
+      (prevBase !== currBase ||
+        (prevBase === "clash" && scope.lastPhaseKey.endsWith(":wait") && currentPhaseKey.endsWith(":rev")))
     ) {
       markMobilePhaseTransition(250);
     }
@@ -2029,9 +2061,14 @@ export function mountEmbeddedMobileBattle(mountEl, {
           B: resultRecord.scoreAfter.B - (resultRecord.winner === "B" ? 1 : 0),
         }
     : view.score;
-  const wonPilesHtml = styledCards
-    ? renderWonPilesHtml(pileScores?.A || 0, pileScores?.B || 0)
-    : "";
+  const pileA = Number(pileScores?.A || 0);
+  const pileB = Number(pileScores?.B || 0);
+  const animPileA = scope.lastPileA !== null && pileA > scope.lastPileA;
+  const animPileB = scope.lastPileB !== null && pileB > scope.lastPileB;
+  scope.lastPileA = pileA;
+  scope.lastPileB = pileB;
+  const pileAHtml = styledCards ? renderPileStackHtml(pileA, "bm-won-pile-player", "Your won rounds", animPileA) : "";
+  const pileBHtml = styledCards ? renderPileStackHtml(pileB, "bm-won-pile-opp", "Opponent won rounds", animPileB) : "";
 
   let socialOverlayHtml = "";
   if (isArrange && socialOutcome) {
@@ -2076,78 +2113,50 @@ export function mountEmbeddedMobileBattle(mountEl, {
       ? " is-arena-dim-soft"
       : "";
 
-  mountEl.innerHTML = `
-    <div class="bm-stage-wrap">
-      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}${dimCls}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
-        ${styledCards ? "" : renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
-        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards, scope)}
-        ${wonPilesHtml}
-        ${dimCls ? `<div class="bm-dim-scrim" aria-hidden="true"></div>` : ""}
-        <div class="bm-arena">${arenaHtml}</div>
-        ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards, eligiblePuCount) : ""}
-        ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
-        ${showHeloHotspot ? `<button type="button" data-bm-action="open-powerup" class="${heloCls}" ${heloLidOff ? "disabled" : ""} aria-label="${esc(heloAria)}" title="${esc(heloAria)}"></button>` : ""}
-        ${renderSheetHtml(match, view, cardsData, cardsById, scope, styledCards, revealOwnStats)}
-        ${socialOverlayHtml}
-      </div>
-    </div>
-  `;
+  // Compute lightweight hand-dock structural signature so staging/arm/zoom taps never rebuild 7 SVG cards
+  const isSubPickingSig =
+    (isArrange && scope.activeSheet === "pre-sub") ||
+    (view.phase === "select_cards" && scope.activeSheet === "sub");
+  const puTargetIdSig = scope.powerUpTarget?.id || "";
+  const isBombWaitingSig = puTargetIdSig === "bomb_squad" && !scope.powerUpTarget?.lostCardId;
+  const isPuTargetHandSig = Boolean(puTargetIdSig) && !isBombWaitingSig;
+  const catHiddenSig = Boolean(view.currentRound?.categoryHidden);
+  const showBucsRawSig = !isArrange && !catHiddenSig && Boolean(view.currentRound?.intel?.bucsPlayApp) && Boolean(view.currentRound?.category);
+  const chairmanSetSig = new Set(view.chairmanCardIds?.A || []);
+  const lockedSetSig = new Set(view.lockedHandCardIdsA || []);
+  const activeSelection = isArrange
+    ? scope.arrangeSelectedId
+    : puTargetIdSig === "double_pit"
+      ? scope.powerUpTarget?.playedCardId || null
+      : view.phase === "select_cards"
+        ? scope.stagedCardId
+        : scope.previewCardId;
+  const dpPlayedIdx = puTargetIdSig === "double_pit" && scope.powerUpTarget?.playedCardId
+    ? view.ownHand.findIndex((c) => c.id === scope.powerUpTarget.playedCardId)
+    : -1;
+  const dpDonorId = dpPlayedIdx >= 1 ? view.ownHand[dpPlayedIdx - 1]?.id || null : null;
 
-  if (scope.draggingCardId) {
-    mountEl.querySelector(`[data-hand-card="${CSS.escape(scope.draggingCardId)}"]`)?.classList.add("is-dragging");
-  }
+  const handStructuralSig = hasPendingResult || isFinished
+    ? `collapsed:${styledCards ? 1 : 0}:${view.ownHand.length}:${hasPendingResult ? 1 : 0}:${isFinished ? 1 : 0}`
+    : [
+        styledCards ? "S" : "P",
+        isArrange ? "arr" : "bat",
+        isSubPickingSig ? "sub" : "",
+        isPuTargetHandSig ? `pu:${puTargetIdSig}` : "",
+        showBucsRawSig ? `raw:${view.currentRound?.category}` : "",
+        ...view.ownHand.map((c, idx) => {
+          const chem = getHandCardChemSummary(c);
+          const locked = (isSubPickingSig && lockedSetSig.has(c.id)) ||
+            (puTargetIdSig === "double_pit" && idx === 0) ||
+            (puTargetIdSig === "exchange_student" && idx >= (view.opponentHandCount ?? view.ownHand.length));
+          return `${c.id}|${chem.tier}|${chairmanSetSig.has(c.id) ? 1 : 0}|${locked ? 1 : 0}|${showBucsRawSig ? fmtStat(c.revealedActiveRaw) : ""}`;
+        }),
+      ].join(";");
 
-  mountEl.querySelector(".bm-phone")?.addEventListener("selectstart", (e) => {
-    if (!e.target?.closest?.("input, select, textarea")) {
-      e.preventDefault();
-    }
-  });
-
-  mountEl.querySelector('[data-bm-action="dismiss-arrange-card"]')?.addEventListener("click", () => {
-    scope.arrangeSelectedId = null;
-    onRender();
-  });
-
-  mountEl.querySelector('[data-bm-action="lock-deck"]')?.addEventListener("click", () => {
-    if (isMobilePhaseGuarded()) return;
-    scope.arrangeSelectedId = null;
-    scope.draggingCardId = null;
-    scope.suppressClickUntil = 0;
-    scope.activeSheet = null;
-    markMobilePhaseTransition(250);
-    if (onLockDeckOrder) {
-      onLockDeckOrder();
-    }
-    onRender();
-  });
-
-  // Pre-game 1-of-2 power-up draft
-  mountEl.querySelectorAll("[data-choose-powerup]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (isMobilePhaseGuarded()) return;
-      markMobilePhaseTransition(250);
-      if (onChoosePowerUp) {
-        onChoosePowerUp(btn.dataset.choosePowerup);
-      }
-      onRender();
-    });
-  });
-
-  // State 1: Category choice
-  mountEl.querySelectorAll("[data-choose-cat]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (isMobilePhaseGuarded()) return;
-      scope.previewCardId = null;
-      scope.stagedCardId = null;
-      scope.powerUpArmOpen = false;
-      scope.powerUpTarget = null;
-      scope.powerUpError = "";
-      scope.activeSheet = null;
-      markMobilePhaseTransition(250);
-      onChooseCategory(btn.dataset.chooseCat);
-      onRender();
-    });
-  });
+  const hudHtml = styledCards ? "" : renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed);
+  const oppHtml = renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards, scope);
+  const railHtml = showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards, eligiblePuCount) : "";
+  const sheetHtml = renderSheetHtml(match, view, cardsData, cardsById, scope, styledCards, revealOwnStats);
 
   // Helper to run power-up activation cleanly
   const runPowerUpActivate = (powerUpId, payload = {}) => {
@@ -2220,343 +2229,216 @@ export function mountEmbeddedMobileBattle(mountEl, {
     onRender();
   };
 
-  // Press-and-hold (350ms) borderless card preview overlay helper (direct DOM so pointer streams stay intact)
-  const phoneEl = mountEl.querySelector(".bm-phone");
-  const removeHoldPreviewOverlay = () => {
-    phoneEl?.querySelector(".bm-hold-preview")?.remove();
-  };
-  const showHoldPreviewOverlay = (cardId) => {
-    if (!phoneEl) return;
-    const card = (view.ownHand || []).find((c) => c.id === cardId);
-    if (!card) return;
-    removeHoldPreviewOverlay();
-    const chem = getHandCardChemSummary(card);
-    const pct = Math.round((chem.pct || 0) * 100);
-    const era = formatEraText(card);
-    const roleBits = [card.tier, era, card.team].filter(Boolean).join(" · ");
-    const gkBit = card.isGK ? (card.isHybridGK ? " · GK/O" : " · GK") : "";
-    const links = buildReceivedChemLines(card).slice(0, 3);
-    const linksHtml = links.length > 0
-      ? links.map((l) => `<div class="bm-hold-preview-link">${esc(l)}</div>`).join("")
-      : `<div class="bm-hold-preview-link is-muted">No incoming links yet</div>`;
+  // Reuse persistent .bm-phone shell when present & mode matches so pub-table-bg.jpg and beer bubbles never flicker
+  const expectedStyledClass = styledCards ? "1" : "0";
+  let stageWrap = mountEl.querySelector(":scope > .bm-stage-wrap");
+  let phoneEl = stageWrap?.querySelector(":scope > .bm-phone[data-bm-shell='1']");
+  if (!phoneEl || phoneEl.dataset.bmStyled !== expectedStyledClass) {
+    mountEl.innerHTML = `<div class="bm-stage-wrap"><div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" data-bm-shell="1" data-bm-styled="${expectedStyledClass}"></div></div>`;
+    stageWrap = mountEl.querySelector(":scope > .bm-stage-wrap");
+    phoneEl = stageWrap.querySelector(":scope > .bm-phone");
+  }
 
-    const el = document.createElement("div");
-    el.className = "bm-hold-preview";
-    el.setAttribute("role", "tooltip");
-    el.innerHTML = `
-      <div class="bm-hold-preview-name">${esc(card.name)}</div>
-      <div class="bm-hold-preview-meta">${esc(roleBits)}${esc(gkBit)}</div>
-      <div class="bm-hold-preview-chem">Chem ${chem.tier}/3 (+${pct}%)</div>
-      ${linksHtml}
-    `;
-    phoneEl.appendChild(el);
-    triggerHaptic(8);
-  };
+  const nextPhoneClass = `bm-phone${styledCards ? " bm-phone-styled" : ""}${dimCls}`;
+  if (phoneEl.className !== nextPhoneClass) phoneEl.className = nextPhoneClass;
+  const nextStyleW = `${vw}px`;
+  const nextStyleH = `${vh}px`;
+  if (phoneEl.style.getPropertyValue("--bm-w") !== nextStyleW) phoneEl.style.setProperty("--bm-w", nextStyleW);
+  if (phoneEl.style.getPropertyValue("--bm-h") !== nextStyleH) phoneEl.style.setProperty("--bm-h", nextStyleH);
 
-  const canHoldPreview =
+  // Store latest live context so reused nodes & delegated listeners never go stale or duplicate
+  const canHoldPreviewNow =
     (isArrange && scope.activeSheet !== "pre-sub") ||
     ((view.phase === "choose_category" || view.phase === "select_cards") &&
       scope.activeSheet !== "sub" &&
       !scope.powerUpTarget?.id);
 
-  // Bottom hand interactions:
-  // - Arrange phase: click/touch-and-drag to reorder; 350ms hold preview; tap to inspect received chemistry in middle
-  // - Sub picking (pre-battle & mid-match): tap eligible outfield card to swap with selected bench card
-  // - Power-Up targeting: tap valid hand card to execute (or stage for Double Pit 2-tap)
-  // - Battle phases: 350ms hold preview; State 1 preview vs State 2 two-tap stage/unstage
-  mountEl.querySelectorAll("[data-hand-card]").forEach((btn) => {
-    btn.addEventListener("dragstart", (e) => e.preventDefault());
+  phoneEl._bmLive = {
+    match,
+    view,
+    cardsData,
+    cardsById,
+    chemistryData,
+    scope,
+    isArrange,
+    styledCards,
+    ownPuCount,
+    canHoldPreview: canHoldPreviewNow,
+    onSetDeckOrder,
+    onLockDeckOrder,
+    onChoosePowerUp,
+    onArrangeBenchSwap,
+    onChooseCategory,
+    onPlayCard,
+    onTacticalSub,
+    onActivatePowerUp,
+    onResolveTimeout,
+    onResolveOneFivePick,
+    onPlayAgain,
+    onDismissSocial,
+    onRender,
+    runPowerUpActivate,
+    triggerCardPlay,
+  };
 
-    if (isArrange && onSetDeckOrder && scope.activeSheet !== "pre-sub") {
-      btn.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "mouse" && e.button !== 0) return;
+  // Bind shell-level listeners exactly once per persistent .bm-phone
+  if (!phoneEl._bmShellBound) {
+    phoneEl._bmShellBound = true;
+    phoneEl.addEventListener("selectstart", (e) => {
+      if (!e.target?.closest?.("input, select, textarea")) {
         e.preventDefault();
-        const cardId = btn.dataset.handCard;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const pointerId = e.pointerId;
-        try { btn.setPointerCapture?.(pointerId); } catch {}
-        let dragging = false;
-        let holdActive = false;
-        let currentOrder = view.ownHand.map((c) => c.id);
-        let holdTimer = setTimeout(() => {
-          holdTimer = null;
-          if (!dragging) {
-            holdActive = true;
-            showHoldPreviewOverlay(cardId);
+      }
+    });
+    phoneEl.addEventListener("click", (e) => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      const sc = live.scope;
+      if (sc.scoreSheetZoomIdx !== null && !e.target.closest("[data-ss-idx], .bm-opp-ss-zoom")) {
+        clearScoreSheetZoomTimer(sc);
+        sc.scoreSheetZoomIdx = null;
+        live.onRender();
+        return;
+      }
+      if (sc.powerUpArmOpen || sc.powerUpTarget || sc.activeSheet === "pre-sub" || sc.activeSheet === "sub") {
+        if (
+          !e.target.closest(
+            ".bm-pu-arm-card, .bm-pu-target-bar, [data-pu-lost-card], [data-hand-card], [data-opp-slot], [data-bench-pop-card], [data-bm-action='open-powerup'], [data-bm-action='open-sub'], [data-bm-action='open-pre-sub'], [data-bm-action='lock-deck'], [data-bm-action='pu-dp-submit']"
+          )
+        ) {
+          sc.powerUpArmOpen = false;
+          sc.powerUpTarget = null;
+          sc.powerUpError = "";
+          if (sc.activeSheet === "pre-sub" || sc.activeSheet === "sub") {
+            sc.activeSheet = null;
           }
-        }, 350);
+          live.onRender();
+        }
+        return;
+      }
+      // Tap empty pub-table area to unstage a staged card
+      if (
+        live.view.phase === "select_cards" &&
+        sc.stagedCardId &&
+        !sc.activeSheet &&
+        !e.target.closest(".bm-staged-wrap, [data-hand-card], [data-bm-action='open-powerup'], [data-bm-action='open-sub'], [data-ss-idx]")
+      ) {
+        sc.stagedCardId = null;
+        live.onRender();
+      }
+    });
+  }
 
-        const cancelHoldTimer = () => {
-          if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-          }
-        };
-
-        const onMove = (ev) => {
-          const dx = Math.abs(ev.clientX - startX);
-          const dy = Math.abs(ev.clientY - startY);
-          if (dx > 8 || dy > 8) {
-            cancelHoldTimer();
-          }
-          if (holdActive) return;
-          if (!dragging && dx > 8) {
-            dragging = true;
-            scope.draggingCardId = cardId;
-            btn.classList.add("is-dragging");
-          }
-          if (!dragging) return;
-          const grid = btn.closest(".bm-hand-grid") || mountEl.querySelector(".bm-hand-grid");
-          if (!grid) return;
-          const rect = grid.getBoundingClientRect();
-          if (rect.width <= 0) return;
-          const relX = Math.max(0, Math.min(rect.width - 1, ev.clientX - rect.left));
-          const targetIdx = Math.max(
-            0,
-            Math.min(currentOrder.length - 1, Math.floor((relX / rect.width) * currentOrder.length))
-          );
-          const currentIdx = currentOrder.indexOf(cardId);
-          if (currentIdx >= 0 && targetIdx !== currentIdx) {
-            const refNode = currentIdx < targetIdx
-              ? (grid.children[targetIdx + 1] || null)
-              : (grid.children[targetIdx] || null);
-            grid.insertBefore(btn, refNode);
-
-            const nextOrder = [...currentOrder];
-            nextOrder.splice(currentIdx, 1);
-            nextOrder.splice(targetIdx, 0, cardId);
-            currentOrder = nextOrder;
-            onSetDeckOrder(nextOrder);
-
-            const orderedCards = currentOrder.map((id) => cardsById.get(id)).filter(Boolean);
-            const chemEval = evaluateHandChemistry(
-              orderedCards,
-              chemistryData,
-              configForSide(match.config, "A")
-            );
-            for (const el of grid.children) {
-              const cId = el.dataset.handCard;
-              const chem = chemEval.byCardId?.[cId] || { tier: 0, pct: 0 };
-              const tierCount = Math.max(0, Math.min(3, Number(chem.tier) || 0));
-              const cardObj = cardsById.get(cId);
-              if (cardObj) {
-                el.title = `${cardObj.name}${cardObj.tier ? ` (${cardObj.tier})` : ""} · Chem ${tierCount}/3`;
-              }
-              const miniPips = el.querySelector(".bm-mini-pips");
-              if (miniPips) {
-                const dotColor = miniPips.dataset.dotColor || "currentColor";
-                miniPips.title = `Chem ${tierCount}/3 (+${Math.round((chem.pct || 0) * 100)}%)`;
-                miniPips.innerHTML = Array.from({ length: tierCount }, () =>
-                  `<span class="bm-mini-pip" style="background:${esc(dotColor)};"></span>`
-                ).join("");
-              } else {
-                const plainPips = el.querySelector(".bm-plain-pips");
-                if (plainPips) {
-                  plainPips.innerHTML = Array.from({ length: tierCount }, () =>
-                    `<span class="bm-plain-pip"></span>`
-                  ).join("");
-                }
-              }
-            }
-            const maxTier = currentOrder.length * 3;
-            const hudPill = mountEl.querySelector(".bm-hud .bm-hud-pill");
-            if (hudPill) {
-              hudPill.className = chemEval.totalTier > 0 ? "bm-hud-pill bm-hud-pill-ok" : "bm-hud-pill";
-              hudPill.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
-            }
-            const railChem = mountEl.querySelector(".bm-action-left > span");
-            if (railChem && railChem.textContent.startsWith("Chem ")) {
-              railChem.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
-            }
-          }
-        };
-
-        const onEnd = () => {
-          cancelHoldTimer();
-          removeHoldPreviewOverlay();
-          try {
-            if (btn.hasPointerCapture?.(pointerId)) {
-              btn.releasePointerCapture(pointerId);
-            }
-          } catch {}
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onEnd);
-          window.removeEventListener("pointercancel", onEnd);
-          btn.classList.remove("is-dragging");
-          scope.draggingCardId = null;
-          if (holdActive) {
-            scope.suppressClickUntil = Date.now() + 260;
-          } else if (dragging) {
-            scope.suppressClickUntil = Date.now() + 80;
-            onRender();
-          }
-        };
-
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onEnd);
-        window.addEventListener("pointercancel", onEnd);
-      });
-    } else if (canHoldPreview) {
-      btn.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        const cardId = btn.dataset.handCard;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        let holdActive = false;
-        let holdTimer = setTimeout(() => {
-          holdTimer = null;
-          holdActive = true;
-          showHoldPreviewOverlay(cardId);
-        }, 350);
-
-        const cleanup = () => {
-          if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-          }
-          removeHoldPreviewOverlay();
-          window.removeEventListener("pointermove", onHoldMove);
-          window.removeEventListener("pointerup", onHoldEnd);
-          window.removeEventListener("pointercancel", onHoldEnd);
-        };
-
-        const onHoldMove = (ev) => {
-          if (!holdActive && (Math.abs(ev.clientX - startX) > 8 || Math.abs(ev.clientY - startY) > 8)) {
-            cleanup();
-          }
-        };
-
-        const onHoldEnd = () => {
-          const wasHeld = holdActive;
-          cleanup();
-          if (wasHeld) {
-            scope.suppressClickUntil = Date.now() + 260;
-          }
-        };
-
-        window.addEventListener("pointermove", onHoldMove);
-        window.addEventListener("pointerup", onHoldEnd);
-        window.addEventListener("pointercancel", onHoldEnd);
-      });
+  // Helper to replace/remove direct child elements by selector while preserving stable DOM order
+  const parseEl = (html) => {
+    if (!html) return null;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html.trim();
+    return tpl.content.firstElementChild;
+  };
+  const syncSlot = (slotKey, html, sig = html) => {
+    const existing = phoneEl.querySelector(`:scope > [data-bm-slot="${slotKey}"]`);
+    if (!html) {
+      if (existing) existing.remove();
+      return null;
     }
+    if (existing && existing.dataset.bmSig === sig) {
+      return null; // Unchanged — skip DOM replace & rebind
+    }
+    const nextEl = parseEl(html);
+    if (!nextEl) {
+      if (existing) existing.remove();
+      return null;
+    }
+    nextEl.dataset.bmSlot = slotKey;
+    nextEl.dataset.bmSig = sig;
+    if (existing) {
+      existing.replaceWith(nextEl);
+    } else {
+      phoneEl.appendChild(nextEl);
+    }
+    return nextEl;
+  };
 
-    btn.addEventListener("click", () => {
-      if (Date.now() < (scope.suppressClickUntil || 0)) return;
-      const cardId = btn.dataset.handCard;
-      const handIdx = view.ownHand.findIndex((c) => c.id === cardId);
-      const lockedSet = new Set(view.lockedHandCardIdsA || []);
+  // Preserve exact DOM slot order via ordered cursor if creating slots fresh
+  const ensureOrder = () => {
+    const order = ["hud", "opp", "pileA", "pileB", "scrim", "arena", "rail", "dock", "helo", "sheet", "social"];
+    let prev = null;
+    for (const k of order) {
+      const el = phoneEl.querySelector(`:scope > [data-bm-slot="${k}"]`);
+      if (!el) continue;
+      if (prev ? prev.nextElementSibling !== el : phoneEl.firstElementChild !== el) {
+        if (prev) prev.after(el);
+        else phoneEl.prepend(el);
+      }
+      prev = el;
+    }
+  };
 
-      if (isArrange) {
-        if (scope.activeSheet === "pre-sub") {
-          const benchInId =
-            scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
-              ? scope.subInId
-              : view.benchA[0]?.id || "";
-          if (!lockedSet.has(cardId) && benchInId && onArrangeBenchSwap) {
-            onArrangeBenchSwap(cardId, benchInId);
-            scope.activeSheet = null;
-            scope.arrangeSelectedId = null;
-            onRender();
-          }
-          return;
-        }
-        scope.arrangeSelectedId = scope.arrangeSelectedId === cardId ? null : cardId;
-        onRender();
-        return;
-      }
+  const newHud = syncSlot("hud", hudHtml);
+  const newOpp = syncSlot("opp", oppHtml);
+  syncSlot("pileA", pileAHtml, `${pileA}:${animPileA ? 1 : 0}`);
+  syncSlot("pileB", pileBHtml, `${pileB}:${animPileB ? 1 : 0}`);
+  syncSlot("scrim", dimCls ? `<div class="bm-dim-scrim" aria-hidden="true"></div>` : "", dimCls);
+  const newArena = syncSlot("arena", `<div class="bm-arena">${arenaHtml}</div>`, arenaHtml);
+  const newRail = syncSlot("rail", railHtml);
 
-      if (view.phase === "select_cards" && scope.activeSheet === "sub") {
-        const benchInId =
-          scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
-            ? scope.subInId
-            : view.benchA[0]?.id || "";
-        if (!lockedSet.has(cardId) && benchInId && onTacticalSub) {
-          onTacticalSub(cardId, benchInId);
-          if (scope.stagedCardId === cardId) {
-            scope.stagedCardId = benchInId;
-          }
-          scope.activeSheet = null;
-          onRender();
-        }
-        return;
+  // Hand dock: keep intact when handStructuralSig matches (only toggle .is-selected / .is-dp-donor)
+  const existingDock = phoneEl.querySelector(':scope > [data-bm-slot="dock"]');
+  let newDock = null;
+  if (!existingDock || existingDock.dataset.handSig !== handStructuralSig) {
+    const dockHtml = renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards);
+    newDock = parseEl(dockHtml);
+    if (newDock) {
+      newDock.dataset.bmSlot = "dock";
+      newDock.dataset.handSig = handStructuralSig;
+      if (existingDock) existingDock.replaceWith(newDock);
+      else phoneEl.appendChild(newDock);
+    }
+  } else {
+    existingDock.querySelectorAll("[data-hand-card]").forEach((btn) => {
+      const id = btn.dataset.handCard;
+      if (styledCards) {
+        btn.classList.toggle("is-selected", id === activeSelection);
+      } else {
+        btn.classList.toggle("bm-hand-card-staged", id === activeSelection);
       }
-
-      if (scope.powerUpTarget?.id) {
-        const t = scope.powerUpTarget;
-        if (t.id === "bomb_squad") {
-          if (!t.lostCardId) return;
-          runPowerUpActivate("bomb_squad", { lostCardId: t.lostCardId, targetCardId: cardId });
-          onRender();
-          return;
-        }
-        if (t.id === "one_five_team") {
-          runPowerUpActivate("one_five_team", { targetCardId: cardId });
-          onRender();
-          return;
-        }
-        if (t.id === "exchange_student") {
-          if (handIdx < 0 || handIdx >= view.opponentHandCount) return;
-          runPowerUpActivate("exchange_student", { slotIndex: handIdx });
-          onRender();
-          return;
-        }
-        if (t.id === "chairman") {
-          runPowerUpActivate("chairman", { targetCardId: cardId });
-          onRender();
-          return;
-        }
-        if (t.id === "double_pit") {
-          if (handIdx < 1) return;
-          t.playedCardId = t.playedCardId === cardId ? "" : cardId;
-          scope.powerUpError = "";
-          onRender();
-          return;
-        }
-      }
-
-      if (view.phase === "choose_category") {
-        scope.powerUpArmOpen = false;
-        scope.previewCardId = scope.previewCardId === cardId ? null : cardId;
-        onRender();
-        return;
-      }
-      if (view.phase === "select_cards") {
-        scope.powerUpArmOpen = false;
-        scope.stagedCardId = scope.stagedCardId === cardId ? null : cardId;
-        onRender();
-      }
+      btn.classList.toggle("is-dp-donor", Boolean(dpDonorId && id === dpDonorId));
     });
-  });
+  }
 
-  // Timeout & 1.5s Team pending pickers
-  mountEl.querySelectorAll("[data-timeout-cat]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (onResolveTimeout) {
-        try {
-          onResolveTimeout(btn.dataset.timeoutCat);
-        } catch (err) {
-          scope.powerUpError = err.message;
-        }
-        onRender();
-      }
+  // Persistent HELO pot hotspot so pulse animation never resets on tap
+  const existingHelo = phoneEl.querySelector(':scope > [data-bm-slot="helo"]');
+  if (!showHeloHotspot) {
+    if (existingHelo) existingHelo.remove();
+  } else if (!existingHelo) {
+    const heloBtn = parseEl(`<button type="button" data-bm-action="open-powerup" class="${heloCls}" ${heloLidOff ? "disabled" : ""} aria-label="${esc(heloAria)}" title="${esc(heloAria)}"></button>`);
+    heloBtn.dataset.bmSlot = "helo";
+    heloBtn.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live || live.ownPuCount === 0) return;
+      live.scope.powerUpArmOpen = !live.scope.powerUpArmOpen;
+      live.scope.powerUpTarget = null;
+      live.scope.powerUpError = "";
+      live.scope.activeSheet = null;
+      live.onRender();
     });
-  });
+    phoneEl.appendChild(heloBtn);
+  } else {
+    if (existingHelo.className !== heloCls) existingHelo.className = heloCls;
+    existingHelo.disabled = heloLidOff;
+    existingHelo.setAttribute("aria-label", heloAria);
+    existingHelo.title = heloAria;
+  }
 
-  mountEl.querySelectorAll("[data-onefive-pick]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (onResolveOneFivePick) {
-        try {
-          onResolveOneFivePick(btn.dataset.onefivePick);
-        } catch (err) {
-          scope.powerUpError = err.message;
-        }
-        onRender();
-      }
-    });
-  });
+  const newSheet = syncSlot("sheet", sheetHtml);
+  const newSocial = syncSlot("social", socialOverlayHtml);
+  ensureOrder();
 
-  // Shared swipe-up to play / swipe-down to unstage helper for staged cards
+  if (scope.draggingCardId) {
+    phoneEl.querySelector(`[data-hand-card="${CSS.escape(scope.draggingCardId)}"]`)?.classList.add("is-dragging");
+  }
+
+  // Bind listeners only onto newly created slot elements (reading fresh state from phoneEl._bmLive)
   const bindStagedCardSwipe = (btn, { onSwipeUp, onSwipeDown }) => {
     btn.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -2593,7 +2475,8 @@ export function mountEmbeddedMobileBattle(mountEl, {
         btn.style.transform = "";
         btn.classList.remove("is-swipe-play", "is-swipe-unstage");
         if (ev.type === "pointerup" && dragging) {
-          scope.suppressClickUntil = Date.now() + 260;
+          const live = phoneEl._bmLive;
+          if (live) live.scope.suppressClickUntil = Date.now() + 260;
           if (lastDy <= -38 && Math.abs(lastDy) > Math.abs(lastDx)) {
             if (!isMobilePhaseGuarded()) onSwipeUp();
           } else if (lastDy >= 38 && Math.abs(lastDy) > Math.abs(lastDx)) {
@@ -2609,274 +2492,665 @@ export function mountEmbeddedMobileBattle(mountEl, {
     });
   };
 
-  // State 2: Submit staged card (2-tap or swipe-up) or cancel/unstage (swipe-down)
-  mountEl.querySelectorAll('[data-bm-action="submit-staged"]').forEach((btn) => {
-    bindStagedCardSwipe(btn, {
-      onSwipeUp: () => {
-        if (scope.stagedCardId) triggerCardPlay(scope.stagedCardId);
-      },
-      onSwipeDown: () => {
-        scope.stagedCardId = null;
-        onRender();
-      },
-    });
-    btn.addEventListener("click", () => {
-      if (Date.now() < (scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
-      if (!scope.stagedCardId) return;
-      triggerCardPlay(scope.stagedCardId);
-    });
-  });
-
-  mountEl.querySelector('[data-bm-action="unstage"]')?.addEventListener("click", () => {
-    scope.stagedCardId = null;
-    onRender();
-  });
-
-  // State 3: Next round / Match Summary
-  mountEl.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
-    if (isMobilePhaseGuarded()) return;
-    clearClashRevealTimer(scope);
-    scope.pendingResultIndex = null;
-    scope.clashRevealedForIndex = null;
-    scope.activeSheet = null;
-    markMobilePhaseTransition(250);
-    onRender();
-  });
-
-  // Score Sheet tap-to-read zoom on opponent cards
-  mountEl.querySelectorAll("[data-ss-idx]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const idx = Number(btn.dataset.ssIdx);
-      clearScoreSheetZoomTimer(scope);
-      if (scope.scoreSheetZoomIdx === idx) {
-        scope.scoreSheetZoomIdx = null;
-        onRender();
-        return;
-      }
-      scope.scoreSheetZoomIdx = idx;
-      triggerHaptic(8);
-      scope.scoreSheetZoomTimer = setTimeout(() => {
-        scope.scoreSheetZoomTimer = null;
-        if (scope.scoreSheetZoomIdx === idx) {
-          scope.scoreSheetZoomIdx = null;
-          onRender();
+  if (newOpp) {
+    newOpp.querySelectorAll("[data-ss-idx]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const live = phoneEl._bmLive;
+        if (!live) return;
+        const idx = Number(btn.dataset.ssIdx);
+        clearScoreSheetZoomTimer(live.scope);
+        if (live.scope.scoreSheetZoomIdx === idx) {
+          live.scope.scoreSheetZoomIdx = null;
+          live.onRender();
+          return;
         }
-      }, 2500);
-      onRender();
-    });
-  });
-  if (scope.scoreSheetZoomIdx !== null) {
-    mountEl.querySelector(".bm-phone")?.addEventListener("click", (e) => {
-      if (!e.target.closest("[data-ss-idx], .bm-opp-ss-zoom")) {
-        clearScoreSheetZoomTimer(scope);
-        scope.scoreSheetZoomIdx = null;
-        onRender();
-      }
-    });
-  }
-
-  // Action rail + inline power-up arm/target + inline bench/sub trays
-  mountEl.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
-    if (ownPuCount === 0) return;
-    const willOpen = !scope.powerUpArmOpen;
-    scope.powerUpArmOpen = willOpen;
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    scope.activeSheet = null;
-    onRender();
-  });
-
-  mountEl.querySelector('[data-bm-action="pu-arm-cancel"]')?.addEventListener("click", () => {
-    scope.powerUpArmOpen = false;
-    scope.powerUpError = "";
-    onRender();
-  });
-
-  mountEl.querySelector('[data-bm-action="pu-arm-confirm"]')?.addEventListener("click", () => {
-    const id = (view.ownPowerUps || [])[0];
-    const def = id ? getPowerUpDef(id) : null;
-    if (!def) return;
-    scope.powerUpError = "";
-    if (def.requiresTarget) {
-      const lostIds = view.lostCards?.A || [];
-      scope.powerUpArmOpen = false;
-      scope.stagedCardId = null;
-      scope.powerUpTarget = {
-        id,
-        lostCardId: id === "bomb_squad" && lostIds.length === 1 ? lostIds[0] : "",
-        playedCardId: "",
-      };
-      onRender();
-      return;
-    }
-    runPowerUpActivate(id, {});
-    onRender();
-  });
-
-  mountEl.querySelector('[data-bm-action="pu-target-cancel"]')?.addEventListener("click", () => {
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    onRender();
-  });
-
-  mountEl.querySelectorAll("[data-pu-lost-card]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (scope.powerUpTarget?.id === "bomb_squad") {
-        scope.powerUpTarget.lostCardId = btn.dataset.puLostCard;
-        scope.powerUpError = "";
-        onRender();
-      }
-    });
-  });
-
-  mountEl.querySelectorAll("[data-opp-slot]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (scope.powerUpTarget?.id !== "exchange_student") return;
-      const idx = Number(btn.dataset.oppSlot);
-      if (Number.isInteger(idx) && idx >= 0 && idx < view.ownHand.length) {
-        runPowerUpActivate("exchange_student", { slotIndex: idx });
-        onRender();
-      }
-    });
-  });
-
-  const dpSubmitBtn = mountEl.querySelector('[data-bm-action="pu-dp-submit"]');
-  if (dpSubmitBtn) {
-    const submitDoublePit = () => {
-      const t = scope.powerUpTarget;
-      if (t?.id !== "double_pit" || !t.playedCardId) return;
-      const hand = view.ownHand || [];
-      const playedIdx = hand.findIndex((c) => c.id === t.playedCardId);
-      if (playedIdx < 1) {
-        scope.powerUpError = "Double Pit requires a card to the left of the played card";
-        onRender();
-        return;
-      }
-      const donorCardId = hand[playedIdx - 1].id;
-      const ok = runPowerUpActivate("double_pit", {
-        playedCardId: t.playedCardId,
-        donorCardId,
+        live.scope.scoreSheetZoomIdx = idx;
+        triggerHaptic(8);
+        live.scope.scoreSheetZoomTimer = setTimeout(() => {
+          live.scope.scoreSheetZoomTimer = null;
+          if (live.scope.scoreSheetZoomIdx === idx) {
+            live.scope.scoreSheetZoomIdx = null;
+            live.onRender();
+          }
+        }, 2500);
+        live.onRender();
       });
-      if (ok) {
-        triggerCardPlay(t.playedCardId);
-      } else {
-        onRender();
-      }
-    };
-    bindStagedCardSwipe(dpSubmitBtn, {
-      onSwipeUp: submitDoublePit,
-      onSwipeDown: () => {
-        if (scope.powerUpTarget?.id === "double_pit") {
-          scope.powerUpTarget.playedCardId = "";
-          onRender();
-        }
-      },
     });
-    dpSubmitBtn.addEventListener("click", () => {
-      if (Date.now() < (scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
-      submitDoublePit();
+
+    newOpp.querySelectorAll("[data-opp-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || live.scope.powerUpTarget?.id !== "exchange_student") return;
+        const idx = Number(btn.dataset.oppSlot);
+        if (Number.isInteger(idx) && idx >= 0 && idx < live.view.ownHand.length) {
+          live.runPowerUpActivate("exchange_student", { slotIndex: idx });
+          live.onRender();
+        }
+      });
     });
   }
 
-  mountEl.querySelector('[data-bm-action="open-sub"]')?.addEventListener("click", () => {
-    scope.powerUpArmOpen = false;
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    scope.subInId = scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
-      ? scope.subInId
-      : view.benchA[0]?.id || "";
-    scope.activeSheet = "sub";
-    onRender();
-  });
-
-  mountEl.querySelector('[data-bm-action="open-pre-sub"]')?.addEventListener("click", () => {
-    scope.arrangeSelectedId = null;
-    scope.powerUpArmOpen = false;
-    scope.powerUpTarget = null;
-    scope.subInId = scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
-      ? scope.subInId
-      : view.benchA[0]?.id || "";
-    scope.activeSheet = "pre-sub";
-    onRender();
-  });
-
-  mountEl.querySelectorAll("[data-bench-pop-card]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const bid = btn.dataset.benchPopCard;
-      if (view.benchA.length > 1) {
-        scope.subInId = bid;
-        onRender();
-      }
+  if (newArena) {
+    newArena.querySelector('[data-bm-action="dismiss-arrange-card"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.arrangeSelectedId = null;
+      live.onRender();
     });
-  });
 
-  if (scope.powerUpArmOpen || scope.powerUpTarget || scope.activeSheet === "pre-sub" || scope.activeSheet === "sub") {
-    mountEl.querySelector(".bm-phone")?.addEventListener("click", (e) => {
-      if (
-        !e.target.closest(
-          ".bm-pu-arm-card, .bm-pu-target-bar, [data-pu-lost-card], [data-hand-card], [data-opp-slot], [data-bench-pop-card], [data-bm-action='open-powerup'], [data-bm-action='open-sub'], [data-bm-action='open-pre-sub'], [data-bm-action='lock-deck'], [data-bm-action='pu-dp-submit']"
-        )
-      ) {
-        scope.powerUpArmOpen = false;
-        scope.powerUpTarget = null;
-        scope.powerUpError = "";
-        if (scope.activeSheet === "pre-sub" || scope.activeSheet === "sub") {
-          scope.activeSheet = null;
+    newArena.querySelectorAll("[data-choose-powerup]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || isMobilePhaseGuarded()) return;
+        markMobilePhaseTransition(250);
+        if (live.onChoosePowerUp) live.onChoosePowerUp(btn.dataset.choosePowerup);
+        live.onRender();
+      });
+    });
+
+    newArena.querySelectorAll("[data-choose-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || isMobilePhaseGuarded()) return;
+        live.scope.previewCardId = null;
+        live.scope.stagedCardId = null;
+        live.scope.powerUpArmOpen = false;
+        live.scope.powerUpTarget = null;
+        live.scope.powerUpError = "";
+        live.scope.activeSheet = null;
+        live.onChooseCategory(btn.dataset.chooseCat);
+        live.onRender();
+      });
+    });
+
+    newArena.querySelectorAll("[data-timeout-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live?.onResolveTimeout) return;
+        try {
+          live.onResolveTimeout(btn.dataset.timeoutCat);
+        } catch (err) {
+          live.scope.powerUpError = err.message;
         }
-        onRender();
-      }
+        live.onRender();
+      });
     });
-  }
 
-  mountEl.querySelector('[data-bm-action="open-peek"]')?.addEventListener("click", () => {
-    scope.activeSheet = "peek";
-    onRender();
-  });
-  mountEl.querySelector('[data-bm-action="close-sheet"]')?.addEventListener("click", () => {
-    scope.activeSheet = null;
-    scope.powerUpArmOpen = false;
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    onRender();
-  });
-  mountEl.querySelector('[data-bm-action="dismiss-social"]')?.addEventListener("click", () => {
-    if (onDismissSocial) onDismissSocial();
-    onRender();
-  });
-  mountEl.querySelector('[data-bm-action="social-backdrop"]')?.addEventListener("click", (e) => {
-    if (e.target === e.currentTarget && onDismissSocial) {
-      onDismissSocial();
-      onRender();
-    }
-  });
-  mountEl.querySelector('[data-bm-action="backdrop"]')?.addEventListener("click", (e) => {
-    if (e.target === e.currentTarget) {
-      scope.activeSheet = null;
-      onRender();
-    }
-  });
+    newArena.querySelectorAll("[data-onefive-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live?.onResolveOneFivePick) return;
+        try {
+          live.onResolveOneFivePick(btn.dataset.onefivePick);
+        } catch (err) {
+          live.scope.powerUpError = err.message;
+        }
+        live.onRender();
+      });
+    });
 
-  // Finished state actions
-  mountEl.querySelector('[data-bm-action="deck-spin"]')?.addEventListener("click", () => {
-    const res = spinDeckReward(
-      match,
-      "A",
-      cardsData,
-      (match.rngState + Date.now()) >>> 0
-    );
-    scope.spinResult = res.rewardCard;
-    onRender();
-  });
-  mountEl.querySelector('[data-bm-action="play-again"]')?.addEventListener("click", () => {
-    if (isMobilePhaseGuarded()) return;
-    if (onPlayAgain) {
+    newArena.querySelectorAll('[data-bm-action="submit-staged"]').forEach((btn) => {
+      bindStagedCardSwipe(btn, {
+        onSwipeUp: () => {
+          const live = phoneEl._bmLive;
+          if (live?.scope.stagedCardId) live.triggerCardPlay(live.scope.stagedCardId);
+        },
+        onSwipeDown: () => {
+          const live = phoneEl._bmLive;
+          if (!live) return;
+          live.scope.stagedCardId = null;
+          live.onRender();
+        },
+      });
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || Date.now() < (live.scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
+        if (!live.scope.stagedCardId) return;
+        live.triggerCardPlay(live.scope.stagedCardId);
+      });
+    });
+
+    newArena.querySelector('[data-bm-action="unstage"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.stagedCardId = null;
+      live.onRender();
+    });
+
+    newArena.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live || isMobilePhaseGuarded()) return;
+      clearClashRevealTimer(live.scope);
+      live.scope.pendingResultIndex = null;
+      live.scope.clashRevealedForIndex = null;
+      live.scope.activeSheet = null;
       markMobilePhaseTransition(250);
-      onPlayAgain();
-      onRender();
+      live.onRender();
+    });
+
+    newArena.querySelector('[data-bm-action="pu-arm-cancel"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.powerUpArmOpen = false;
+      live.scope.powerUpError = "";
+      live.onRender();
+    });
+
+    newArena.querySelector('[data-bm-action="pu-arm-confirm"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      const id = (live.view.ownPowerUps || [])[0];
+      const def = id ? getPowerUpDef(id) : null;
+      if (!def) return;
+      live.scope.powerUpError = "";
+      if (def.requiresTarget) {
+        const lostIds = live.view.lostCards?.A || [];
+        live.scope.powerUpArmOpen = false;
+        live.scope.stagedCardId = null;
+        live.scope.powerUpTarget = {
+          id,
+          lostCardId: id === "bomb_squad" && lostIds.length === 1 ? lostIds[0] : "",
+          playedCardId: "",
+        };
+        live.onRender();
+        return;
+      }
+      live.runPowerUpActivate(id, {});
+      live.onRender();
+    });
+
+    newArena.querySelector('[data-bm-action="pu-target-cancel"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.powerUpTarget = null;
+      live.scope.powerUpError = "";
+      live.onRender();
+    });
+
+    newArena.querySelectorAll("[data-pu-lost-card]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (live?.scope.powerUpTarget?.id === "bomb_squad") {
+          live.scope.powerUpTarget.lostCardId = btn.dataset.puLostCard;
+          live.scope.powerUpError = "";
+          live.onRender();
+        }
+      });
+    });
+
+    const dpSubmitBtn = newArena.querySelector('[data-bm-action="pu-dp-submit"]');
+    if (dpSubmitBtn) {
+      const submitDoublePit = () => {
+        const live = phoneEl._bmLive;
+        if (!live) return;
+        const t = live.scope.powerUpTarget;
+        if (t?.id !== "double_pit" || !t.playedCardId) return;
+        const hand = live.view.ownHand || [];
+        const playedIdx = hand.findIndex((c) => c.id === t.playedCardId);
+        if (playedIdx < 1) {
+          live.scope.powerUpError = "Double Pit requires a card to the left of the played card";
+          live.onRender();
+          return;
+        }
+        const donorCardId = hand[playedIdx - 1].id;
+        const ok = live.runPowerUpActivate("double_pit", {
+          playedCardId: t.playedCardId,
+          donorCardId,
+        });
+        if (ok) {
+          live.triggerCardPlay(t.playedCardId);
+        } else {
+          live.onRender();
+        }
+      };
+      bindStagedCardSwipe(dpSubmitBtn, {
+        onSwipeUp: submitDoublePit,
+        onSwipeDown: () => {
+          const live = phoneEl._bmLive;
+          if (live?.scope.powerUpTarget?.id === "double_pit") {
+            live.scope.powerUpTarget.playedCardId = "";
+            live.onRender();
+          }
+        },
+      });
+      dpSubmitBtn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || Date.now() < (live.scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
+        submitDoublePit();
+      });
     }
-  });
+
+    newArena.querySelector('[data-bm-action="deck-spin"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      const res = spinDeckReward(
+        live.match,
+        "A",
+        live.cardsData,
+        (live.match.rngState + Date.now()) >>> 0
+      );
+      live.scope.spinResult = res.rewardCard;
+      live.onRender();
+    });
+
+    newArena.querySelector('[data-bm-action="play-again"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live || isMobilePhaseGuarded()) return;
+      if (live.onPlayAgain) {
+        markMobilePhaseTransition(250);
+        live.onPlayAgain();
+        live.onRender();
+      }
+    });
+  }
+
+  if (newRail) {
+    newRail.querySelector('[data-bm-action="lock-deck"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live || isMobilePhaseGuarded()) return;
+      live.scope.arrangeSelectedId = null;
+      live.scope.draggingCardId = null;
+      live.scope.suppressClickUntil = 0;
+      live.scope.activeSheet = null;
+      markMobilePhaseTransition(250);
+      if (live.onLockDeckOrder) live.onLockDeckOrder();
+      live.onRender();
+    });
+
+    newRail.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live || live.ownPuCount === 0) return;
+      live.scope.powerUpArmOpen = !live.scope.powerUpArmOpen;
+      live.scope.powerUpTarget = null;
+      live.scope.powerUpError = "";
+      live.scope.activeSheet = null;
+      live.onRender();
+    });
+
+    newRail.querySelector('[data-bm-action="open-sub"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.powerUpArmOpen = false;
+      live.scope.powerUpTarget = null;
+      live.scope.powerUpError = "";
+      live.scope.subInId = live.scope.subInId && live.view.benchA.some((c) => c.id === live.scope.subInId)
+        ? live.scope.subInId
+        : live.view.benchA[0]?.id || "";
+      live.scope.activeSheet = "sub";
+      live.onRender();
+    });
+
+    newRail.querySelector('[data-bm-action="open-pre-sub"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.arrangeSelectedId = null;
+      live.scope.powerUpArmOpen = false;
+      live.scope.powerUpTarget = null;
+      live.scope.subInId = live.scope.subInId && live.view.benchA.some((c) => c.id === live.scope.subInId)
+        ? live.scope.subInId
+        : live.view.benchA[0]?.id || "";
+      live.scope.activeSheet = "pre-sub";
+      live.onRender();
+    });
+
+    newRail.querySelectorAll("[data-bench-pop-card]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const live = phoneEl._bmLive;
+        if (!live) return;
+        const bid = btn.dataset.benchPopCard;
+        if (live.view.benchA.length > 1) {
+          live.scope.subInId = bid;
+          live.onRender();
+        }
+      });
+    });
+  }
+
+  if (newDock) {
+    const removeHoldPreviewOverlay = () => {
+      phoneEl.querySelector(".bm-hold-preview")?.remove();
+    };
+    const showHoldPreviewOverlay = (cardId) => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      const card = (live.view.ownHand || []).find((c) => c.id === cardId);
+      if (!card) return;
+      removeHoldPreviewOverlay();
+      const chem = getHandCardChemSummary(card);
+      const pct = Math.round((chem.pct || 0) * 100);
+      const era = formatEraText(card);
+      const roleBits = [card.tier, era, card.team].filter(Boolean).join(" · ");
+      const gkBit = card.isGK ? (card.isHybridGK ? " · GK/O" : " · GK") : "";
+      const links = buildReceivedChemLines(card).slice(0, 3);
+      const linksHtml = links.length > 0
+        ? links.map((l) => `<div class="bm-hold-preview-link">${esc(l)}</div>`).join("")
+        : `<div class="bm-hold-preview-link is-muted">No incoming links yet</div>`;
+
+      const el = document.createElement("div");
+      el.className = "bm-hold-preview";
+      el.setAttribute("role", "tooltip");
+      el.innerHTML = `
+        <div class="bm-hold-preview-name">${esc(card.name)}</div>
+        <div class="bm-hold-preview-meta">${esc(roleBits)}${esc(gkBit)}</div>
+        <div class="bm-hold-preview-chem">Chem ${chem.tier}/3 (+${pct}%)</div>
+        ${linksHtml}
+      `;
+      phoneEl.appendChild(el);
+      triggerHaptic(8);
+    };
+
+    newDock.querySelector('[data-bm-action="open-peek"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.activeSheet = "peek";
+      live.onRender();
+    });
+
+    newDock.querySelectorAll("[data-hand-card]").forEach((btn) => {
+      btn.addEventListener("dragstart", (e) => e.preventDefault());
+
+      if (isArrange && onSetDeckOrder && scope.activeSheet !== "pre-sub") {
+        btn.addEventListener("pointerdown", (e) => {
+          const live = phoneEl._bmLive;
+          if (!live || (e.pointerType === "mouse" && e.button !== 0)) return;
+          e.preventDefault();
+          const cardId = btn.dataset.handCard;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const pointerId = e.pointerId;
+          try { btn.setPointerCapture?.(pointerId); } catch {}
+          let dragging = false;
+          let holdActive = false;
+          let currentOrder = live.view.ownHand.map((c) => c.id);
+          let holdTimer = setTimeout(() => {
+            holdTimer = null;
+            if (!dragging) {
+              holdActive = true;
+              showHoldPreviewOverlay(cardId);
+            }
+          }, 350);
+
+          const cancelHoldTimer = () => {
+            if (holdTimer) {
+              clearTimeout(holdTimer);
+              holdTimer = null;
+            }
+          };
+
+          const onMove = (ev) => {
+            const dx = Math.abs(ev.clientX - startX);
+            const dy = Math.abs(ev.clientY - startY);
+            if (dx > 8 || dy > 8) cancelHoldTimer();
+            if (holdActive) return;
+            if (!dragging && dx > 8) {
+              dragging = true;
+              live.scope.draggingCardId = cardId;
+              btn.classList.add("is-dragging");
+            }
+            if (!dragging) return;
+            const grid = btn.closest(".bm-hand-grid") || phoneEl.querySelector(".bm-hand-grid");
+            if (!grid) return;
+            const rect = grid.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const relX = Math.max(0, Math.min(rect.width - 1, ev.clientX - rect.left));
+            const targetIdx = Math.max(
+              0,
+              Math.min(currentOrder.length - 1, Math.floor((relX / rect.width) * currentOrder.length))
+            );
+            const currentIdx = currentOrder.indexOf(cardId);
+            if (currentIdx >= 0 && targetIdx !== currentIdx) {
+              const refNode = currentIdx < targetIdx
+                ? (grid.children[targetIdx + 1] || null)
+                : (grid.children[targetIdx] || null);
+              grid.insertBefore(btn, refNode);
+
+              const nextOrder = [...currentOrder];
+              nextOrder.splice(currentIdx, 1);
+              nextOrder.splice(targetIdx, 0, cardId);
+              currentOrder = nextOrder;
+              live.onSetDeckOrder?.(nextOrder);
+
+              const orderedCards = currentOrder.map((id) => live.cardsById.get(id)).filter(Boolean);
+              const chemEval = evaluateHandChemistry(
+                orderedCards,
+                live.chemistryData,
+                configForSide(live.match.config, "A")
+              );
+              for (const el of grid.children) {
+                const cId = el.dataset.handCard;
+                const chem = chemEval.byCardId?.[cId] || { tier: 0, pct: 0 };
+                const tierCount = Math.max(0, Math.min(3, Number(chem.tier) || 0));
+                const cardObj = live.cardsById.get(cId);
+                if (cardObj) {
+                  el.title = `${cardObj.name}${cardObj.tier ? ` (${cardObj.tier})` : ""} · Chem ${tierCount}/3`;
+                }
+                const miniPips = el.querySelector(".bm-mini-pips");
+                if (miniPips) {
+                  const dotColor = miniPips.dataset.dotColor || "currentColor";
+                  miniPips.title = `Chem ${tierCount}/3 (+${Math.round((chem.pct || 0) * 100)}%)`;
+                  miniPips.innerHTML = Array.from({ length: tierCount }, () =>
+                    `<span class="bm-mini-pip" style="background:${esc(dotColor)};"></span>`
+                  ).join("");
+                } else {
+                  const plainPips = el.querySelector(".bm-plain-pips");
+                  if (plainPips) {
+                    plainPips.innerHTML = Array.from({ length: tierCount }, () =>
+                      `<span class="bm-plain-pip"></span>`
+                    ).join("");
+                  }
+                }
+              }
+              const maxTier = currentOrder.length * 3;
+              const hudPill = phoneEl.querySelector(".bm-hud .bm-hud-pill");
+              if (hudPill) {
+                hudPill.className = chemEval.totalTier > 0 ? "bm-hud-pill bm-hud-pill-ok" : "bm-hud-pill";
+                hudPill.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
+              }
+              const railChem = phoneEl.querySelector(".bm-action-left > span");
+              if (railChem && railChem.textContent.startsWith("Chem ")) {
+                railChem.textContent = `Chem ${chemEval.totalTier}/${maxTier}`;
+              }
+            }
+          };
+
+          const onEnd = () => {
+            cancelHoldTimer();
+            removeHoldPreviewOverlay();
+            try {
+              if (btn.hasPointerCapture?.(pointerId)) {
+                btn.releasePointerCapture(pointerId);
+              }
+            } catch {}
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onEnd);
+            window.removeEventListener("pointercancel", onEnd);
+            btn.classList.remove("is-dragging");
+            live.scope.draggingCardId = null;
+            if (holdActive) {
+              live.scope.suppressClickUntil = Date.now() + 260;
+            } else if (dragging) {
+              live.scope.suppressClickUntil = Date.now() + 80;
+              live.onRender();
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onEnd);
+          window.addEventListener("pointercancel", onEnd);
+        });
+      } else {
+        btn.addEventListener("pointerdown", (e) => {
+          const live = phoneEl._bmLive;
+          if (!live || !live.canHoldPreview || (e.pointerType === "mouse" && e.button !== 0)) return;
+          const cardId = btn.dataset.handCard;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          let holdActive = false;
+          let holdTimer = setTimeout(() => {
+            holdTimer = null;
+            holdActive = true;
+            showHoldPreviewOverlay(cardId);
+          }, 350);
+
+          const cleanup = () => {
+            if (holdTimer) {
+              clearTimeout(holdTimer);
+              holdTimer = null;
+            }
+            removeHoldPreviewOverlay();
+            window.removeEventListener("pointermove", onHoldMove);
+            window.removeEventListener("pointerup", onHoldEnd);
+            window.removeEventListener("pointercancel", onHoldEnd);
+          };
+
+          const onHoldMove = (ev) => {
+            if (!holdActive && (Math.abs(ev.clientX - startX) > 8 || Math.abs(ev.clientY - startY) > 8)) {
+              cleanup();
+            }
+          };
+
+          const onHoldEnd = () => {
+            const wasHeld = holdActive;
+            cleanup();
+            if (wasHeld) {
+              live.scope.suppressClickUntil = Date.now() + 260;
+            }
+          };
+
+          window.addEventListener("pointermove", onHoldMove);
+          window.addEventListener("pointerup", onHoldEnd);
+          window.addEventListener("pointercancel", onHoldEnd);
+        });
+      }
+
+      btn.addEventListener("click", () => {
+        const live = phoneEl._bmLive;
+        if (!live || Date.now() < (live.scope.suppressClickUntil || 0)) return;
+        const cardId = btn.dataset.handCard;
+        const handIdx = live.view.ownHand.findIndex((c) => c.id === cardId);
+        const lockedSet = new Set(live.view.lockedHandCardIdsA || []);
+
+        if (live.isArrange) {
+          if (live.scope.activeSheet === "pre-sub") {
+            const benchInId =
+              live.scope.subInId && live.view.benchA.some((c) => c.id === live.scope.subInId)
+                ? live.scope.subInId
+                : live.view.benchA[0]?.id || "";
+            if (!lockedSet.has(cardId) && benchInId && live.onArrangeBenchSwap) {
+              live.onArrangeBenchSwap(cardId, benchInId);
+              live.scope.activeSheet = null;
+              live.scope.arrangeSelectedId = null;
+              live.onRender();
+            }
+            return;
+          }
+          live.scope.arrangeSelectedId = live.scope.arrangeSelectedId === cardId ? null : cardId;
+          live.onRender();
+          return;
+        }
+
+        if (live.view.phase === "select_cards" && live.scope.activeSheet === "sub") {
+          const benchInId =
+            live.scope.subInId && live.view.benchA.some((c) => c.id === live.scope.subInId)
+              ? live.scope.subInId
+              : live.view.benchA[0]?.id || "";
+          if (!lockedSet.has(cardId) && benchInId && live.onTacticalSub) {
+            live.onTacticalSub(cardId, benchInId);
+            if (live.scope.stagedCardId === cardId) {
+              live.scope.stagedCardId = benchInId;
+            }
+            live.scope.activeSheet = null;
+            live.onRender();
+          }
+          return;
+        }
+
+        if (live.scope.powerUpTarget?.id) {
+          const t = live.scope.powerUpTarget;
+          if (t.id === "bomb_squad") {
+            if (!t.lostCardId) return;
+            live.runPowerUpActivate("bomb_squad", { lostCardId: t.lostCardId, targetCardId: cardId });
+            live.onRender();
+            return;
+          }
+          if (t.id === "one_five_team") {
+            live.runPowerUpActivate("one_five_team", { targetCardId: cardId });
+            live.onRender();
+            return;
+          }
+          if (t.id === "exchange_student") {
+            if (handIdx < 0 || handIdx >= live.view.opponentHandCount) return;
+            live.runPowerUpActivate("exchange_student", { slotIndex: handIdx });
+            live.onRender();
+            return;
+          }
+          if (t.id === "chairman") {
+            live.runPowerUpActivate("chairman", { targetCardId: cardId });
+            live.onRender();
+            return;
+          }
+          if (t.id === "double_pit") {
+            if (handIdx < 1) return;
+            t.playedCardId = t.playedCardId === cardId ? "" : cardId;
+            live.scope.powerUpError = "";
+            live.onRender();
+            return;
+          }
+        }
+
+        if (live.view.phase === "choose_category") {
+          live.scope.powerUpArmOpen = false;
+          live.scope.previewCardId = live.scope.previewCardId === cardId ? null : cardId;
+          live.onRender();
+          return;
+        }
+        if (live.view.phase === "select_cards") {
+          live.scope.powerUpArmOpen = false;
+          live.scope.stagedCardId = live.scope.stagedCardId === cardId ? null : cardId;
+          live.onRender();
+        }
+      });
+    });
+  }
+
+  if (newSheet) {
+    newSheet.querySelector('[data-bm-action="close-sheet"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      live.scope.activeSheet = null;
+      live.scope.powerUpArmOpen = false;
+      live.scope.powerUpTarget = null;
+      live.scope.powerUpError = "";
+      live.onRender();
+    });
+    newSheet.addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) {
+        const live = phoneEl._bmLive;
+        if (!live) return;
+        live.scope.activeSheet = null;
+        live.onRender();
+      }
+    });
+  }
+
+  if (newSocial) {
+    newSocial.querySelector('[data-bm-action="dismiss-social"]')?.addEventListener("click", () => {
+      const live = phoneEl._bmLive;
+      if (!live) return;
+      if (live.onDismissSocial) live.onDismissSocial();
+      live.onRender();
+    });
+    newSocial.addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) {
+        const live = phoneEl._bmLive;
+        if (!live) return;
+        if (live.onDismissSocial) live.onDismissSocial();
+        live.onRender();
+      }
+    });
+  }
 }
 
 function resolveStandaloneTabContext(ctx) {
@@ -3062,7 +3336,7 @@ export function renderPubDraftPhoneHtml({
   pickAttr = "data-draft-pick",
   pickBtnClass = "",
 } = {}) {
-  preloadCardSilhouettes();
+  preloadCardSilhouettes(getActiveSilhouetteGroup());
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
   const currentPicked = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
   const pickedCards = [...prePickedCards, ...currentPicked];
@@ -3263,14 +3537,17 @@ export function renderBattleMobileTab(container, ctx) {
 
   const fullscreenPlay = Boolean(ctx.fullscreenPlay);
   const { sources, activeSource, match, canSpin } = resolveStandaloneTabContext(ctx);
-  container.innerHTML = `
-    <div class="bm-root${fullscreenPlay ? " bm-root-fullscreen" : ""}">
-      ${fullscreenPlay ? "" : renderToolbarHtml(sources, activeSource)}
-      <div id="bmStandaloneMount"></div>
-    </div>
-  `;
+  let mountEl = fullscreenPlay ? container.querySelector("#bmStandaloneMount") : null;
+  if (!mountEl) {
+    container.innerHTML = `
+      <div class="bm-root${fullscreenPlay ? " bm-root-fullscreen" : ""}">
+        ${fullscreenPlay ? "" : renderToolbarHtml(sources, activeSource)}
+        <div id="bmStandaloneMount"></div>
+      </div>
+    `;
+    mountEl = container.querySelector("#bmStandaloneMount");
+  }
 
-  const mountEl = document.getElementById("bmStandaloneMount");
   if (activeSource === "standalone" && mobileTabState.standaloneDraft && !mobileTabState.standaloneDraft.complete) {
     renderStandaloneDraftPhone(mountEl, ctx);
   } else {
@@ -3282,6 +3559,7 @@ export function renderBattleMobileTab(container, ctx) {
       scopeKey: activeSource,
       match,
       cardsData: ctx.cardsData,
+      cardsById: ctx.cardsById,
       chemistryData: ctx.chemistryData,
       statMeta: ctx.statMeta,
       revealOwnStats: mobileTabState.revealOwnStats,
