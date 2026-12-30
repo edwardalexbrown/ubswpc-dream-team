@@ -50,6 +50,14 @@
   -webkit-touch-callout: none;
 }
 
+.bm-phone,
+.bm-phone *:not(input):not(select):not(textarea) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @media (max-width: 520px) {
   body {
     padding: 8px;
@@ -100,6 +108,9 @@ body.bm-fullscreen-play {
   overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   background: #0f172a;
 }
 
@@ -155,7 +166,7 @@ body.bm-fullscreen-play {
 }
 
 .bm-fullscreen-play .bm-clash-card {
-  height: clamp(144px, 21.5dvh, 186px);
+  height: clamp(134px, 21dvh, 186px);
 }
 
 @media (max-width: 520px) {
@@ -1227,6 +1238,27 @@ button.bm-draft-styled-btn:active {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
+.bm-clash-spotlight.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@keyframes bm-clash-stat-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bm-phone-styled .bm-clash-spotlight.is-revealed,
+.bm-phone-styled .bm-clash-skip-cue {
+  animation: bm-clash-stat-reveal 0.28s ease-out both;
+}
+
 .bm-clash-stat-score {
   font-size: 14px;
   font-weight: 900;
@@ -2119,9 +2151,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 /* Category bar & labels over wood planks */
 .bm-phone-styled .bm-cat-bar {
   background: rgba(24, 12, 6, 0.86);
-  border: 2px solid #d97706;
+  border: 0;
   border-radius: 0;
   color: #fef3c7;
+  box-shadow:
+    0 -2px 0 0 #d97706,
+    0 2px 0 0 #d97706,
+    -2px 0 0 0 #d97706,
+    2px 0 0 0 #d97706,
+    0 4px 0 0 #1c0c04;
 }
 
 .bm-phone-styled .bm-cat-sub {
@@ -2167,22 +2205,24 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   box-shadow: 1px 1px 0 #1c0c04;
 }
 
-/* Maroon retro beveled boxes for categories & Lock Starting 7 */
+/* Maroon retro stepped 8-bit pixel buttons for categories & Lock Starting 7 */
 .bm-phone-styled .bm-cat-btn,
 .bm-phone-styled .bm-lock-rail-btn {
   background: #651624;
-  border: 3px solid #2b090f;
+  border: 0;
   border-radius: 0;
   color: #f8d88e;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   text-shadow: 0 2px 0 #2b090f;
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -3px 0 #440d17,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -2199,25 +2239,28 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-cat-btn:hover,
 .bm-phone-styled .bm-lock-rail-btn:hover {
   background: #7a1c2d;
-  border-color: #2b090f;
   color: #ffe7a8;
   box-shadow:
-    inset 0 2px 0 #b24357,
-    inset 2px 0 0 #942e40,
-    inset -2px 0 0 #591320,
-    inset 0 -3px 0 #52101c,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #b24357,
+    inset -3px -3px 0 0 #52101c,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-cat-btn:active,
 .bm-phone-styled .bm-lock-rail-btn:active {
-  transform: translateY(2px);
+  transform: translateY(3px);
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -2px 0 #440d17,
-    0 2px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 3px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-cat-btn {
@@ -2267,12 +2310,22 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   overflow: hidden;
 }
 
+.bm-phone-styled .bm-arena:has(.bm-clash-stack-styled) {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
 .bm-phone-styled .bm-cat-choices {
   width: 100%;
   max-width: min(216px, calc(100% - 96px));
   position: relative;
   z-index: 6;
-  gap: 8px;
+  gap: 14px;
 }
 
 .bm-phone-styled .bm-arena:has(.bm-summary),
@@ -2283,11 +2336,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 /* Compact action rail so center arena keeps room for staged cards */
 .bm-phone-styled .bm-action-rail {
   min-height: 28px;
-  padding: 2px 13px 4px;
+  padding: 4px 16px 6px;
 }
 
 .bm-phone-styled .bm-action-rail-pair {
-  gap: 8px;
+  gap: 14px;
   align-items: stretch;
 }
 
@@ -2638,12 +2691,41 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   transform: translateY(1px) scale(0.99);
 }
 
-/* Clash result cards placed face-up on the table (straight portrait stack) */
+/* Clash result cards placed face-up on the table (equidistant vertical center) */
 .bm-phone-styled .bm-clash-stack-styled {
-  width: auto;
+  position: relative;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
-  gap: 12px;
-  padding: 6px 0;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.bm-phone-styled .bm-clash-stack-styled .bm-clash-pu-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: clamp(106px, 16dvh, 134px);
+}
+
+.bm-phone-styled .bm-clash-stack-styled .bm-clash-skip-cue {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(18px, 4.5dvh, 36px);
+  margin-top: 0;
+}
+
+.bm-phone-styled .bm-clash-stack-styled .bm-tiebreak-note {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: clamp(46px, 8.5dvh, 72px);
+  text-align: center;
+  pointer-events: none;
 }
 
 .bm-phone-styled .bm-clash-shell,
@@ -2705,10 +2787,17 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-sheet {
   box-sizing: border-box;
   background: #1f1209;
-  border: 3px solid #d97706;
+  border: 0;
   border-radius: 0;
   color: #fef3c7;
-  box-shadow: 4px 4px 0 #090402;
+  box-shadow:
+    inset 3px 3px 0 0 #3f2814,
+    inset -3px -3px 0 0 #0f0803,
+    0 -3px 0 0 #d97706,
+    0 3px 0 0 #d97706,
+    -3px 0 0 0 #d97706,
+    3px 0 0 0 #d97706,
+    0 6px 0 0 #090402;
 }
 
 .bm-phone-styled .bm-sheet-head {
@@ -2773,7 +2862,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 
 .ca-retro-btn {
   background: #651624;
-  border: 3px solid #2b090f;
+  border: 0;
   border-radius: 0;
   color: #f8d88e;
   font-family: "Press Start 2P", monospace;
@@ -2785,11 +2874,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   padding: 12px 18px;
   cursor: pointer;
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -3px 0 #440d17,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -2805,18 +2896,27 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 
 .ca-retro-btn:hover:not(:disabled) {
   background: #7a1c2d;
-  border-color: #2b090f;
   color: #ffe7a8;
+  box-shadow:
+    inset 3px 3px 0 0 #b24357,
+    inset -3px -3px 0 0 #52101c,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
 }
 
 .ca-retro-btn:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(3px);
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -2px 0 #440d17,
-    0 2px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 3px 0 0 #1a0608;
 }
 
 .ca-retro-btn:disabled {
@@ -2826,19 +2926,40 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 
 .ca-retro-btn-secondary {
   background: #3d2c1e;
-  border-color: #1c1008;
   color: #fde68a;
   box-shadow:
-    inset 0 2px 0 #664c36,
-    inset 2px 0 0 #533c29,
-    inset -2px 0 0 #2c1e14,
-    inset 0 -3px 0 #24170f,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #664c36,
+    inset -3px -3px 0 0 #24170f,
+    0 -3px 0 0 #1c1008,
+    0 3px 0 0 #1c1008,
+    -3px 0 0 0 #1c1008,
+    3px 0 0 0 #1c1008,
+    0 6px 0 0 #1a0608;
 }
 
 .ca-retro-btn-secondary:hover:not(:disabled) {
   background: #4f3927;
   color: #fef3c7;
+  box-shadow:
+    inset 3px 3px 0 0 #7a5c42,
+    inset -3px -3px 0 0 #2c1e14,
+    0 -3px 0 0 #1c1008,
+    0 3px 0 0 #1c1008,
+    -3px 0 0 0 #1c1008,
+    3px 0 0 0 #1c1008,
+    0 6px 0 0 #1a0608;
+}
+
+.ca-retro-btn-secondary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 3px 3px 0 0 #664c36,
+    inset -3px -3px 0 0 #24170f,
+    0 -3px 0 0 #1c1008,
+    0 3px 0 0 #1c1008,
+    -3px 0 0 0 #1c1008,
+    3px 0 0 0 #1c1008,
+    0 3px 0 0 #1a0608;
 }
 
 /* Pub Wall Chalkboard Weekly Calendar (704x1408 exact chalk lines) */
@@ -3106,9 +3227,16 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .ca-spin-title {
   font-size: 9px;
   color: #facc15;
-  background: rgba(24, 12, 6, 0.8);
-  border: 2px solid #8a5a2b;
-  padding: 6px 10px;
+  background: rgba(24, 12, 6, 0.88);
+  border: 0;
+  border-radius: 0;
+  padding: 7px 12px;
+  box-shadow:
+    0 -2px 0 0 #8a5a2b,
+    0 2px 0 0 #8a5a2b,
+    -2px 0 0 0 #8a5a2b,
+    2px 0 0 0 #8a5a2b,
+    0 4px 0 0 #1c0c04;
   text-shadow: 1px 1px 0 #1c0c04;
   text-align: center;
   line-height: 1.5;
@@ -3135,8 +3263,8 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   box-shadow:
     inset 0 0 0 4px #f8d88e,
     inset 0 0 0 6px #440d17,
-    0 4px 10px rgba(0, 0, 0, 0.55);
-  border-radius: 6px;
+    0 4px 0 #1a0608;
+  border-radius: 0;
   transform-origin: center bottom;
 }
 
@@ -3833,10 +3961,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  16% {
-    transform: translateY(8px) scale(0.98);
+  24% {
+    transform: translateY(28px) scale(0.96);
   }
-  46% {
+  50% {
     transform: translateY(-22%) scale(1.03);
   }
   100% {
@@ -3848,10 +3976,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  16% {
-    transform: translateY(-8px) scale(0.98);
+  24% {
+    transform: translateY(-28px) scale(0.96);
   }
-  46%, 100% {
+  50%, 100% {
     transform: translateY(22%) scale(1.03);
   }
 }
@@ -3860,10 +3988,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  16% {
-    transform: translateY(-8px) scale(0.98);
+  24% {
+    transform: translateY(-28px) scale(0.96);
   }
-  46% {
+  50% {
     transform: translateY(22%) scale(1.03);
   }
   100% {
@@ -3875,10 +4003,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  16% {
-    transform: translateY(8px) scale(0.98);
+  24% {
+    transform: translateY(28px) scale(0.96);
   }
-  46%, 100% {
+  50%, 100% {
     transform: translateY(-22%) scale(1.03);
   }
 }
@@ -3909,10 +4037,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  44% {
+  24% {
+    transform: translateY(-28px) scale(0.96);
+  }
+  52% {
     transform: translateY(22%) scale(1.02);
   }
-  72% {
+  76% {
     transform: translateY(-5px) scale(1);
   }
   100% {
@@ -3924,10 +4055,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  44% {
+  24% {
+    transform: translateY(28px) scale(0.96);
+  }
+  52% {
     transform: translateY(-22%) scale(1.02);
   }
-  72% {
+  76% {
     transform: translateY(5px) scale(1);
   }
   100% {
@@ -3938,41 +4072,41 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-clash-you-won .bm-clash-win {
   position: relative;
   z-index: 2;
-  animation: bm-clash-shoot-up 0.72s ease-in-out 1.2s forwards;
+  animation: bm-clash-shoot-up 0.76s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-you-won .bm-clash-lose {
   position: relative;
   z-index: 6;
-  animation: bm-clash-lose-top 0.72s ease-in-out 1.2s forwards;
+  animation: bm-clash-lose-top 0.76s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-opp-won .bm-clash-win {
   position: relative;
   z-index: 2;
-  animation: bm-clash-shoot-down 0.72s ease-in-out 1.2s forwards;
+  animation: bm-clash-shoot-down 0.76s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-opp-won .bm-clash-lose {
   position: relative;
   z-index: 6;
-  animation: bm-clash-lose-bot 0.72s ease-in-out 1.2s forwards;
+  animation: bm-clash-lose-bot 0.76s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-left {
-  animation: bm-clash-split-left-fly 0.52s ease-out 1.53s forwards;
+  animation: bm-clash-split-left-fly 0.50s ease-out 1.58s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-right {
-  animation: bm-clash-split-right-fly 0.52s ease-out 1.53s forwards;
+  animation: bm-clash-split-right-fly 0.50s ease-out 1.58s forwards;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(1) {
-  animation: bm-clash-tie-top 0.64s ease-in-out 1.2s both;
+  animation: bm-clash-tie-top 0.72s ease-in-out 1.2s both;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(2) {
-  animation: bm-clash-tie-bot 0.64s ease-in-out 1.2s both;
+  animation: bm-clash-tie-bot 0.72s ease-in-out 1.2s both;
 }
 
 /* 8. Accessibility: honor OS reduced-motion preference */
@@ -3998,7 +4132,9 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   .bm-phone-styled .bm-clash-opp-won .bm-clash-lose,
   .bm-phone-styled .bm-clash-resolved .bm-clash-split-left,
   .bm-phone-styled .bm-clash-resolved .bm-clash-split-right,
-  .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap {
+  .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap,
+  .bm-phone-styled .bm-clash-spotlight.is-revealed,
+  .bm-phone-styled .bm-clash-skip-cue {
     animation: none !important;
     transition: none !important;
   }
@@ -4736,6 +4872,12 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 
 .bm-phone-styled .bm-pu-draft-arena {
   max-width: min(332px, calc(100% - 20px));
+  gap: 12px;
+  padding: 8px;
+}
+
+.bm-phone-styled .bm-pu-draft-grid {
+  gap: 14px;
 }
 
 .bm-phone-styled .bm-pu-draft-head {
@@ -4744,27 +4886,47 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   line-height: 1.4;
   color: #f8d88e;
   background: rgba(43, 9, 15, 0.94);
-  border: 3px solid #7a1c2d;
+  border: 0;
   border-radius: 0;
-  padding: 6px 8px;
-  box-shadow: 0 3px 0 #1a0608;
+  padding: 7px 10px;
+  box-shadow:
+    inset 2px 2px 0 0 #651624,
+    inset -2px -2px 0 0 #1f050a,
+    0 -3px 0 0 #7a1c2d,
+    0 3px 0 0 #7a1c2d,
+    -3px 0 0 0 #7a1c2d,
+    3px 0 0 0 #7a1c2d,
+    0 6px 0 0 #1a0608;
   text-shadow: 0 2px 0 #1c0c04;
 }
 
 .bm-phone-styled .bm-pu-draft-card {
   background: rgba(28, 12, 6, 0.94);
-  border: 3px solid #7a1c2d;
+  border: 0;
   border-radius: 0;
   color: #fef3c7;
-  box-shadow: 0 4px 0 #1a0608;
-  padding: 8px 6px;
+  box-shadow:
+    inset 3px 3px 0 0 #422011,
+    inset -3px -3px 0 0 #140803,
+    0 -3px 0 0 #7a1c2d,
+    0 3px 0 0 #7a1c2d,
+    -3px 0 0 0 #7a1c2d,
+    3px 0 0 0 #7a1c2d,
+    0 6px 0 0 #1a0608;
+  padding: 9px 7px;
 }
 
 .bm-phone-styled .bm-pu-draft-card:hover,
 .bm-phone-styled .bm-pu-draft-card:focus-visible {
   background: rgba(101, 22, 36, 0.95);
-  border-color: #a83246;
-  box-shadow: 0 4px 0 #1a0608;
+  box-shadow:
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #a83246,
+    0 3px 0 0 #a83246,
+    -3px 0 0 0 #a83246,
+    3px 0 0 0 #a83246,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-draft-title {
@@ -4941,16 +5103,27 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled.is-arena-dim-strong .bm-dim-scrim {
-  background: rgba(10, 5, 2, 0.52);
+  background: rgba(10, 5, 2, 0.82);
 }
 
 .bm-phone-styled.is-arena-dim-soft .bm-dim-scrim {
-  background: rgba(10, 5, 2, 0.36);
+  background: rgba(10, 5, 2, 0.70);
 }
 
 .bm-phone-styled.is-arena-dim-strong .bm-arena,
 .bm-phone-styled.is-arena-dim-soft .bm-arena {
   position: relative;
+  z-index: 9;
+}
+
+.bm-phone-styled.is-arena-dim-soft .bm-arena:has(.bm-clash-stack-styled) {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   z-index: 9;
 }
 
@@ -4993,80 +5166,97 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-pu-arm-actions {
-  gap: 10px;
-  margin-top: 6px;
+  gap: 16px;
+  margin-top: 8px;
 }
 
 .bm-phone-styled .bm-pu-arm-btn {
   font-family: "Press Start 2P", monospace;
   font-size: 8px;
+  border: 0;
   border-radius: 0;
-  padding: 8px 12px;
+  padding: 9px 13px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   text-shadow: 0 2px 0 #1c0c04;
 }
 
 .bm-phone-styled .bm-pu-arm-btn:active {
-  transform: translateY(2px);
+  transform: translateY(3px);
 }
 
 .bm-phone-styled .bm-pu-arm-btn.primary {
   background: #651624;
-  border: 3px solid #2b090f;
   color: #f8d88e;
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -3px 0 #440d17,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-btn.primary:hover {
   background: #7a1c2d;
   color: #ffe7a8;
   box-shadow:
-    inset 0 2px 0 #b24357,
-    inset 2px 0 0 #942e40,
-    inset -2px 0 0 #591320,
-    inset 0 -3px 0 #52101c,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #b24357,
+    inset -3px -3px 0 0 #52101c,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-btn.primary:active {
   box-shadow:
-    inset 0 2px 0 #9b3648,
-    inset 2px 0 0 #822637,
-    inset -2px 0 0 #4d101b,
-    inset 0 -2px 0 #440d17,
-    0 2px 0 #1a0608;
+    inset 3px 3px 0 0 #9b3648,
+    inset -3px -3px 0 0 #440d17,
+    0 -3px 0 0 #2b090f,
+    0 3px 0 0 #2b090f,
+    -3px 0 0 0 #2b090f,
+    3px 0 0 0 #2b090f,
+    0 3px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-cancel {
   background: #3b1d0a;
-  border: 3px solid #1c0c04;
   color: #fde68a;
   box-shadow:
-    inset 0 2px 0 #6b3818,
-    inset 2px 0 0 #542b11,
-    inset -2px 0 0 #2b1407,
-    inset 0 -3px 0 #241005,
-    0 4px 0 #1a0608;
+    inset 3px 3px 0 0 #6b3818,
+    inset -3px -3px 0 0 #241005,
+    0 -3px 0 0 #1c0c04,
+    0 3px 0 0 #1c0c04,
+    -3px 0 0 0 #1c0c04,
+    3px 0 0 0 #1c0c04,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-cancel:hover {
   background: #52290f;
   color: #fef3c7;
+  box-shadow:
+    inset 3px 3px 0 0 #7f441f,
+    inset -3px -3px 0 0 #2b1407,
+    0 -3px 0 0 #1c0c04,
+    0 3px 0 0 #1c0c04,
+    -3px 0 0 0 #1c0c04,
+    3px 0 0 0 #1c0c04,
+    0 6px 0 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-cancel:active {
   box-shadow:
-    inset 0 2px 0 #6b3818,
-    inset 2px 0 0 #542b11,
-    inset -2px 0 0 #2b1407,
-    inset 0 -2px 0 #241005,
-    0 2px 0 #1a0608;
+    inset 3px 3px 0 0 #6b3818,
+    inset -3px -3px 0 0 #241005,
+    0 -3px 0 0 #1c0c04,
+    0 3px 0 0 #1c0c04,
+    -3px 0 0 0 #1c0c04,
+    3px 0 0 0 #1c0c04,
+    0 3px 0 0 #1a0608;
 }
 
 /* Minimal Inline Targeting Prompt & Bomb Squad Lost Card Row */
@@ -5166,16 +5356,23 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-pu-target-x {
+  border: 0;
   border-radius: 0;
   background: #651624;
-  border: 2px solid #2b090f;
   color: #f8d88e;
   width: 26px;
   height: 26px;
   font-size: 15px;
   font-family: system-ui, sans-serif;
   font-weight: 700;
-  box-shadow: 0 2px 0 #1a0608;
+  box-shadow:
+    inset 2px 2px 0 0 #9b3648,
+    inset -2px -2px 0 0 #440d17,
+    0 -2px 0 0 #2b090f,
+    0 2px 0 0 #2b090f,
+    -2px 0 0 0 #2b090f,
+    2px 0 0 0 #2b090f,
+    0 3px 0 0 #1a0608;
 }
 
 /* On-Card Opponent Intel: Score Sheet & Game of Questions */
@@ -5443,10 +5640,17 @@ button.bm-opp-card.is-pu-targetable:focus-visible {
 }
 
 .bm-phone-styled .bm-hold-preview {
-  background: rgba(20, 8, 3, 0.86);
-  border: 2px solid #7a1c2d;
+  background: rgba(20, 8, 3, 0.88);
+  border: 0;
   border-radius: 0;
-  box-shadow: 0 4px 0 #1a0608;
+  box-shadow:
+    inset 2px 2px 0 0 #422011,
+    inset -2px -2px 0 0 #0d0502,
+    0 -3px 0 0 #7a1c2d,
+    0 3px 0 0 #7a1c2d,
+    -3px 0 0 0 #7a1c2d,
+    3px 0 0 0 #7a1c2d,
+    0 5px 0 0 #1a0608;
   color: #fef3c7;
   padding: 12px 12px;
 }

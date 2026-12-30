@@ -1530,11 +1530,16 @@ export function renderClashCardHtml(card, opts, {
             ${metaTxt ? `<div class="cl-card-meta">${esc(metaTxt)}</div>` : ""}
           </div>
           ${revealStat ? `
-          <div class="bm-clash-spotlight">
+          <div class="bm-clash-spotlight is-revealed">
             <div class="bm-clash-stat-score">${esc(scoreDisplay)}</div>
             <div class="bm-clash-stat-break">${esc(fmtStat(rawStat))} + ${esc(chemStr)}</div>
           </div>
-          ` : ""}
+          ` : `
+          <div class="bm-clash-spotlight is-hidden" aria-hidden="true">
+            <div class="bm-clash-stat-score">&nbsp;</div>
+            <div class="bm-clash-stat-break">&nbsp;</div>
+          </div>
+          `}
         </div>
       </div>
   `;

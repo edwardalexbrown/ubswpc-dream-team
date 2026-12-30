@@ -2063,6 +2063,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
   }
 
   const dimForPowerUpArm = styledCards && scope.powerUpArmOpen && ownPuCount > 0;
+  const dimForPowerUpDraft = styledCards && isChoosePowerUp;
   const dimForCategory =
     styledCards &&
     view.phase === "choose_category" &&
@@ -2073,7 +2074,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
   const dimForClash = styledCards && hasPendingResult && Boolean(resultRecord);
   const dimCls = dimForPowerUpArm
     ? " is-arena-dim-strong"
-    : dimForCategory || dimForClash
+    : dimForCategory || dimForClash || dimForPowerUpDraft
       ? " is-arena-dim-soft"
       : "";
 
@@ -2097,6 +2098,12 @@ export function mountEmbeddedMobileBattle(mountEl, {
   if (scope.draggingCardId) {
     mountEl.querySelector(`[data-hand-card="${CSS.escape(scope.draggingCardId)}"]`)?.classList.add("is-dragging");
   }
+
+  mountEl.querySelector(".bm-phone")?.addEventListener("selectstart", (e) => {
+    if (!e.target?.closest?.("input, select, textarea")) {
+      e.preventDefault();
+    }
+  });
 
   mountEl.querySelector('[data-bm-action="dismiss-arrange-card"]')?.addEventListener("click", () => {
     scope.arrangeSelectedId = null;
