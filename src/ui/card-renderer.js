@@ -655,7 +655,7 @@ export function ptsToSvgPoints(pts, w = 230, h = 330, insetPx = 0) {
 }
 
 export function renderFrameSvg(pts, frameStyle, borderGradient = false) {
-  const outer = ptsToSvgPoints(pts, 230, 330, 1.5);
+  const outer = ptsToSvgPoints(pts, 230, 330, 0.75);
   const mid = ptsToSvgPoints(pts, 230, 330, 4.8);
   const inner = ptsToSvgPoints(pts, 230, 330, 7);
   const inner8 = ptsToSvgPoints(pts, 230, 330, 8);
