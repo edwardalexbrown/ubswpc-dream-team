@@ -53,6 +53,8 @@ import {
   renderPubDraftPhoneHtml,
   applyLockedPowerUp,
   setLockedPowerUpA,
+  setHapticsEnabled,
+  preloadAllPowerUpIconsIdle,
 } from "./battle-mobile.js";
 import { getStyledCardsEnabled } from "./card-designs.js";
 import {
@@ -1648,6 +1650,12 @@ function render() {
 
 async function init() {
   const params = new URLSearchParams(window.location.search);
+  const hapticsParam = params.get("haptics");
+  if (hapticsParam === "0" || hapticsParam === "false") {
+    setHapticsEnabled(false);
+  } else if (hapticsParam === "1" || hapticsParam === "true") {
+    setHapticsEnabled(true);
+  }
   const isFullscreenPlay = params.get("play") === "1" || params.get("mode") === "play";
   if (isFullscreenPlay) {
     appState.fullscreenPlay = true;
@@ -1690,6 +1698,7 @@ async function init() {
     appState.statMeta = indexed.statMeta;
     appState.devState.ownedCardIds = appState.cardsData.cards.map((c) => c.id);
     syncEconomyWithDevState();
+    preloadAllPowerUpIconsIdle();
 
     document.getElementById("datasetStatus").textContent =
       `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;

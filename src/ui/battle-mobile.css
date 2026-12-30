@@ -4960,11 +4960,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 /* Pre-Game 1-of-2 Power-Up Draft */
 .bm-pu-draft-arena {
   width: 100%;
-  max-width: 340px;
+  max-width: min(352px, calc(100% - 16px));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0 auto;
   padding: 6px;
   box-sizing: border-box;
@@ -4981,18 +4981,19 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-pu-draft-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: 1fr;
+  gap: 12px;
   box-sizing: border-box;
 }
 
 .bm-pu-draft-card {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
   text-align: left;
-  padding: 9px 8px;
+  padding: 12px 12px;
+  min-height: 112px;
   border: 2px solid #0f4c81;
   border-radius: 10px;
   background: #ffffff;
@@ -5009,17 +5010,22 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   box-shadow: 0 4px 10px rgba(15, 76, 129, 0.22);
 }
 
-.bm-pu-draft-top {
+.bm-pu-draft-card:active {
+  transform: translateY(2px) scale(0.98);
+}
+
+.bm-pu-draft-body {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 5px;
-  text-align: center;
+  text-align: left;
 }
 
 .bm-pu-icon-draft {
-  width: 48px;
-  height: 48px;
+  width: 92px;
+  height: 92px;
   object-fit: contain;
   image-rendering: pixelated;
   flex-shrink: 0;
@@ -5036,7 +5042,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-size: 9.5px;
   font-style: italic;
   line-height: 1.3;
-  text-align: center;
+  text-align: left;
   color: #475569;
   background: none;
   border: none;
@@ -5053,13 +5059,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-pu-draft-arena {
-  max-width: min(332px, calc(100% - 20px));
+  max-width: min(352px, calc(100% - 16px));
   gap: 12px;
   padding: 8px;
 }
 
 .bm-phone-styled .bm-pu-draft-grid {
-  gap: 14px;
+  gap: 12px;
 }
 
 .bm-phone-styled .bm-pu-draft-head {
@@ -5095,7 +5101,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     -3px 0 0 0 #7a1c2d,
     3px 0 0 0 #7a1c2d,
     0 6px 0 0 #1a0608;
-  padding: 9px 7px;
+  padding: 12px 12px;
 }
 
 .bm-phone-styled .bm-pu-draft-card:hover,
@@ -5132,10 +5138,18 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   max-height: 76px;
 }
 
-@media (max-width: 375px) {
+@media (max-width: 375px), (max-height: 640px) {
+  .bm-pu-draft-card {
+    min-height: 98px;
+    padding: 10px 10px;
+    gap: 10px;
+  }
+  .bm-phone-styled .bm-pu-draft-card {
+    padding: 10px 10px;
+  }
   .bm-pu-icon-draft {
-    width: 40px;
-    height: 40px;
+    width: 78px;
+    height: 78px;
   }
   .bm-pu-draft-desc {
     max-height: 68px;

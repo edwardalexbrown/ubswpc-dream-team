@@ -93,7 +93,33 @@ export function isMobilePhaseGuarded() {
   return Date.now() < globalPhaseGuardUntil;
 }
 
-function triggerHaptic(pattern) {
+const STORAGE_KEY_HAPTICS = "ubswpc_haptics_enabled_v1";
+let hapticsEnabled = (() => {
+  try {
+    const saved = window.localStorage?.getItem(STORAGE_KEY_HAPTICS);
+    if (saved === "0" || saved === "false") return false;
+    return true;
+  } catch {
+    return true;
+  }
+})();
+
+export function getHapticsEnabled() {
+  return hapticsEnabled;
+}
+
+export function setHapticsEnabled(enabled) {
+  hapticsEnabled = Boolean(enabled);
+  try {
+    window.localStorage?.setItem(STORAGE_KEY_HAPTICS, hapticsEnabled ? "1" : "0");
+  } catch {
+    // Ignore storage errors
+  }
+  return hapticsEnabled;
+}
+
+export function triggerHaptic(pattern = 8) {
+  if (!hapticsEnabled) return;
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(pattern);
@@ -150,8 +176,9 @@ const POWERUP_ICON_FILES = {
 
 const preloadedPowerUpIds = new Set();
 const preloadedPowerUpImgs = [];
+let idlePowerUpPreloadStarted = false;
 
-function preloadPowerUpIcons(ids = null) {
+function preloadPowerUpIcons(ids = null, { highPriority = false } = {}) {
   if (typeof Image === "undefined") return;
   const targetIds = Array.isArray(ids) ? ids : [];
   for (const id of targetIds) {
@@ -161,10 +188,38 @@ function preloadPowerUpIcons(ids = null) {
     preloadedPowerUpIds.add(id);
     const img = new Image();
     img.decoding = "async";
+    if (highPriority) {
+      try { img.fetchPriority = "high"; } catch {}
+    }
     img.src = new URL(`./assets/powerups/${file}`, import.meta.url).href;
     img.decode?.().catch(() => {});
     preloadedPowerUpImgs.push(img);
   }
+}
+
+export function preloadAllPowerUpIconsIdle() {
+  if (idlePowerUpPreloadStarted || typeof Image === "undefined") return;
+  idlePowerUpPreloadStarted = true;
+  const ids = Object.keys(POWERUP_ICON_FILES).filter((id) => !preloadedPowerUpIds.has(id));
+  if (ids.length === 0) return;
+  const BATCH_SIZE = 3;
+  let offset = 0;
+  const schedule = (fn) => {
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(() => setTimeout(fn, 40), { timeout: 600 });
+    } else {
+      setTimeout(fn, 80);
+    }
+  };
+  const nextBatch = () => {
+    const batch = ids.slice(offset, offset + BATCH_SIZE);
+    offset += BATCH_SIZE;
+    preloadPowerUpIcons(batch);
+    if (offset < ids.length) {
+      schedule(nextBatch);
+    }
+  };
+  schedule(nextBatch);
 }
 
 function getPowerUpIconUrl(id) {
@@ -177,7 +232,8 @@ function renderPowerUpIconHtml(id, sizeClass = "bm-pu-icon-lg") {
   const url = getPowerUpIconUrl(id);
   if (!url) return "";
   const def = getPowerUpDef(id);
-  return `<img class="bm-pu-icon ${sizeClass}" src="${esc(url)}" alt="${esc(def?.name || id)}" loading="eager" decoding="async" />`;
+  const priorityAttr = sizeClass === "bm-pu-icon-draft" || sizeClass === "bm-pu-icon-arm" ? ' fetchpriority="high"' : "";
+  return `<img class="bm-pu-icon ${sizeClass}" src="${esc(url)}" alt="${esc(def?.name || id)}" loading="eager" decoding="async"${priorityAttr} />`;
 }
 
 export function applyLockedPowerUp(match, lockedId) {
@@ -1210,12 +1266,12 @@ function renderPowerUpDraftArena(view, styledCards = false) {
       const timingSentence = formatPowerUpTimingSentence(def.turnScope, def.categoryPhase);
       return `
         <button type="button" class="bm-pu-draft-card" data-choose-powerup="${esc(id)}">
-          <div class="bm-pu-draft-top">
-            ${renderPowerUpIconHtml(id, "bm-pu-icon-draft")}
+          ${renderPowerUpIconHtml(id, "bm-pu-icon-draft")}
+          <div class="bm-pu-draft-body">
             <div class="bm-pu-draft-title">${esc(def.name)}</div>
+            <div class="bm-pu-draft-timing">${esc(timingSentence)}</div>
+            <div class="bm-pu-draft-desc">${esc(def.description)}</div>
           </div>
-          <div class="bm-pu-draft-timing">${esc(timingSentence)}</div>
-          <div class="bm-pu-draft-desc">${esc(def.description)}</div>
         </button>
       `;
     })
@@ -1969,11 +2025,11 @@ export function mountEmbeddedMobileBattle(mountEl, {
   });
   view.statMeta = statMeta;
 
-  // Preload only the offered / owned power-up icon(s) for this match
+  // Preload only the offered / owned power-up icon(s) for this match with high priority
   preloadPowerUpIcons([
     ...(Array.isArray(view.ownPowerUpOffers) ? view.ownPowerUpOffers : []),
     ...(Array.isArray(view.ownPowerUps) ? view.ownPowerUps : []),
-  ]);
+  ], { highPriority: true });
 
   const eligiblePowerUps = getEligiblePowerUps(match, "A", cardsData);
   const eligiblePuCount = eligiblePowerUps.length;
@@ -2416,6 +2472,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     heloBtn.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live || live.ownPuCount === 0) return;
+      triggerHaptic(8);
       live.scope.powerUpArmOpen = !live.scope.powerUpArmOpen;
       live.scope.powerUpTarget = null;
       live.scope.powerUpError = "";
@@ -2543,6 +2600,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
       btn.addEventListener("click", () => {
         const live = phoneEl._bmLive;
         if (!live || isMobilePhaseGuarded()) return;
+        triggerHaptic(8);
         markMobilePhaseTransition(250);
         if (live.onChoosePowerUp) live.onChoosePowerUp(btn.dataset.choosePowerup);
         live.onRender();
@@ -2553,6 +2611,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
       btn.addEventListener("click", () => {
         const live = phoneEl._bmLive;
         if (!live || isMobilePhaseGuarded()) return;
+        triggerHaptic(8);
         live.scope.previewCardId = null;
         live.scope.stagedCardId = null;
         live.scope.powerUpArmOpen = false;
@@ -2568,6 +2627,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
       btn.addEventListener("click", () => {
         const live = phoneEl._bmLive;
         if (!live?.onResolveTimeout) return;
+        triggerHaptic(8);
         try {
           live.onResolveTimeout(btn.dataset.timeoutCat);
         } catch (err) {
@@ -2581,6 +2641,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
       btn.addEventListener("click", () => {
         const live = phoneEl._bmLive;
         if (!live?.onResolveOneFivePick) return;
+        triggerHaptic(8);
         try {
           live.onResolveOneFivePick(btn.dataset.onefivePick);
         } catch (err) {
@@ -2621,6 +2682,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newArena.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live || isMobilePhaseGuarded()) return;
+      triggerHaptic(8);
       clearClashRevealTimer(live.scope);
       live.scope.pendingResultIndex = null;
       live.scope.clashRevealedForIndex = null;
@@ -2632,6 +2694,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newArena.querySelector('[data-bm-action="pu-arm-cancel"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live) return;
+      triggerHaptic(8);
       live.scope.powerUpArmOpen = false;
       live.scope.powerUpError = "";
       live.onRender();
@@ -2663,6 +2726,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newArena.querySelector('[data-bm-action="pu-target-cancel"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live) return;
+      triggerHaptic(8);
       live.scope.powerUpTarget = null;
       live.scope.powerUpError = "";
       live.onRender();
@@ -2737,6 +2801,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newArena.querySelector('[data-bm-action="play-again"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live || isMobilePhaseGuarded()) return;
+      triggerHaptic(8);
       if (live.onPlayAgain) {
         markMobilePhaseTransition(250);
         live.onPlayAgain();
@@ -2749,6 +2814,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newRail.querySelector('[data-bm-action="lock-deck"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live || isMobilePhaseGuarded()) return;
+      triggerHaptic(8);
       live.scope.arrangeSelectedId = null;
       live.scope.draggingCardId = null;
       live.scope.suppressClickUntil = 0;
@@ -2761,6 +2827,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newRail.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live || live.ownPuCount === 0) return;
+      triggerHaptic(8);
       live.scope.powerUpArmOpen = !live.scope.powerUpArmOpen;
       live.scope.powerUpTarget = null;
       live.scope.powerUpError = "";
@@ -2771,6 +2838,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newRail.querySelector('[data-bm-action="open-sub"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live) return;
+      triggerHaptic(8);
       live.scope.powerUpArmOpen = false;
       live.scope.powerUpTarget = null;
       live.scope.powerUpError = "";
@@ -2784,6 +2852,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newRail.querySelector('[data-bm-action="open-pre-sub"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live) return;
+      triggerHaptic(8);
       live.scope.arrangeSelectedId = null;
       live.scope.powerUpArmOpen = false;
       live.scope.powerUpTarget = null;
@@ -3028,6 +3097,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
       btn.addEventListener("click", () => {
         const live = phoneEl._bmLive;
         if (!live || Date.now() < (live.scope.suppressClickUntil || 0)) return;
+        triggerHaptic(8);
         const cardId = btn.dataset.handCard;
         const handIdx = live.view.ownHand.findIndex((c) => c.id === cardId);
         const lockedSet = new Set(live.view.lockedHandCardIdsA || []);
@@ -3139,6 +3209,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
     newSocial.querySelector('[data-bm-action="dismiss-social"]')?.addEventListener("click", () => {
       const live = phoneEl._bmLive;
       if (!live) return;
+      triggerHaptic(8);
       if (live.onDismissSocial) live.onDismissSocial();
       live.onRender();
     });
@@ -3337,6 +3408,7 @@ export function renderPubDraftPhoneHtml({
   pickBtnClass = "",
 } = {}) {
   preloadCardSilhouettes(getActiveSilhouetteGroup());
+  preloadAllPowerUpIconsIdle();
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
   const currentPicked = (draft?.pickedIds || []).map((id) => cardsById.get(id)).filter(Boolean);
   const pickedCards = [...prePickedCards, ...currentPicked];
@@ -3491,6 +3563,7 @@ function renderStandaloneDraftPhone(mountEl, ctx) {
 
   mountEl.querySelectorAll("[data-draft-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      triggerHaptic(8);
       const next = pickDraftCandidate(
         mobileTabState.standaloneDraft,
         btn.dataset.draftPick,

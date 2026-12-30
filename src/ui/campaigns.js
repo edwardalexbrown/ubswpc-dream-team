@@ -83,6 +83,7 @@ import {
   renderDraftOfferCardHtml,
   renderDraftPickedDeckHtml,
   renderPubDraftPhoneHtml,
+  triggerHaptic,
 } from "./battle-mobile.js";
 import { getStyledCardsEnabled, getCardDesignOpts, getActiveSilhouetteGroup } from "./card-designs.js";
 import { LAB_TIERS, renderCardHtml, renderMiniCardTopHtml, preloadCardSilhouettes } from "./card-renderer.js";
@@ -1555,7 +1556,10 @@ export function renderCampaignATab(container, ctx) {
       ctx.onRender();
     };
     document.getElementById("btnCampAStart")?.addEventListener("click", launchRun);
-    document.getElementById("btnCampALaunchRetro")?.addEventListener("click", launchRun);
+    document.getElementById("btnCampALaunchRetro")?.addEventListener("click", () => {
+      triggerHaptic(8);
+      launchRun();
+    });
     return;
   }
 
@@ -2205,6 +2209,7 @@ export function renderCampaignATab(container, ctx) {
     ctx.onRender();
   });
   document.getElementById("btnCampACalTrain")?.addEventListener("click", () => {
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.trainingCalendarGateA = false;
     cs.shopPickModeA = null;
@@ -2227,6 +2232,7 @@ export function renderCampaignATab(container, ctx) {
 
   container.querySelectorAll(".campA-draft-pick").forEach((btn) => {
     btn.addEventListener("click", () => {
+      triggerHaptic(8);
       cs.runA = pickCampaignADraftCard(cs.runA, btn.dataset.cardId, ctx.cardsData);
       ctx.onRender();
     });
@@ -2245,10 +2251,12 @@ export function renderCampaignATab(container, ctx) {
     }
   });
   document.getElementById("btnCampAPlayMatch")?.addEventListener("click", () => {
+    triggerHaptic(8);
     cs.preMatchBlackboardA = true;
     ctx.onRender();
   });
   document.getElementById("btnCampABlackboardContinue")?.addEventListener("click", () => {
+    triggerHaptic(8);
     cs.preMatchBlackboardA = false;
     clearMobileScopeState("campaign-a");
     markMobilePhaseTransition(250);
@@ -2312,6 +2320,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAPostWinSpinRetro")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded() || cs.postWinSpinAnimatingA) return;
+    triggerHaptic(8);
     cs.postWinSpinAnimatingA = true;
     cs.postWinSwapSelectedIdA = null;
     ctx.onRender();
@@ -2326,6 +2335,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAPostWinSkipDirect")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     clearMobileScopeState("campaign-a");
     cs.postWinSwapSelectedIdA = null;
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
@@ -2335,6 +2345,7 @@ export function renderCampaignATab(container, ctx) {
   });
   container.querySelectorAll("[data-spin-slot]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      triggerHaptic(8);
       const id = btn.dataset.spinSlot;
       cs.postWinSwapSelectedIdA = cs.postWinSwapSelectedIdA === id ? null : id;
       ctx.onRender();
@@ -2342,6 +2353,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAPostWinSwapRetro")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded() || !cs.postWinSwapSelectedIdA) return;
+    triggerHaptic(8);
     clearMobileScopeState("campaign-a");
     cs.runA = resolveCampaignAPostWinSpin(cs.runA, { replaceCardId: cs.postWinSwapSelectedIdA });
     cs.postWinSwapSelectedIdA = null;
@@ -2352,6 +2364,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAPostWinSkipRetro")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     clearMobileScopeState("campaign-a");
     cs.runA = resolveCampaignAPostWinSpin(cs.runA, { skip: true });
     cs.postWinSwapSelectedIdA = null;
@@ -2388,24 +2401,28 @@ export function renderCampaignATab(container, ctx) {
   // Whiteboard Retro Shop handlers
   document.getElementById("btnWbOpenRespin")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.shopPickModeA = "respin";
     ctx.onRender();
   });
   document.getElementById("btnWbOpenBalloonBar")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.shopPickModeA = "balloon_bar";
     ctx.onRender();
   });
   document.getElementById("btnWbOpenTieAcq")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.shopPickModeA = "tie_acquisition";
     ctx.onRender();
   });
   document.getElementById("btnWbCancelPick")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.shopPickModeA = null;
     ctx.onRender();
@@ -2413,6 +2430,7 @@ export function renderCampaignATab(container, ctx) {
   container.querySelectorAll("[data-wb-respin-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (isMobilePhaseGuarded()) return;
+      triggerHaptic(8);
       markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopRespin(cs.runA, btn.dataset.wbRespinId, ctx.cardsData);
@@ -2422,6 +2440,7 @@ export function renderCampaignATab(container, ctx) {
   container.querySelectorAll("[data-wb-balloon-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (isMobilePhaseGuarded()) return;
+      triggerHaptic(8);
       markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopBalloonBar(cs.runA, btn.dataset.wbBalloonId, ctx.cardsData);
@@ -2431,6 +2450,7 @@ export function renderCampaignATab(container, ctx) {
   container.querySelectorAll("[data-wb-tie-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (isMobilePhaseGuarded() || btn.disabled) return;
+      triggerHaptic(8);
       markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopTieAcquisition(cs.runA, btn.dataset.wbTieId, ctx.cardsData);
@@ -2439,6 +2459,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnWbBuySkipSocial")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.runA = buyCampaignAShopSkipSocial(cs.runA);
     ctx.onRender();
@@ -2470,12 +2491,14 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnShopRespinSwap")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.runA = resolveCampaignAShopAction(cs.runA, { decision: "swap" });
     ctx.onRender();
   });
   document.getElementById("btnShopRespinKeep")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.runA = resolveCampaignAShopAction(cs.runA, { decision: "keep" });
     ctx.onRender();
@@ -2524,6 +2547,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampALeaveShop")?.addEventListener("click", () => {
     if (isMobilePhaseGuarded()) return;
+    triggerHaptic(8);
     markMobilePhaseTransition(300);
     cs.runA = leaveCampaignATrainingShop(cs.runA);
     ctx.onRender();

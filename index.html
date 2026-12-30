@@ -127,6 +127,12 @@
       Enable Tactical Sub (+1 bench)
     </label>
 
+    <label class="check" id="hapticsWrap">
+      <input type="checkbox" id="hapticsCheck" checked />
+      Haptic Feedback
+    </label>
+    <input type="hidden" id="hapticsInput" name="haptics" value="1" />
+
     <input type="hidden" id="draftInput" name="draft" value="1" />
     <button type="submit" class="primary">Start Blind Draft</button>
   </form>
@@ -160,9 +166,30 @@
     const aiWrap = document.getElementById("aiWrap");
     const aiSelect = document.getElementById("aiSelect");
     const subWrap = document.getElementById("subWrap");
+    const hapticsCheck = document.getElementById("hapticsCheck");
+    const hapticsInput = document.getElementById("hapticsInput");
     const draftInput = document.getElementById("draftInput");
     const poolSelect = document.getElementById("poolSelect");
     const submitBtn = document.querySelector("#playForm button[type='submit']");
+
+    const HAPTICS_KEY = "ubswpc_haptics_enabled_v1";
+    function syncHapticsFromStorage() {
+      let enabled = true;
+      try {
+        const saved = window.localStorage?.getItem(HAPTICS_KEY);
+        if (saved === "0" || saved === "false") enabled = false;
+      } catch {}
+      hapticsCheck.checked = enabled;
+      hapticsInput.value = enabled ? "1" : "0";
+    }
+    hapticsCheck.addEventListener("change", () => {
+      const enabled = hapticsCheck.checked;
+      hapticsInput.value = enabled ? "1" : "0";
+      try {
+        window.localStorage?.setItem(HAPTICS_KEY, enabled ? "1" : "0");
+      } catch {}
+    });
+    syncHapticsFromStorage();
 
     function syncMode() {
       const mode = modeSelect.value;
@@ -187,13 +214,14 @@
       if (modeSelect.value === "calendar") {
         e.preventDefault();
         const pool = encodeURIComponent(poolSelect.value || "Mixed");
-        window.location.href = `./src/ui/sandbox.html?tab=campaign-a&pool=${pool}&autostart=1&play=1`;
+        const haptics = encodeURIComponent(hapticsInput.value || "1");
+        window.location.href = `./src/ui/sandbox.html?tab=campaign-a&pool=${pool}&autostart=1&play=1&haptics=${haptics}`;
       }
     });
 
     modeSelect.addEventListener("change", syncMode);
     syncMode();
   </script>
-  <div class="mobile-version-tag" aria-label="Build version">0.1.8</div>
+  <div class="mobile-version-tag" aria-label="Build version">0.1.9</div>
 </body>
 </html>
