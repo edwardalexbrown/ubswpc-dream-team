@@ -134,6 +134,25 @@
     .cal-day-match { border-left: 3px solid var(--accent); }
     .cal-day-training { border-left: 3px solid var(--ok); }
     .cal-day-social { border-left: 3px solid var(--warn); }
+    @media (max-width: 520px) {
+      body { padding: 8px; }
+      .topbar { gap: 8px; padding-bottom: 8px; margin-bottom: 8px; }
+      .topbar h1 { font-size: 16px; margin-bottom: 2px; }
+      .tabs {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        padding-bottom: 4px;
+      }
+      .tabs button {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        font-size: 12px;
+        padding: 6px 10px;
+      }
+    }
   </style>
   <link rel="stylesheet" href="./battle-mobile.css" />
 </head>

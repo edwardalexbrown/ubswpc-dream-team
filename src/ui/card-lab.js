@@ -15,6 +15,7 @@ import {
   SILHOUETTE_TYPES,
   SILHOUETTES,
   SILHOUETTE_BY_ID,
+  SILHOUETTE_GLITCHES,
   COLOR_SWATCHES,
   COLOR_PRESETS,
   ELEMENT_KEYS,
@@ -55,6 +56,7 @@ export {
   EFFECTS,
   SILHOUETTE_TYPES,
   SILHOUETTES,
+  SILHOUETTE_GLITCHES,
   COLOR_SWATCHES,
   COLOR_PRESETS,
   computeCardColorVars,
@@ -90,6 +92,7 @@ const labState = {
   effect: "shm",
   silhouette: "m01",
   silhouetteColor: "auto",
+  silhouetteGlitch: "non",
   colorPreset: "maroon",
   colors: { ...COLOR_PRESETS[1].colors },
   borderGradient: false,
@@ -106,6 +109,7 @@ const labState = {
   },
   builderClickMode: "edit", // "edit" | "lock"
   activeElement: null, // null | "header" | "silhouette" | "banner" | "stats" | "surface"
+  openDropdown: null, // null | string key of persistent open dropdown
   activeBattleTier: null, // null | "Career" | "Prime" | "Talisman" | "EUSA" | "Immortal"
   codeMessage: "",
   codeIsError: false,
@@ -390,14 +394,44 @@ function paletteSlotHtml(key, label, hex) {
   `;
 }
 
-function optionSelectHtml(label, selectAttrs, options, selectedId) {
+function persistentDropdownHtml({ key, label, kind = "prop", prop = "", options, selectedId }) {
+  const isOpen = labState.openDropdown === key;
+  const selected = options.find((o) => o.id === selectedId) || options[0];
+  const selectedLabel = selected ? selected.label : "";
   return `
-    <label>${esc(label)}:
-      <select ${selectAttrs}>
-        ${options.map((o) => `<option value="${esc(o.id)}" ${o.id === selectedId ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
-      </select>
-    </label>
+    <div class="cl-dd-row" data-cl-dd-key="${esc(key)}">
+      <div class="cl-dd-head">
+        <span>${esc(label)}:</span>
+        <button type="button" class="cl-dd-trigger ${isOpen ? "is-open" : ""}" data-cl-dd-toggle="${esc(key)}" aria-expanded="${isOpen ? "true" : "false"}">
+          <span class="cl-dd-trigger-label">${esc(selectedLabel)}</span>
+          <span class="cl-dd-caret">${isOpen ? "▲" : "▼"}</span>
+        </button>
+      </div>
+      ${
+        isOpen
+          ? `<div class="cl-dd-menu" data-cl-dd-menu="${esc(key)}" role="listbox">
+              ${options
+                .map(
+                  (o) =>
+                    `<button type="button" class="cl-dd-opt ${o.id === selectedId ? "is-selected" : ""}" data-cl-dd-opt="${esc(key)}" data-cl-dd-kind="${esc(kind)}" data-cl-dd-prop="${esc(prop)}" data-cl-dd-val="${esc(o.id)}" role="option" aria-selected="${o.id === selectedId ? "true" : "false"}">${esc(o.label)}</button>`
+                )
+                .join("")}
+            </div>`
+          : ""
+      }
+    </div>
   `;
+}
+
+function optionSelectHtml(label, prop, options, selectedId, scope = "pop", kind = "prop") {
+  return persistentDropdownHtml({
+    key: `${scope}:${prop || kind}`,
+    label,
+    kind,
+    prop,
+    options,
+    selectedId,
+  });
 }
 
 const POPOVER_TITLES = {
@@ -434,8 +468,8 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
 
   if (zone === "header") {
     bodyHtml = `
-      ${optionSelectHtml("Top Edge Cut", 'data-cl-pop-prop="topShape"', TOP_SHAPES, labState.topShape)}
-      ${optionSelectHtml("Topper Emblem", 'data-cl-pop-prop="topper"', TOPPERS, labState.topper)}
+      ${optionSelectHtml("Top Edge Cut", "topShape", TOP_SHAPES, labState.topShape)}
+      ${optionSelectHtml("Topper Emblem", "topper", TOPPERS, labState.topper)}
       ${topperTitleControlHtml('id="clPopTopperTitleInput"')}
       <div class="cl-sil-color-box">
         ${extraColorRowHtml("topperColor", "Topper Colour", effTopperColor, isTopperColorAuto)}
@@ -448,15 +482,16 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
     `;
   } else if (zone === "silhouette") {
     bodyHtml = `
-      ${optionSelectHtml("Style / Type", 'data-cl-sil-type="1"', SILHOUETTE_TYPES, currentSilType)}
+      ${optionSelectHtml("Style / Type", "silType", SILHOUETTE_TYPES, currentSilType, "pop", "silType")}
       ${
         currentSilType === "cst"
           ? `<div class="muted" style="font-size:11px;">Use section 6 on the left to upload or paste custom SVG.</div>`
-          : optionSelectHtml("Pose / Art", 'data-cl-pop-prop="silhouette"', posesForType, labState.silhouette)
+          : optionSelectHtml("Pose / Art", "silhouette", posesForType, labState.silhouette)
       }
       <div class="cl-sil-color-box">
         ${extraColorRowHtml("silhouette", "Silhouette Colour", effSilColor, isSilColorAuto)}
       </div>
+      ${optionSelectHtml("Picture Glitch", "silhouetteGlitch", SILHOUETTE_GLITCHES, labState.silhouetteGlitch)}
       <div class="cl-check-grid">
         <label><input type="checkbox" data-cl-el="silhouette" ${labState.elements.silhouette ? "checked" : ""} /> Silhouette</label>
         <label><input type="checkbox" data-cl-el="waterAccent" ${labState.elements.waterAccent ? "checked" : ""} /> Water Wave</label>
@@ -464,8 +499,8 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
     `;
   } else if (zone === "banner") {
     bodyHtml = `
-      ${optionSelectHtml("Name Banner", 'data-cl-pop-prop="nameBanner"', NAME_BANNERS, labState.nameBanner)}
-      ${optionSelectHtml("Typography", 'data-cl-pop-prop="typography"', TYPOGRAPHY, labState.typography)}
+      ${optionSelectHtml("Name Banner", "nameBanner", NAME_BANNERS, labState.nameBanner)}
+      ${optionSelectHtml("Typography", "typography", TYPOGRAPHY, labState.typography)}
       <div class="cl-sil-color-box">
         ${extraColorRowHtml("bannerBg", "Banner BG", bannerColors.bg, bannerColors.isBgAuto)}
         ${extraColorRowHtml("bannerText", "Banner Text", bannerColors.fg, bannerColors.isFgAuto)}
@@ -480,18 +515,18 @@ function renderElementPopoverHtml(zone, { currentSilType, posesForType, effSilCo
       <div class="cl-check-grid">
         <label><input type="checkbox" data-cl-el="headlineStats" ${labState.elements.headlineStats ? "checked" : ""} /> Show 2 Stats</label>
       </div>
-      ${optionSelectHtml("Typography", 'data-cl-pop-prop="typography"', TYPOGRAPHY, labState.typography)}
+      ${optionSelectHtml("Typography", "typography", TYPOGRAPHY, labState.typography)}
       ${paletteSlotHtml("text", "Text", labState.colors.text)}
       ${paletteSlotHtml("accent", "Accent", labState.colors.accent)}
     `;
   } else if (zone === "surface") {
     bodyHtml = `
-      ${optionSelectHtml("Theme Base", 'data-cl-pop-prop="theme"', THEMES, labState.theme)}
-      ${optionSelectHtml("Body Outline", 'data-cl-pop-prop="bodyShape"', BODY_SHAPES, labState.bodyShape)}
-      ${optionSelectHtml("Top Edge Cut", 'data-cl-pop-prop="topShape"', TOP_SHAPES, labState.topShape)}
-      ${optionSelectHtml("Pattern", 'data-cl-pop-prop="pattern"', PATTERNS, labState.pattern)}
-      ${optionSelectHtml("Frame / Border", 'data-cl-pop-prop="frame"', FRAMES, labState.frame)}
-      ${optionSelectHtml("Visual Effect", 'data-cl-pop-prop="effect"', EFFECTS, labState.effect)}
+      ${optionSelectHtml("Theme Base", "theme", THEMES, labState.theme)}
+      ${optionSelectHtml("Body Outline", "bodyShape", BODY_SHAPES, labState.bodyShape)}
+      ${optionSelectHtml("Top Edge Cut", "topShape", TOP_SHAPES, labState.topShape)}
+      ${optionSelectHtml("Pattern", "pattern", PATTERNS, labState.pattern)}
+      ${optionSelectHtml("Frame / Border", "frame", FRAMES, labState.frame)}
+      ${optionSelectHtml("Visual Effect", "effect", EFFECTS, labState.effect)}
       ${paletteSlotHtml("bg1", "BG Top", labState.colors.bg1)}
       ${paletteSlotHtml("bg2", "BG Bottom", labState.colors.bg2)}
       ${paletteSlotHtml("border", "Border", labState.colors.border)}
@@ -626,6 +661,9 @@ function randomizeLabDesign() {
   labState.bannerBg = "auto";
   labState.bannerText = "auto";
   labState.effect = pick(EFFECTS);
+  if (PATTERNS.find((p) => p.id === labState.pattern)?.animated) {
+    labState.effect = "non";
+  }
   labState.silhouette = nonCustomSil[Math.floor(Math.random() * nonCustomSil.length)].id;
   labState.silhouetteColor = "auto";
   labState.colorPreset = preset.id;
@@ -720,6 +758,10 @@ export function renderCardLabTab(container, cardsData) {
   const prevPopover = container.querySelector("#clElPopover");
   const prevPopoverScroll =
     prevPopover && prevPopover.dataset.clZone === labState.activeElement ? prevPopover.scrollTop : 0;
+  const prevOpenDdMenu = labState.openDropdown
+    ? container.querySelector(`.cl-dd-menu[data-cl-dd-menu="${labState.openDropdown}"]`)
+    : null;
+  const prevOpenDdScroll = prevOpenDdMenu?.scrollTop ?? 0;
   const prevWinX = window.scrollX;
   const prevWinY = window.scrollY;
 
@@ -778,21 +820,9 @@ export function renderCardLabTab(container, cardsData) {
 
             <div class="cl-control-group">
               <h4>2. Theme &amp; Typography</h4>
-              <label>Theme Base:
-                <select id="clThemeSelect">
-                  ${THEMES.map((t) => `<option value="${t.id}" ${labState.theme === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Typography:
-                <select id="clTypoSelect">
-                  ${TYPOGRAPHY.map((t) => `<option value="${t.id}" ${labState.typography === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Name Banner:
-                <select id="clBannerSelect">
-                  ${NAME_BANNERS.map((b) => `<option value="${b.id}" ${labState.nameBanner === b.id ? "selected" : ""}>${esc(b.label)}</option>`).join("")}
-                </select>
-              </label>
+              ${optionSelectHtml("Theme Base", "theme", THEMES, labState.theme, "side")}
+              ${optionSelectHtml("Typography", "typography", TYPOGRAPHY, labState.typography, "side")}
+              ${optionSelectHtml("Name Banner", "nameBanner", NAME_BANNERS, labState.nameBanner, "side")}
               <div class="cl-sil-color-box">
                 ${extraColorRowHtml("bannerBg", "Banner BG", bannerColors.bg, bannerColors.isBgAuto)}
                 ${extraColorRowHtml("bannerText", "Banner Text", bannerColors.fg, bannerColors.isFgAuto)}
@@ -801,21 +831,9 @@ export function renderCardLabTab(container, cardsData) {
 
             <div class="cl-control-group">
               <h4>3. Body Shape, Top Edge &amp; Topper</h4>
-              <label>Body Outline:
-                <select id="clBodyShapeSelect">
-                  ${BODY_SHAPES.map((s) => `<option value="${s.id}" ${labState.bodyShape === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Top Edge Cut:
-                <select id="clTopShapeSelect">
-                  ${TOP_SHAPES.map((s) => `<option value="${s.id}" ${labState.topShape === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Topper Emblem:
-                <select id="clTopperSelect">
-                  ${TOPPERS.map((s) => `<option value="${s.id}" ${labState.topper === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
-                </select>
-              </label>
+              ${optionSelectHtml("Body Outline", "bodyShape", BODY_SHAPES, labState.bodyShape, "side")}
+              ${optionSelectHtml("Top Edge Cut", "topShape", TOP_SHAPES, labState.topShape, "side")}
+              ${optionSelectHtml("Topper Emblem", "topper", TOPPERS, labState.topper, "side")}
               ${topperTitleControlHtml('id="clTopperTitleInput"')}
               <div class="cl-sil-color-box">
                 ${extraColorRowHtml("topperColor", "Topper Colour", effTopperColor, isTopperColorAuto, { autoId: "clTopperColorAuto", pickerId: "clTopperColorPicker", hexId: "clTopperColorHex" })}
@@ -824,31 +842,14 @@ export function renderCardLabTab(container, cardsData) {
 
             <div class="cl-control-group">
               <h4>4. Pattern, Frame &amp; Effects</h4>
-              <label>Pattern:
-                <select id="clPatternSelect">
-                  ${PATTERNS.map((p) => `<option value="${p.id}" ${labState.pattern === p.id ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Frame / Border:
-                <select id="clFrameSelect">
-                  ${FRAMES.map((f) => `<option value="${f.id}" ${labState.frame === f.id ? "selected" : ""}>${esc(f.label)}</option>`).join("")}
-                </select>
-              </label>
-              <label>Visual Effect:
-                <select id="clEffectSelect">
-                  ${EFFECTS.map((e) => `<option value="${e.id}" ${labState.effect === e.id ? "selected" : ""}>${esc(e.label)}</option>`).join("")}
-                </select>
-              </label>
+              ${optionSelectHtml("Pattern", "pattern", PATTERNS, labState.pattern, "side")}
+              ${optionSelectHtml("Frame / Border", "frame", FRAMES, labState.frame, "side")}
+              ${optionSelectHtml("Visual Effect", "effect", EFFECTS, labState.effect, "side")}
             </div>
 
             <div class="cl-control-group">
               <h4>5. Custom 5-Colour Palette</h4>
-              <label>Start from Preset:
-                <select id="clColorPresetSelect">
-                  <option value="custom" ${labState.colorPreset === "custom" ? "selected" : ""}>Custom</option>
-                  ${COLOR_PRESETS.map((p) => `<option value="${p.id}" ${labState.colorPreset === p.id ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
-                </select>
-              </label>
+              ${optionSelectHtml("Start from Preset", "colorPreset", [{ id: "custom", label: "Custom" }, ...COLOR_PRESETS], labState.colorPreset, "side", "colorPreset")}
               <div class="cl-color-grid">
                 ${[
                   { key: "bg1", label: "BG Top" },
@@ -864,11 +865,7 @@ export function renderCardLabTab(container, cardsData) {
 
             <div class="cl-control-group">
               <h4>6. Silhouette</h4>
-              <label>Style / Type:
-                <select id="clSilTypeSelect" data-cl-sil-type="1">
-                  ${SILHOUETTE_TYPES.map((t) => `<option value="${t.id}" ${currentSilType === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-                </select>
-              </label>
+              ${optionSelectHtml("Style / Type", "silType", SILHOUETTE_TYPES, currentSilType, "side", "silType")}
               ${
                 currentSilType === "cst"
                   ? `<div class="cl-custom-sil-box">
@@ -881,11 +878,7 @@ export function renderCardLabTab(container, cardsData) {
                         <button type="button" id="clSilClear">Clear</button>
                       </div>
                     </div>`
-                  : `<label>Pose / Art:
-                      <select id="clSilhouetteSelect">
-                        ${posesForType.map((s) => `<option value="${s.id}" ${labState.silhouette === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
-                      </select>
-                    </label>`
+                  : optionSelectHtml("Pose / Art", "silhouette", posesForType, labState.silhouette, "side")
               }
               <div class="cl-sil-color-box">
                 ${extraColorRowHtml("silhouette", "Silhouette Colour", effSilColor, isSilColorAuto, {
@@ -894,6 +887,7 @@ export function renderCardLabTab(container, cardsData) {
                   hexId: "clSilColorHex",
                 })}
               </div>
+              ${optionSelectHtml("Picture Glitch", "silhouetteGlitch", SILHOUETTE_GLITCHES, labState.silhouetteGlitch, "side")}
             </div>
 
             <div class="cl-control-group">
@@ -1011,6 +1005,10 @@ export function renderCardLabTab(container, cardsData) {
   if (nextControls && prevControlsScroll) nextControls.scrollTop = prevControlsScroll;
   const nextPopover = container.querySelector("#clElPopover");
   if (nextPopover && prevPopoverScroll) nextPopover.scrollTop = prevPopoverScroll;
+  if (labState.openDropdown) {
+    const nextOpenDdMenu = container.querySelector(`.cl-dd-menu[data-cl-dd-menu="${labState.openDropdown}"]`);
+    if (nextOpenDdMenu && prevOpenDdScroll) nextOpenDdMenu.scrollTop = prevOpenDdScroll;
+  }
   if (window.scrollX !== prevWinX || window.scrollY !== prevWinY) {
     window.scrollTo(prevWinX, prevWinY);
   }
@@ -1019,6 +1017,7 @@ export function renderCardLabTab(container, cardsData) {
   container.querySelectorAll("[data-cl-subtab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       labState.subTab = btn.dataset.clSubtab;
+      labState.openDropdown = null;
       labState.inspectorLocked = false;
       labState.inspectedCard = null;
       renderCardLabTab(container, cardsData);
@@ -1080,12 +1079,6 @@ export function renderCardLabTab(container, cardsData) {
     bindSelect("#clTierFilter", "tierFilter");
     bindCardSearch("#clPlayerSearch", playerIndex, "selectedCardId");
     bindCardSearch("#clPartnerSearch", partnerIndex, "duoPartnerId");
-    bindSelect("#clThemeSelect", "theme");
-    bindSelect("#clTypoSelect", "typography");
-    bindSelect("#clBannerSelect", "nameBanner");
-    bindSelect("#clBodyShapeSelect", "bodyShape");
-    bindSelect("#clTopShapeSelect", "topShape");
-    bindSelect("#clTopperSelect", "topper");
 
     container.querySelectorAll("[data-cl-topper-title]").forEach((inp) => {
       inp.addEventListener("input", () => {
@@ -1120,33 +1113,50 @@ export function renderCardLabTab(container, cardsData) {
         renderCardLabTab(container, cardsData);
       });
     });
-    bindSelect("#clPatternSelect", "pattern");
-    bindSelect("#clFrameSelect", "frame");
-    bindSelect("#clEffectSelect", "effect");
-    bindSelect("#clSilhouetteSelect", "silhouette");
 
-    container.querySelectorAll("[data-cl-pop-prop]").forEach((sel) => {
-      sel.addEventListener("change", (e) => {
-        labState[sel.dataset.clPopProp] = e.target.value;
-        labState.codeMessage = "";
+    container.querySelectorAll("[data-cl-dd-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.clDdToggle;
+        labState.openDropdown = labState.openDropdown === key ? null : key;
         renderCardLabTab(container, cardsData);
       });
     });
 
-    container.querySelectorAll("[data-cl-sil-type]").forEach((sel) => {
-      sel.addEventListener("change", (e) => {
-        const nextType = e.target.value;
-        const cur = SILHOUETTE_BY_ID.get(labState.silhouette);
-        const curPose = cur?.poseNum;
-        let nextSil = null;
-        if ((nextType === "mod" || nextType === "ret") && curPose != null) {
-          nextSil = SILHOUETTES.find((s) => s.type === nextType && s.poseNum === curPose);
+    container.querySelectorAll("[data-cl-dd-opt]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.clDdOpt;
+        const kind = btn.dataset.clDdKind;
+        const prop = btn.dataset.clDdProp;
+        const val = btn.dataset.clDdVal;
+
+        if (kind === "silType") {
+          const cur = SILHOUETTE_BY_ID.get(labState.silhouette);
+          const curPose = cur?.poseNum;
+          let nextSil = null;
+          if ((val === "mod" || val === "ret") && curPose != null) {
+            nextSil = SILHOUETTES.find((s) => s.type === val && s.poseNum === curPose);
+          }
+          if (!nextSil) {
+            nextSil = SILHOUETTES.find((s) => s.type === val) || SILHOUETTES[0];
+          }
+          labState.silhouette = nextSil.id;
+        } else if (kind === "colorPreset") {
+          labState.colorPreset = val;
+          const preset = COLOR_PRESETS.find((p) => p.id === val);
+          if (preset) {
+            labState.colors = { ...preset.colors };
+          }
+        } else if (prop) {
+          labState[prop] = val;
+          if (prop === "pattern" && PATTERNS.find((p) => p.id === val)?.animated) {
+            labState.effect = "non";
+          }
         }
-        if (!nextSil) {
-          nextSil = SILHOUETTES.find((s) => s.type === nextType) || SILHOUETTES[0];
-        }
-        labState.silhouette = nextSil.id;
+
         labState.codeMessage = "";
+        labState.openDropdown = key;
         renderCardLabTab(container, cardsData);
       });
     });
@@ -1157,6 +1167,7 @@ export function renderCardLabTab(container, cardsData) {
         labState.builderClickMode = mode;
         if (mode === "lock") {
           labState.activeElement = null;
+          if (labState.openDropdown?.startsWith("pop:")) labState.openDropdown = null;
         } else {
           labState.inspectorLocked = false;
         }
@@ -1166,6 +1177,7 @@ export function renderCardLabTab(container, cardsData) {
 
     container.querySelector("#clPopoverCloseBtn")?.addEventListener("click", () => {
       labState.activeElement = null;
+      if (labState.openDropdown?.startsWith("pop:")) labState.openDropdown = null;
       renderCardLabTab(container, cardsData);
     });
 
@@ -1174,7 +1186,11 @@ export function renderCardLabTab(container, cardsData) {
         zoneEl.addEventListener("click", (e) => {
           e.stopPropagation();
           const zone = zoneEl.dataset.clElZone;
-          labState.activeElement = labState.activeElement === zone ? null : zone;
+          const nextZone = labState.activeElement === zone ? null : zone;
+          if (nextZone !== labState.activeElement && labState.openDropdown?.startsWith("pop:")) {
+            labState.openDropdown = null;
+          }
+          labState.activeElement = nextZone;
           renderCardLabTab(container, cardsData);
         });
       });
@@ -1190,15 +1206,15 @@ export function renderCardLabTab(container, cardsData) {
       syncLiveCardPreview(container);
     });
 
-    container.querySelector("#clColorPresetSelect")?.addEventListener("change", (e) => {
-      const id = e.target.value;
-      labState.colorPreset = id;
-      const preset = COLOR_PRESETS.find((p) => p.id === id);
-      if (preset) {
-        labState.colors = { ...preset.colors };
-        renderCardLabTab(container, cardsData);
-      }
-    });
+    const setPresetCustomUi = () => {
+      const lbl = container.querySelector('[data-cl-dd-key="side:colorPreset"] .cl-dd-trigger-label');
+      if (lbl) lbl.textContent = "Custom";
+      container.querySelectorAll('[data-cl-dd-opt="side:colorPreset"]').forEach((opt) => {
+        const isCust = opt.dataset.clDdVal === "custom";
+        opt.classList.toggle("is-selected", isCust);
+        opt.setAttribute("aria-selected", isCust ? "true" : "false");
+      });
+    };
 
     // Live 5-colour picker (no full re-render on drag so native picker stays open)
     container.querySelectorAll("[data-cl-color]").forEach((picker) => {
@@ -1206,8 +1222,7 @@ export function renderCardLabTab(container, cardsData) {
       picker.addEventListener("input", (e) => {
         labState.colors[key] = e.target.value;
         labState.colorPreset = "custom";
-        const presetSel = container.querySelector("#clColorPresetSelect");
-        if (presetSel) presetSel.value = "custom";
+        setPresetCustomUi();
         syncLiveCardPreview(container);
       });
     });
@@ -1220,8 +1235,7 @@ export function renderCardLabTab(container, cardsData) {
         labState.colors[key] = val;
         labState.colorPreset = "custom";
         e.target.value = val;
-        const presetSel = container.querySelector("#clColorPresetSelect");
-        if (presetSel) presetSel.value = "custom";
+        setPresetCustomUi();
         syncLiveCardPreview(container);
       });
     });
@@ -1259,8 +1273,7 @@ export function renderCardLabTab(container, cardsData) {
         } else {
           labState.colors[slot] = hex;
           labState.colorPreset = "custom";
-          const presetSel = container.querySelector("#clColorPresetSelect");
-          if (presetSel) presetSel.value = "custom";
+          setPresetCustomUi();
         }
         syncLiveCardPreview(container);
       });
@@ -1274,8 +1287,7 @@ export function renderCardLabTab(container, cardsData) {
       } else {
         labState.colors[slot] = val;
         labState.colorPreset = "custom";
-        const presetSel = container.querySelector("#clColorPresetSelect");
-        if (presetSel) presetSel.value = "custom";
+        setPresetCustomUi();
       }
       syncLiveCardPreview(container);
       return true;
@@ -1505,6 +1517,7 @@ export function renderCardLabTab(container, cardsData) {
           effect: item.effect,
           silhouette: item.silhouette,
           silhouetteColor: item.silhouetteColor || "auto",
+          silhouetteGlitch: item.silhouetteGlitch || "non",
           colorPreset: "custom",
           colors: { ...item.colors },
           borderGradient: Boolean(item.borderGradient),

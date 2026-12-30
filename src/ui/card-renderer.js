@@ -87,6 +87,44 @@ export const PATTERNS = [
   { id: "met", label: "Brushed Metallic Sheen" },
   { id: "pxd", label: "8-Bit Pixel Dither / Grid" },
   { id: "arc", label: "Arcade Perspective Grid" },
+  { id: "pxb", label: "[1] 8-Bit Brick Wall" },
+  { id: "pxc", label: "[1] 8-Bit Checkerboard" },
+  { id: "wav", label: "[1] Pool Wave Bands" },
+  { id: "lan", label: "[1] Pool Lane Ropes" },
+  { id: "chv", label: "[1] Chevron Zigzag" },
+  { id: "hex", label: "[1] Honeycomb / Hex Mesh" },
+  { id: "rad", label: "[1] Concentric Target Rings" },
+  { id: "crt", label: "[1] CRT Scanline Mesh" },
+  { id: "dia", label: "[1] Diamond Argyle" },
+  { id: "pns", label: "[1] Pinstripe Vertical" },
+  { id: "pld", label: "[1] Tartan / Plaid" },
+  { id: "tri", label: "[1] Isometric Triangles" },
+  { id: "bvl", label: "[1] 8-Bit Pixel Crosshatch" },
+  { id: "vtx", label: "[1] Pixel Vortex Burst" },
+  { id: "bub", label: "[1] Rising Pool Bubbles" },
+  { id: "wbt", label: "[1] Castle Battlement" },
+  { id: "wnt", label: "[1] Goal Net Mesh" },
+  { id: "wpl", label: "[1] Reinforced Steel Plate" },
+  { id: "wsc", label: "[1] Shield Scale Armour" },
+  { id: "ach", label: "[1] Chain Link Lattice" },
+  { id: "acm", label: "[1] Compass Rose Rays" },
+  { id: "arp", label: "[1] Rope Braid" },
+  { id: "atd", label: "[1] Tides & Current" },
+  { id: "rpa", label: "[2] Animated Water Ripples", animated: true },
+  { id: "sta", label: "[2] Animated Diagonal Stripes", animated: true },
+  { id: "sna", label: "[2] Animated Sunburst Rays", animated: true },
+  { id: "mta", label: "[2] Animated Metallic Sheen", animated: true },
+  { id: "pxa", label: "[2] Animated 8-Bit Pixel Dither", animated: true },
+  { id: "ara", label: "[2] Animated Arcade Grid", animated: true },
+  { id: "wva", label: "[2] Animated Pool Wave Bands", animated: true },
+  { id: "lna", label: "[2] Animated Pool Lane Ropes", animated: true },
+  { id: "cha", label: "[2] Animated Chevron Zigzag", animated: true },
+  { id: "rda", label: "[2] Animated Target Rings", animated: true },
+  { id: "cra", label: "[2] Animated CRT Scanlines", animated: true },
+  { id: "vta", label: "[2] Animated Pixel Vortex", animated: true },
+  { id: "bua", label: "[2] Animated Rising Bubbles", animated: true },
+  { id: "aca", label: "[2] Animated Compass Rays", animated: true },
+  { id: "ata", label: "[2] Animated Tides & Current", animated: true },
 ];
 
 export const FRAMES = [
@@ -135,12 +173,47 @@ export const EFFECTS = [
   { id: "spk", label: "Sparkle / Glitter" },
   { id: "cst", label: "Water Caustics" },
   { id: "glt", label: "Metallic Glint" },
+  { id: "prs", label: "[1] Prism Refraction" },
+  { id: "vgn", label: "[1] Deep Vignette Pulse" },
+  { id: "flg", label: "[1] Neon Edge Sweep" },
+  { id: "snr", label: "[1] Sonar Radar Pulse" },
+  { id: "emb", label: "[1] Rising Embers" },
+  { id: "fsh", label: "[1] 8-Bit Flash Blink" },
+  { id: "aur", label: "[1] Aurora Shimmer" },
+  { id: "glc", label: "[1] 8-Bit Glitch Flicker" },
+  { id: "stf", label: "[1] Starfield Drift" },
+  { id: "wtr", label: "[1] Underwater Light Shafts" },
 ];
 
 export const SILHOUETTE_TYPES = [
   { id: "mod", label: "Modern Shaded (15)" },
   { id: "ret", label: "Retro Pixel (12)" },
   { id: "cst", label: "Custom Upload / Paste SVG" },
+];
+
+export const SILHOUETTE_GLITCHES = [
+  { id: "non", label: "None" },
+  { id: "rgb", label: "RGB Chromatic Split" },
+  { id: "slc", label: "Horizontal Slice Tear" },
+  { id: "jtr", label: "8-Bit Jitter Shake" },
+  { id: "flk", label: "Signal Drop Flicker" },
+  { id: "vhs", label: "VHS Tracking Warp" },
+  { id: "inv", label: "Negative Flash Invert" },
+  { id: "gsh", label: "Ghost Echo Double" },
+  { id: "pxs", label: "Pixel Corruption Burst" },
+  { id: "blk", label: "Blackout Strobe" },
+  { id: "shd", label: "Cyber Shatter Drift" },
+  { id: "ht1", label: "Top-Half Horizontal Tear" },
+  { id: "ht2", label: "Mid-Band Ribbon Tear" },
+  { id: "ht3", label: "Triple-Band Scan Tear" },
+  { id: "ht4", label: "VHS Horizontal Split" },
+  { id: "ht5", label: "Rapid Shear Tear" },
+  { id: "row", label: "Row Shear Glitch (Full)" },
+  { id: "rw2", label: "Row Shear Glitch (Heavy Double)" },
+  { id: "hb1", label: "Horizontal Bars: Thin Cut" },
+  { id: "hb2", label: "Horizontal Bars: Medium Blocks" },
+  { id: "hb3", label: "Horizontal Bars: Staggered Anchors" },
+  { id: "hb4", label: "Horizontal Bars: Directional Shear" },
 ];
 
 export const SILHOUETTES = [
@@ -275,6 +348,7 @@ const VALID_SETS = {
   nb: new Set(NAME_BANNERS.map((x) => x.id)),
   fx: new Set(EFFECTS.map((x) => x.id)),
   si: new Set(SILHOUETTES.map((x) => x.id)),
+  sg: new Set(SILHOUETTE_GLITCHES.map((x) => x.id)),
 };
 
 export function esc(str) {
@@ -878,18 +952,55 @@ export function resolveSilhouetteColor(silhouetteColor, textColor) {
   return normalizeHex(silhouetteColor, textColor || "#ffffff");
 }
 
-export function silhouetteHtml(silhouetteId, isDuo, customSil, silhouetteColor, textColor, extraClass = "") {
+function buildBarDisplacementUri(barHeight, mode) {
+  const rects = [];
+  let idx = 0;
+  for (let y = 0; y < 100; y += barHeight) {
+    let r = 128;
+    if (mode === "thin") {
+      const seq = [20, 235, 65, 195, 10, 245, 95, 170, 35, 220];
+      r = seq[idx % seq.length];
+    } else if (mode === "med") {
+      const seq = [15, 240, 128, 30, 225, 75, 200, 10, 245];
+      r = seq[idx % seq.length];
+    } else if (mode === "stag") {
+      if (idx % 2 === 0) {
+        r = 128;
+      } else {
+        const seq = [10, 245, 35, 220, 15, 240];
+        r = seq[((idx - 1) / 2) % seq.length];
+      }
+    } else if (mode === "dir") {
+      const seq = [10, 45, 20, 80, 15, 60, 25, 90];
+      r = seq[idx % seq.length];
+    }
+    rects.push(`<rect x='0' y='${y}' width='100' height='${barHeight}' fill='rgb(${r},128,0)'/>`);
+    idx++;
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' shape-rendering='crispEdges'>${rects.join("")}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const BAR_DISPLACEMENT_URIS = {
+  hb1: buildBarDisplacementUri(2.5, "thin"),
+  hb2: buildBarDisplacementUri(5, "med"),
+  hb3: buildBarDisplacementUri(2.5, "stag"),
+  hb4: buildBarDisplacementUri(3, "dir"),
+};
+
+export function silhouetteHtml(silhouetteId, isDuo, customSil, silhouetteColor, textColor, extraClass = "", silhouetteGlitch = "non") {
   let effectiveId = silhouetteId;
   if (isDuo && silhouetteId === "m01") effectiveId = "m09";
   else if (isDuo && silhouetteId === "r01") effectiveId = "r09";
   const effColor = resolveSilhouetteColor(silhouetteColor, textColor);
+  const glitchCls = silhouetteGlitch && silhouetteGlitch !== "non" ? `cl-sil-glitch-${silhouetteGlitch}` : "";
 
   if (effectiveId === "cst") {
     if (customSil?.kind === "image" && customSil.dataUrl) {
-      return `<img class="cl-silhouette-img" src="${esc(customSil.dataUrl)}" alt="Custom silhouette" />`;
+      return `<img class="cl-silhouette-img ${glitchCls}" src="${esc(customSil.dataUrl)}" alt="Custom silhouette" />`;
     }
     if (customSil?.kind === "svg" && customSil.svgText) {
-      return `<div class="cl-silhouette-custom-svg" style="color:${esc(effColor)}">${customSil.svgText}</div>`;
+      return `<div class="cl-silhouette-custom-svg ${glitchCls}" style="color:${esc(effColor)}">${customSil.svgText}</div>`;
     }
     return `<span class="muted" style="font-size:11px;">Upload PNG/SVG or paste SVG in section 6</span>`;
   }
@@ -902,17 +1013,58 @@ export function silhouetteHtml(silhouetteId, isDuo, customSil, silhouetteColor, 
   const resolvedUrl = new URL(silEntry.file, import.meta.url).href;
   const filterId = nextSilhouetteFilterId("cl-sil-f");
   const matrix = buildShadeTintMatrix(effColor);
+  const isRowShear = silhouetteGlitch === "row";
+  const isRowShearHeavy = silhouetteGlitch === "rw2";
+  const barUri = BAR_DISPLACEMENT_URIS[silhouetteGlitch] || null;
+  const barScaleValues =
+    silhouetteGlitch === "hb2"
+      ? "0;30;0;-36;0;0"
+      : silhouetteGlitch === "hb4"
+      ? "0;28;0;-32;0;0"
+      : "0;24;0;-28;0;0";
+  const filterBody = isRowShear
+    ? `
+      <feColorMatrix type="matrix" data-cl-sil-matrix="1" values="${matrix}" result="tinted" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.002 0.34" numOctaves="2" seed="3" result="tearNoise">
+        <animate attributeName="seed" values="3;9;15;4;11;3" dur="1.4s" repeatCount="indefinite" calcMode="discrete" />
+      </feTurbulence>
+      <feColorMatrix in="tearNoise" type="matrix" values="1 0 0 0 0  0 0 0 0 0.5  0 0 0 0 0  0 0 0 0 1" result="horizNoise" />
+      <feDisplacementMap in="tinted" in2="horizNoise" scale="10" xChannelSelector="R" yChannelSelector="G">
+        <animate attributeName="scale" values="0;0;16;10;22;7;0" keyTimes="0;0.45;0.55;0.68;0.78;0.9;1" dur="1.6s" repeatCount="indefinite" calcMode="discrete" />
+      </feDisplacementMap>
+    `
+    : isRowShearHeavy
+    ? `
+      <feColorMatrix type="matrix" data-cl-sil-matrix="1" values="${matrix}" result="tinted" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.002 0.30" numOctaves="2" seed="5" result="tearNoise">
+        <animate attributeName="seed" values="5;5;12;19;5" keyTimes="0;0.82;0.833;0.917;1" dur="3.6s" repeatCount="indefinite" calcMode="discrete" />
+      </feTurbulence>
+      <feColorMatrix in="tearNoise" type="matrix" values="1 0 0 0 0  0 0 0 0 0.5  0 0 0 0 0  0 0 0 0 1" result="horizNoise" />
+      <feDisplacementMap in="tinted" in2="horizNoise" scale="0" xChannelSelector="R" yChannelSelector="G">
+        <animate attributeName="scale" values="0;28;0;34;0;0" keyTimes="0;0.833;0.875;0.917;0.96;1" dur="3.6s" repeatCount="indefinite" calcMode="discrete" />
+      </feDisplacementMap>
+    `
+    : barUri
+    ? `
+      <feColorMatrix type="matrix" data-cl-sil-matrix="1" values="${matrix}" result="tinted" />
+      <feImage href="${barUri}" x="0" y="0" width="100" height="100" preserveAspectRatio="none" result="barMap" />
+      <feDisplacementMap in="tinted" in2="barMap" scale="0" xChannelSelector="R" yChannelSelector="G">
+        <animate attributeName="scale" values="${barScaleValues}" keyTimes="0;0.833;0.875;0.917;0.96;1" dur="3.6s" repeatCount="indefinite" calcMode="discrete" />
+      </feDisplacementMap>
+    `
+    : `<feColorMatrix type="matrix" data-cl-sil-matrix="1" values="${matrix}" />`;
   const cls = [
     "cl-silhouette-raster",
     silEntry.pixelated ? "cl-sil-pixel" : "",
+    glitchCls,
     extraClass,
   ].filter(Boolean).join(" ");
 
   return `
     <svg class="${cls}" viewBox="0 0 100 100" role="img" aria-label="${esc(silEntry.label)}" data-sil-id="${esc(silEntry.id)}">
       <defs>
-        <filter id="${filterId}" color-interpolation-filters="sRGB">
-          <feColorMatrix type="matrix" data-cl-sil-matrix="1" values="${matrix}" />
+        <filter id="${filterId}" x="-35%" y="0%" width="170%" height="100%" color-interpolation-filters="sRGB">
+          ${filterBody}
         </filter>
       </defs>
       <image href="${esc(resolvedUrl)}" width="100" height="100" preserveAspectRatio="xMidYMax meet" filter="url(#${filterId})" />
@@ -992,6 +1144,9 @@ export function encodeDesignCode(opts) {
   if (opts.borderGradient) {
     tokens.push("bgr:1");
   }
+  if (opts.silhouetteGlitch && opts.silhouetteGlitch !== "non") {
+    tokens.push(`sg:${opts.silhouetteGlitch}`);
+  }
   return tokens.join("|");
 }
 
@@ -1061,6 +1216,10 @@ export function decodeDesignCode(raw) {
   if (!nfgRes.ok) return nfgRes;
   const tcRes = parseOptColor(kv.tc, "Topper color tc:");
   if (!tcRes.ok) return tcRes;
+  const sgVal = kv.sg !== undefined ? kv.sg : "non";
+  if (!VALID_SETS.sg.has(sgVal)) {
+    return { ok: false, error: `Unknown sg value "${sgVal}"` };
+  }
 
   let topperTitle = "";
   if (kv.tt !== undefined) {
@@ -1090,6 +1249,7 @@ export function decodeDesignCode(raw) {
       effect: kv.fx,
       silhouette: kv.si,
       silhouetteColor: scRes.value,
+      silhouetteGlitch: sgVal,
       colorPreset: "custom",
       colors,
       borderGradient: kv.bgr === "1",
@@ -1180,6 +1340,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
     effect = "non",
     silhouette = "m01",
     silhouetteColor = "auto",
+    silhouetteGlitch = "non",
     colors = COLOR_PRESETS[0].colors,
     customSilhouette = null,
     elements = {
@@ -1252,7 +1413,7 @@ export function renderCardHtml(card, opts, compactOrCfg = false, interactiveLega
           </div>
 
           <div class="cl-silhouette-box ${selCls("silhouette")}" ${zoneAttr("silhouette")}>
-            ${elements.silhouette ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text) : `<span class="muted">No Silhouette</span>`}
+            ${elements.silhouette ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "", silhouetteGlitch) : `<span class="muted">No Silhouette</span>`}
             ${
               elements.waterAccent
                 ? `<svg class="cl-water-accent" viewBox="0 0 200 22" preserveAspectRatio="none"><path d="M0,10 Q25,2 50,10 T100,10 T150,10 T200,10 L200,22 L0,22 Z" fill="currentColor"/></svg>`
@@ -1315,6 +1476,7 @@ export function renderClashCardHtml(card, opts, {
     effect = "non",
     silhouette = "m01",
     silhouetteColor = "auto",
+    silhouetteGlitch = "non",
     colors = COLOR_PRESETS[0].colors,
     customSilhouette = null,
     elements = { silhouette: true, captain: false },
@@ -1361,7 +1523,7 @@ export function renderClashCardHtml(card, opts, {
           ${renderFrameSvg(pts, frame, Boolean(opts?.borderGradient))}
           ${topperSvg(topper, card.tier, topperTitle)}
           <div class="bm-clash-sil">
-            ${elements.silhouette !== false ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text) : ""}
+            ${elements.silhouette !== false ? silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "", opts?.silhouetteGlitch || "non") : ""}
           </div>
           <div class="${bannerCls}">
             <div class="cl-card-name" title="${esc(card.name)}">${esc(card.name)}</div>
@@ -1445,7 +1607,7 @@ export function renderMiniCardTopHtml(card, opts, {
             <span class="bm-mini-pips" data-dot-color="${esc(dotColor)}" title="Chem ${tierCount}/3 (+${Math.round(chemPct * 100)}%)">${pipsHtml}</span>
           </div>
           <div class="bm-mini-sil">
-            ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg")}
+            ${silhouetteHtml(silhouette, card.isDuo, customSilhouette, silhouetteColor, colors?.text, "bm-mini-sil-svg", opts?.silhouetteGlitch || "non")}
           </div>
           <div class="bm-mini-name ${fullName ? "bm-mini-name-full" : ""}">${esc(displayName)}</div>
         </div>

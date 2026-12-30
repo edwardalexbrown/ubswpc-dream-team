@@ -21,7 +21,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Reveals the active round's exact raw stat on your own remaining hand for 1 round.",
+      "Reveal the active stat for your held cards for 1 round.",
   }),
   Object.freeze({
     id: "score_sheet",
@@ -30,7 +30,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "all",
     requiresTarget: false,
     description:
-      "Reveals the opponent's remaining card names and tiers (no stats) for 1 round; usable before or after picking category.",
+      "Reveal opponent's remaining card names and tiers for 1 round.",
   }),
   Object.freeze({
     id: "vuvuzela",
@@ -39,7 +39,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Sets the opponent's chemistry boost to 0% for this clash.",
+      "Set opponent's Chemistry boost to 0 for 1 round.",
   }),
   Object.freeze({
     id: "timeout",
@@ -48,7 +48,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Opponent's locked card stays locked face-down; scraps their chosen category; deals a fresh cross-bucket 1-of-2 pair excluding the scrapped category; user picks the new category and locks their card. No counter-veto.",
+      "Choose a new category after opponent has locked their category and card.",
   }),
   Object.freeze({
     id: "vk",
@@ -57,7 +57,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "50/50 coin flip on user's post-chemistry Battle Score (×2 or ÷2, respecting effective win direction, signed goalDiffPerGame, and 100% cap on winRate/awayWinRate; 0 stays 0).",
+      "Equal chance of doubling or halving stat for 1 round.",
   }),
   Object.freeze({
     id: "bomb_squad",
@@ -66,7 +66,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "all",
     requiresTarget: true,
     description:
-      "Requires ≥1 lost played card. Swaps 1 card from a lost round back into a chosen slot in your remaining hand (updates straight-row chemistry & Talisman aura immediately; match-only).",
+      "Swap 1 card from a lost round into a chosen hand slot.",
   }),
   Object.freeze({
     id: "reverse_social",
@@ -75,7 +75,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Visible before opponent locks. Flips the active stat's win direction (higher ↔ lower). null (N/A) wins against any numeric value (and ties another null); 0 already beats >0 when flipped to lower. Chemistry boosts toward the flipped winning direction.",
+      "Change direction of winning stat for chosen category.",
   }),
   Object.freeze({
     id: "one_five_team",
@@ -84,7 +84,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "all",
     requiresTarget: true,
     description:
-      "Replaces 1 chosen card in your hand with a fresh 1-of-2 blind draft from the club pool (no duplicate playerId) in that exact slot.",
+      "Replace 1 chosen card in hand with a 1-of-2.",
   }),
   Object.freeze({
     id: "one_team_one_dream",
@@ -93,7 +93,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Replaces your played card's raw stat with the arithmetic mean of the rest of your full match deck (all other cards in hand + discard, excluding nulls) before chemistry applies; played card is still discarded on decisive rounds.",
+      "Set played card's stat to the mean of all other cards in deck.",
   }),
   Object.freeze({
     id: "exchange_student",
@@ -102,7 +102,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "all",
     requiresTarget: true,
     description:
-      "Swaps one of your edge cards (first or last slot in hand) with 1 random card from the opponent's remaining hand into each other's exact row slot.",
+      "Swap 1 card in hand with opponent's card in the same slot.",
   }),
   Object.freeze({
     id: "double_pit",
@@ -111,7 +111,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: true,
     description:
-      "Requires ≥2 cards in hand. Play and discard a card while borrowing an adjacent neighbour's raw stat for the clash (neighbour stays in hand; chemistry uses the played card's slot).",
+      "Played card uses stat from left adjacent card in hand.",
   }),
   Object.freeze({
     id: "mirror_blocking",
@@ -120,7 +120,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Copies the opponent's played card's raw stat for this clash, deciding the round by chemistry (+ VK if played).",
+      "Copy opponent's played raw stat this round.",
   }),
   Object.freeze({
     id: "empty_vessel",
@@ -129,7 +129,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Hides the exact stat name from the opponent until reveal; opponent only sees the bucket (Attack or Defence).",
+      "Hide exact stat name until reveal. Opponent sees only Attack or Defence.",
   }),
   Object.freeze({
     id: "chairman",
@@ -138,7 +138,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "all",
     requiresTarget: true,
     description:
-      "Designates 1 card in your hand as a temporary Talisman for the rest of the match (+1 chemistry to every teammate in hand sharing ≥1 Career season until played).",
+      "Turn 1 card in hand into a Talisman for this match.",
   }),
   Object.freeze({
     id: "game_of_questions",
@@ -147,7 +147,7 @@ export const POWERUP_CATALOG = Object.freeze([
     categoryPhase: "after_category",
     requiresTarget: false,
     description:
-      "Reveals the exact active Battle Score (and chemistry tier) of the opponent's locked face-down card before you pick yours.",
+      "Reveal exact score and Chemistry of opponent's locked card.",
   }),
 ]);
 
@@ -442,18 +442,19 @@ export function canActivatePowerUp(state, player, powerUpId, payload = {}, cards
       if (ownHand.length < 2) {
         return { ok: false, reason: "Double Pit requires at least 2 cards in hand" };
       }
-      if (opts.playedCardId !== undefined && !ownHand.includes(opts.playedCardId)) {
-        return { ok: false, reason: `Played card ${opts.playedCardId} is not in hand` };
-      }
-      if (opts.donorCardId !== undefined && !ownHand.includes(opts.donorCardId)) {
-        return { ok: false, reason: `Donor card ${opts.donorCardId} is not in hand` };
-      }
-      if (opts.playedCardId !== undefined && opts.donorCardId !== undefined) {
+      if (opts.playedCardId !== undefined) {
         const pIdx = ownHand.indexOf(opts.playedCardId);
-        const dIdx = ownHand.indexOf(opts.donorCardId);
-        if (Math.abs(pIdx - dIdx) !== 1) {
-          return { ok: false, reason: "Double Pit donor must be immediately adjacent to the played card" };
+        if (pIdx < 0) {
+          return { ok: false, reason: `Played card ${opts.playedCardId} is not in hand` };
         }
+        if (pIdx < 1) {
+          return { ok: false, reason: "Double Pit requires a card to the left of the played card" };
+        }
+        if (opts.donorCardId !== undefined && ownHand[pIdx - 1] !== opts.donorCardId) {
+          return { ok: false, reason: "Double Pit donor must be the left adjacent card" };
+        }
+      } else if (opts.donorCardId !== undefined && !ownHand.includes(opts.donorCardId)) {
+        return { ok: false, reason: `Donor card ${opts.donorCardId} is not in hand` };
       }
       return { ok: true, reason: null };
     }
@@ -464,14 +465,25 @@ export function canActivatePowerUp(state, player, powerUpId, payload = {}, cards
       if (ownHand.length < 1 || oppHand.length < 1) {
         return { ok: false, reason: "Both players must have cards in hand" };
       }
-      if (opts.edge !== undefined && opts.edge !== "first" && opts.edge !== "last") {
-        return { ok: false, reason: 'Exchange Student edge must be "first" or "last"' };
-      }
-      if (opts.targetCardId !== undefined) {
-        const idx = ownHand.indexOf(opts.targetCardId);
-        if (idx !== 0 && idx !== ownHand.length - 1) {
-          return { ok: false, reason: "Exchange Student can only swap an edge card (first or last slot)" };
+      let targetIdx = null;
+      if (opts.slotIndex !== undefined) {
+        if (!Number.isInteger(opts.slotIndex) || opts.slotIndex < 0 || opts.slotIndex >= ownHand.length) {
+          return { ok: false, reason: "Exchange Student slotIndex is out of range" };
         }
+        targetIdx = opts.slotIndex;
+      } else if (opts.targetCardId !== undefined) {
+        targetIdx = ownHand.indexOf(opts.targetCardId);
+        if (targetIdx < 0) {
+          return { ok: false, reason: `Card ${opts.targetCardId} is not in hand` };
+        }
+      } else if (opts.edge !== undefined) {
+        if (opts.edge !== "first" && opts.edge !== "last") {
+          return { ok: false, reason: 'Exchange Student edge must be "first" or "last"' };
+        }
+        targetIdx = opts.edge === "last" ? ownHand.length - 1 : 0;
+      }
+      if (targetIdx !== null && targetIdx >= oppHand.length) {
+        return { ok: false, reason: "Opponent does not have an equivalent slot to swap" };
       }
       return { ok: true, reason: null };
     }
@@ -647,13 +659,9 @@ function scoreDraftPowerUpOffer(powerUpId, ownHand, statMeta, allCards, chemistr
   const maxChemTier = evalChem.cards.reduce((m, c) => Math.max(m, c?.tier || 0), 0);
   const cardAvgs = ownHand.map((c) => computeAvgCardPercentile(c, statMeta, allCards));
   const weakestCard = cardAvgs.length > 0 ? Math.min(...cardAvgs) : 0.5;
-  const edgeWeakest =
-    ownHand.length >= 2
-      ? Math.min(
-          ownHand[0].isCaptainCard ? 1 : cardAvgs[0],
-          ownHand[ownHand.length - 1].isCaptainCard ? 1 : cardAvgs[ownHand.length - 1]
-        )
-      : weakestCard;
+  const weakestNonCap = ownHand
+    .map((c, idx) => (c.isCaptainCard ? 1 : cardAvgs[idx]))
+    .reduce((m, v) => Math.min(m, v), 1);
 
   switch (powerUpId) {
     case "chairman": {
@@ -675,20 +683,20 @@ function scoreDraftPowerUpOffer(powerUpId, ownHand, statMeta, allCards, chemistr
     case "one_five_team":
       return weakestCard < 0.28 ? 0.82 : weakestCard < 0.38 ? 0.68 : 0.48;
     case "exchange_student":
-      return edgeWeakest < 0.28 ? 0.76 : edgeWeakest < 0.4 ? 0.6 : 0.42;
+      return weakestNonCap < 0.28 ? 0.78 : weakestNonCap < 0.4 ? 0.62 : 0.44;
     case "double_pit": {
       const statKeys = Object.keys(statMeta || {});
-      let maxSpread = 0;
+      let maxGain = 0;
       for (const key of statKeys) {
         const dir = statMeta[key]?.direction || "higher";
-        for (let i = 0; i < ownHand.length - 1; i += 1) {
-          const p0 = computePoolPercentile(ownHand[i]?.stats?.[key], key, allCards, dir);
-          const p1 = computePoolPercentile(ownHand[i + 1]?.stats?.[key], key, allCards, dir);
-          const spread = Math.abs(p0 - p1);
-          if (spread > maxSpread) maxSpread = spread;
+        for (let i = 1; i < ownHand.length; i += 1) {
+          const pLeft = computePoolPercentile(ownHand[i - 1]?.stats?.[key], key, allCards, dir);
+          const pSelf = computePoolPercentile(ownHand[i]?.stats?.[key], key, allCards, dir);
+          const gain = pLeft - pSelf;
+          if (gain > maxGain) maxGain = gain;
         }
       }
-      return maxSpread >= 0.55 ? 0.76 : 0.6;
+      return maxGain >= 0.45 ? 0.74 : 0.56;
     }
     case "reverse_social": {
       const statKeys = Object.keys(statMeta || {});
@@ -920,47 +928,45 @@ export function chooseAiPowerUpDecision(state, aiSide, cardsData, chemistry) {
     }
   }
 
-  // 7. Double Pit: borrow adjacent neighbour's stronger raw stat onto a better chemistry/weaker card
+  // 7. Double Pit: borrow left adjacent card's stronger raw stat onto a better chemistry/weaker card
   if (has("double_pit") && visibleCategory && ownHand.length >= 2 && currentEval) {
     let bestPair = null;
     let bestGain = 0;
     const effDir = currentEval.effDir;
-    for (let i = 0; i < ownHand.length; i += 1) {
+    for (let i = 1; i < ownHand.length; i += 1) {
       const playedCard = ownHand[i];
       const playedChem = ownEvalChem.cards[i];
-      const neighbors = [i - 1, i + 1].filter((n) => n >= 0 && n < ownHand.length);
-      for (const j of neighbors) {
-        const donorCard = ownHand[j];
-        const borrowedScore = computeBattleScore(
-          donorCard?.stats?.[visibleCategory],
-          visibleCategory,
-          statMeta,
-          playedChem?.pct || 0,
-          sideCfg,
-          { effectiveDirection: effDir }
-        ).battleScore;
-        const borrowedPct =
-          borrowedScore === null || borrowedScore === undefined || Number.isNaN(borrowedScore)
-            ? isReverse
-              ? 0.98
-              : -0.15
-            : computePoolPercentile(borrowedScore, visibleCategory, allCards, effDir);
-        const gain = borrowedPct - bestPct;
-        const preservesBetterCard = j === currentEval.bestIdx && i !== currentEval.bestIdx && borrowedPct >= bestPct - 0.02;
-        if (gain >= 0.08 && gain > bestGain) {
-          bestGain = gain;
-          bestPair = { playedCardId: playedCard.id, donorCardId: donorCard.id };
-        } else if (!bestPair && preservesBetterCard) {
-          bestPair = { playedCardId: playedCard.id, donorCardId: donorCard.id };
-          bestGain = 0.01;
-        }
+      const j = i - 1;
+      const donorCard = ownHand[j];
+      const borrowedScore = computeBattleScore(
+        donorCard?.stats?.[visibleCategory],
+        visibleCategory,
+        statMeta,
+        playedChem?.pct || 0,
+        sideCfg,
+        { effectiveDirection: effDir }
+      ).battleScore;
+      const borrowedPct =
+        borrowedScore === null || borrowedScore === undefined || Number.isNaN(borrowedScore)
+          ? isReverse
+            ? 0.98
+            : -0.15
+          : computePoolPercentile(borrowedScore, visibleCategory, allCards, effDir);
+      const gain = borrowedPct - bestPct;
+      const preservesBetterCard = j === currentEval.bestIdx && borrowedPct >= bestPct - 0.02;
+      if (gain >= 0.08 && gain > bestGain) {
+        bestGain = gain;
+        bestPair = { playedCardId: playedCard.id, donorCardId: donorCard.id };
+      } else if (!bestPair && preservesBetterCard) {
+        bestPair = { playedCardId: playedCard.id, donorCardId: donorCard.id };
+        bestGain = 0.01;
       }
     }
     if (bestPair && (bestGain >= 0.08 || (isLateMatch && bestGain > 0))) {
       return {
         powerUpId: "double_pit",
         payload: bestPair,
-        reason: "Borrow adjacent neighbour stat while preserving hand",
+        reason: "Borrow left adjacent card stat while preserving hand",
       };
     }
   }
@@ -1023,23 +1029,23 @@ export function chooseAiPowerUpDecision(state, aiSide, cardsData, chemistry) {
     }
   }
 
-  // 11. Exchange Student: swap a very weak edge card (< 0.28) on own pick
+  // 11. Exchange Student: swap a very weak card (< 0.28) into opponent's equivalent slot on own pick
   if (has("exchange_student") && ownHand.length >= 1 && !oppLocked) {
-    const first = ownHand[0];
-    const last = ownHand[ownHand.length - 1];
-    const firstAvg = computeAvgCardPercentile(first, statMeta, allCards);
-    const lastAvg = computeAvgCardPercentile(last, statMeta, allCards);
-    const candidate =
-      !first.isCaptainCard && (firstAvg <= lastAvg || last.isCaptainCard)
-        ? { edge: "first", avg: firstAvg }
-        : !last.isCaptainCard
-          ? { edge: "last", avg: lastAvg }
-          : null;
+    const oppHandLen = (aiSide === "A" ? state.handB || [] : state.handA || []).length;
+    const candidate = ownHand
+      .map((c, idx) => ({
+        id: c.id,
+        idx,
+        avg: computeAvgCardPercentile(c, statMeta, allCards),
+        isCap: Boolean(c.isCaptainCard),
+      }))
+      .filter((x) => !x.isCap && x.idx < oppHandLen)
+      .sort((a, b) => a.avg - b.avg)[0];
     if (candidate && candidate.avg < 0.28) {
       return {
         powerUpId: "exchange_student",
-        payload: { edge: candidate.edge },
-        reason: "Trade weak edge card via Exchange Student",
+        payload: { targetCardId: candidate.id, slotIndex: candidate.idx },
+        reason: "Trade weak slot card via Exchange Student",
       };
     }
   }

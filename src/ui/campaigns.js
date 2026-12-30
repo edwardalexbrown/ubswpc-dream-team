@@ -7,6 +7,8 @@ import {
   getPowerUpDef,
   canActivatePowerUp,
   shiftDayKey,
+  sortMatchSquadForBlackboard,
+  formatBlackboardSquadLine,
   getDailyChallengePreview,
   startDailyChallenge,
   pickDailyDraftCard,
@@ -70,6 +72,8 @@ import {
 import {
   hasPendingMobileResult,
   clearMobileScopeState,
+  markMobilePhaseTransition,
+  isMobilePhaseGuarded,
   getMobileViewportPreset,
   setMobileViewportPreset,
   applyLockedPowerUp,
@@ -1155,6 +1159,50 @@ function renderRetroCalendarPhone(run, viewportPreset, actionMode) {
   `;
 }
 
+function renderRetroMatchBlackboardPhone(run, viewportPreset) {
+  const [vw, vh] = String(viewportPreset || "390x780").split("x");
+  const fx = run?.ladder?.[run.matchIndex];
+  const squad = sortMatchSquadForBlackboard(fx?.squad || []);
+  const hasPureGk = squad.some((e) => Boolean(e?.isPureGk));
+  const oppLabel = fx?.oppClub || fx?.opponent || "Opponent";
+  const resultText = fx ? `Bristol ${fx.bristolScore} - ${fx.oppScore} ${oppLabel}` : "Match Sheet";
+  const metaParts = [];
+  if (fx?.season === "EUSA 2023") {
+    metaParts.push("EUSA 2023");
+  } else if (fx?.season) {
+    metaParts.push(`${fx.season} ${fx.teamLabel || ""}`.trim());
+  }
+  if (fx?.isCup) metaParts.push("Cup");
+  const subText = metaParts.join(" · ");
+
+  const rowsHtml = squad.length > 0
+    ? [
+        ...squad.map((entry) => {
+          const isLeadGk = hasPureGk ? Boolean(entry?.isPureGk) : Boolean(entry?.isGk);
+          return `<div class="ca-ms-row${isLeadGk ? " ca-ms-row-gk" : ""}">${esc(formatBlackboardSquadLine(entry, { isLeadGk }))}</div>`;
+        }),
+        ...(fx?.hasScorers === false
+          ? [`<div class="ca-ms-row ca-ms-row-note">(Scorers not recorded)</div>`]
+          : []),
+      ].join("")
+    : `<div class="ca-ms-row ca-ms-row-empty">No squad sheet recorded</div>`;
+
+  return `
+    <div class="bm-stage-wrap">
+      <div class="bm-phone ca-phone-calendar" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+        <div class="ca-ms-hdr">
+          <div class="ca-ms-result">${esc(resultText)}</div>
+          ${subText ? `<div class="ca-ms-sub">${esc(subText)}</div>` : ""}
+        </div>
+        <div class="ca-ms-list">${rowsHtml}</div>
+        <div class="ca-cal-footer">
+          <button type="button" id="btnCampABlackboardContinue" class="ca-retro-btn ca-cal-action-btn">CONTINUE</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderRetroPostWinSpinPhone(run, ctx) {
   preloadCardSilhouettes();
   const cs = ctx.campaignState;
@@ -1460,6 +1508,7 @@ export function renderCampaignATab(container, ctx) {
       cs.postWinSwapSelectedIdA = null;
       cs.shopPickModeA = null;
       cs.socialDismissedMatchA = false;
+      cs.preMatchBlackboardA = false;
       cs.runA = createCampaignARun({
         pool: cs.poolA,
         cardsData: ctx.cardsData,
@@ -1585,6 +1634,8 @@ export function renderCampaignATab(container, ctx) {
         </div>
       `;
     }
+  } else if (run.phase === "pre_match" && cs.preMatchBlackboardA) {
+    bodyHtml = renderRetroMatchBlackboardPhone(run, getMobileViewportPreset());
   } else if (run.phase === "pre_match" && styled) {
     bodyHtml = renderRetroCalendarPhone(run, getMobileViewportPreset(), "play");
   } else if (run.phase === "pre_match") {
@@ -2023,7 +2074,8 @@ export function renderCampaignATab(container, ctx) {
       : "";
 
   const isRetroCalendarView =
-    styled && (run.phase === "pre_match" || (run.phase === "training" && cs.trainingCalendarGateA));
+    (run.phase === "pre_match" && cs.preMatchBlackboardA) ||
+    (styled && (run.phase === "pre_match" || (run.phase === "training" && cs.trainingCalendarGateA)));
   container.innerHTML = setupHtml + (isRetroCalendarView ? "" : statusBarHtml + squadDrawerHtml) + (styled ? "" : socialNotice) + bodyHtml;
 
   if (showMatchA) {
@@ -2093,6 +2145,7 @@ export function renderCampaignATab(container, ctx) {
     cs.postWinSwapSelectedIdA = null;
     cs.shopPickModeA = null;
     cs.socialDismissedMatchA = false;
+    cs.preMatchBlackboardA = false;
     cs.runA = createCampaignARun({
       pool: cs.poolA,
       cardsData: ctx.cardsData,
@@ -2104,6 +2157,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampAReturnMenu")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
+    cs.preMatchBlackboardA = false;
     if (ctx.fullscreenPlay) {
       window.location.href = "../../index.html";
       return;
@@ -2122,6 +2176,7 @@ export function renderCampaignATab(container, ctx) {
   });
   document.getElementById("btnCampASkipMatch")?.addEventListener("click", () => {
     clearMobileScopeState("campaign-a");
+    cs.preMatchBlackboardA = false;
     const prevWins = cs.runA.wins;
     cs.runA = devAutoWinCampaignAMatch(cs.runA, ctx.cardsData, chemistryData);
     if (cs.runA.wins > prevWins && cs.runA.lastRewardDelta) {
@@ -2150,7 +2205,13 @@ export function renderCampaignATab(container, ctx) {
     }
   });
   document.getElementById("btnCampAPlayMatch")?.addEventListener("click", () => {
+    cs.preMatchBlackboardA = true;
+    ctx.onRender();
+  });
+  document.getElementById("btnCampABlackboardContinue")?.addEventListener("click", () => {
+    cs.preMatchBlackboardA = false;
     clearMobileScopeState("campaign-a");
+    markMobilePhaseTransition(250);
     cs.socialDismissedMatchA = false;
     cs.runA = startCampaignAMatch(cs.runA, ctx.cardsData, chemistryData);
     const lockedId = setup.lockedPowerUpA || getLockedPowerUpA();
@@ -2204,11 +2265,13 @@ export function renderCampaignATab(container, ctx) {
   });
 
   document.getElementById("btnCampAPostWinSpin")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     cs.runA = spinCampaignAPostWinRoster(cs.runA, ctx.cardsData);
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
   document.getElementById("btnCampAPostWinSpinRetro")?.addEventListener("click", () => {
-    if (cs.postWinSpinAnimatingA) return;
+    if (isMobilePhaseGuarded() || cs.postWinSpinAnimatingA) return;
     cs.postWinSpinAnimatingA = true;
     cs.postWinSwapSelectedIdA = null;
     ctx.onRender();
@@ -2216,15 +2279,18 @@ export function renderCampaignATab(container, ctx) {
       cs.postWinSpinAnimatingA = false;
       if (cs.runA?.phase === "post_match" && cs.runA?.pendingPostWinSpin?.status === "ready") {
         cs.runA = spinCampaignAPostWinRoster(cs.runA, ctx.cardsData);
+        markMobilePhaseTransition(250);
       }
       ctx.onRender();
     }, 750);
   });
   document.getElementById("btnCampAPostWinSkipDirect")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     clearMobileScopeState("campaign-a");
     cs.postWinSwapSelectedIdA = null;
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
     if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
   container.querySelectorAll("[data-spin-slot]").forEach((btn) => {
@@ -2235,38 +2301,47 @@ export function renderCampaignATab(container, ctx) {
     });
   });
   document.getElementById("btnCampAPostWinSwapRetro")?.addEventListener("click", () => {
-    if (!cs.postWinSwapSelectedIdA) return;
+    if (isMobilePhaseGuarded() || !cs.postWinSwapSelectedIdA) return;
     clearMobileScopeState("campaign-a");
     cs.runA = resolveCampaignAPostWinSpin(cs.runA, { replaceCardId: cs.postWinSwapSelectedIdA });
     cs.postWinSwapSelectedIdA = null;
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
     if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
   document.getElementById("btnCampAPostWinSkipRetro")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     clearMobileScopeState("campaign-a");
     cs.runA = resolveCampaignAPostWinSpin(cs.runA, { skip: true });
     cs.postWinSwapSelectedIdA = null;
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
     if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
   document.getElementById("btnCampAPostWinSwap")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     const replaceCardId = document.getElementById("campAPostWinReplace")?.value;
     if (replaceCardId) {
       cs.runA = resolveCampaignAPostWinSpin(cs.runA, { replaceCardId });
+      markMobilePhaseTransition(250);
       ctx.onRender();
     }
   });
   document.getElementById("btnCampAPostWinSkip")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     cs.runA = resolveCampaignAPostWinSpin(cs.runA, { skip: true });
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
 
   document.getElementById("btnCampANextNode")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     clearMobileScopeState("campaign-a");
     cs.runA = advanceCampaignAFromPostMatch(cs.runA);
     if (cs.runA.phase === "training") cs.trainingCalendarGateA = true;
+    markMobilePhaseTransition(250);
     ctx.onRender();
   });
 

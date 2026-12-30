@@ -1137,11 +1137,11 @@ function bindPlayEvents() {
         const m = appState.matchState;
         let payload = {};
         if (pid === "double_pit") {
-          payload = { playedCardId: m.handA[0], donorCardId: m.handA[1] };
+          payload = { playedCardId: m.handA[1], donorCardId: m.handA[0] };
         }
         let next = activatePowerUp(m, "A", pid, payload, appState.cardsData, appState.chemistryData);
         if (pid === "double_pit") {
-          next = playCard(next, "A", m.handA[0], appState.cardsData, appState.chemistryData);
+          next = playCard(next, "A", m.handA[1], appState.cardsData, appState.chemistryData);
           next = advanceAiIfNeeded(next);
         }
         appState.matchState = next;
@@ -1691,9 +1691,12 @@ async function init() {
     document.getElementById("datasetStatus").textContent =
       `Loaded ${appState.cardsData.cards.length} cards (${appState.cardsData.meta.eligiblePlayers} players) · ${appState.chemistryData.meta.totalPairs} chemistry pairs`;
     const requestedTab = params.get("tab");
-    if (isFullscreenPlay && requestedTab === "campaign-a") {
+    const requestedMode = params.get("mode");
+    const isCampaignAFullscreen = isFullscreenPlay && (requestedTab === "campaign-a" || requestedMode === "campaign-a");
+    if (isCampaignAFullscreen) {
       appState.activeTab = "campaign-a";
-      if (params.get("autostart") === "1") {
+      const shouldAutoStart = params.get("autostart") === "1" || (requestedMode === "campaign-a" && !appState.campaignState.runA);
+      if (shouldAutoStart) {
         const p = params.get("pool");
         const pool = ["Mixed", "Open", "Female"].includes(p) ? p : "Mixed";
         const seed = String(Math.floor(Math.random() * 1e9));

@@ -22,6 +22,8 @@ TIER_ORDER = (
     "Hattrick Hero",
     "Iron Man",
     "Fresher",
+    "Anchor",
+    "Wall",
 )
 
 

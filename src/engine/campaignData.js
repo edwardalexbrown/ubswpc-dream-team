@@ -34,6 +34,46 @@ export function formatMatchFixtureSubtitle(m) {
   return parts.join(" · ");
 }
 
+function getSurnameSortToken(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1].toLowerCase() : "";
+}
+
+/**
+ * Sort a historic match-sheet squad with the goalkeeper first (pure GK preferred,
+ * else hybrid GK), followed by captain(s), then the rest of the squad in alphabetical surname order.
+ */
+export function sortMatchSquadForBlackboard(squad) {
+  if (!Array.isArray(squad)) return [];
+  const hasPureGk = squad.some((e) => Boolean(e?.isPureGk));
+  const rankOf = (e) => {
+    const isLeadGk = hasPureGk ? Boolean(e?.isPureGk) : Boolean(e?.isGk);
+    if (isLeadGk) return 0;
+    if (e?.isCaptain) return 1;
+    return 2;
+  };
+  return [...squad].sort((a, b) => {
+    const ra = rankOf(a);
+    const rb = rankOf(b);
+    if (ra !== rb) return ra - rb;
+    const surCmp = getSurnameSortToken(a?.name).localeCompare(getSurnameSortToken(b?.name));
+    if (surCmp !== 0) return surCmp;
+    return String(a?.name || "").localeCompare(String(b?.name || ""));
+  });
+}
+
+/**
+ * Format a single blackboard squad line, e.g. "Edward Brown (c) x2" or "Sacha Sebbagh (gk)".
+ */
+export function formatBlackboardSquadLine(entry, opts = {}) {
+  if (!entry) return "";
+  const name = String(entry.name || "").trim();
+  const gk = opts.isLeadGk ? " (gk)" : "";
+  const cap = entry.isCaptain ? " (c)" : "";
+  const goals = Number(entry.goals) > 0 ? ` x${Number(entry.goals)}` : "";
+  return `${name}${gk}${cap}${goals}`;
+}
+
 /**
  * Compute team aggregate stats, live hand chemistry average, and difficulty rating (0-100)
  * for pre-match Scouting Forecast and post-match squad comparison.
@@ -371,6 +411,8 @@ export function buildHistoricLadder({
       preferredTiers,
       deckIds: picked.deckIds,
       rosterPlayerIds: [...(m.playerIds || [])],
+      hasScorers: Boolean(m.hasScorers),
+      squad: sortMatchSquadForBlackboard(m.squad || []),
       forecast,
     });
   }
@@ -548,6 +590,8 @@ export function getDailyFeaturedSquad(dayKey, cardsData, chemistryData, rawConfi
     deckSize,
     aiDifficulty,
     deckIds: picked.deckIds,
+    hasScorers: Boolean(match.hasScorers),
+    squad: sortMatchSquadForBlackboard(match.squad || []),
     seed,
     forecast: computeSquadForecast(picked.deckIds, cardsData, chemistryData, config),
   };

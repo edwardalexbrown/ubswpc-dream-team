@@ -139,7 +139,7 @@
 - **Win-Rate / Unbeaten Run:** **Ben Naish** — 37.5% win rate (8 apps, GD -6.25/g) *(also strong in: 22-23 1st)*
 - **GK / Defensive Wall:** **Simon Halstead** — 12.12 conceded/g, cleanest 4 (8 apps)
 - **Outfield Stopper:** **Botond Marosi** — 12.12 team conceded/g, cleanest 4 (8 apps)
-- *Separate Captain Card (does NOT count toward the 2):* Ben Naish (37.5% W)
+- *Separate Captain Card (does NOT count toward the 2):* Ben Naish (58.8% W)
 
 ## Section B — 1s Cup Slots (8 Completed Seasons = 8 Slots)
 

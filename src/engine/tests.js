@@ -57,6 +57,8 @@ import {
   DAILY_POOL_SIZE,
   getDailyMatchPool,
   getDailyFeaturedSquad,
+  sortMatchSquadForBlackboard,
+  formatBlackboardSquadLine,
   shiftDayKey,
   computeSquadForecast,
   POOL_TRAINING_DAYS,
@@ -463,10 +465,23 @@ export function runEngineTests(cardsData, chemistryData) {
       const negGd = computeBattleScore(-10.0, "goalDiffPerGame", statMeta, 0.1, DEFAULT_CONFIG);
       assertClose(negGd.battleScore, -9.0, "Negative GD +10% of |base| -> -9.0");
 
-      const cappedWr = computeBattleScore(95.0, "winRate", statMeta, 0.15, DEFAULT_CONFIG);
-      assertClose(cappedWr.battleScore, 100.0, "Win Rate capped at 100%");
+      const wr95 = computeBattleScore(95.0, "winRate", statMeta, 0.15, DEFAULT_CONFIG);
+      assertClose(wr95.battleScore, 95.75, "Win Rate 95% +15% uses remaining gap -> 95.75%");
 
-      return "0->0, 2.0->2.2, 10.0(low)->8.5, -10.0(GD)->-9.0, 95%(WR)->100%";
+      const wr90 = computeBattleScore(90.0, "winRate", statMeta, 0.15, DEFAULT_CONFIG);
+      assertClose(wr90.battleScore, 91.5, "Win Rate 90% +15% uses remaining gap -> 91.5%");
+      assert(wr95.battleScore > wr90.battleScore, "95% + 15% must beat 90% + 15% instead of tying at 100%");
+
+      const wrZero = computeBattleScore(0, "winRate", statMeta, 0.15, DEFAULT_CONFIG);
+      assertClose(wrZero.battleScore, 0, "Zero Win Rate must stay zero");
+
+      const wr100 = computeBattleScore(100.0, "winRate", statMeta, 0.15, DEFAULT_CONFIG);
+      assertClose(wr100.battleScore, 100.0, "100% Win Rate stays capped at 100%");
+
+      const wrRev = computeBattleScore(90.0, "winRate", statMeta, 0.15, DEFAULT_CONFIG, { effectiveDirection: "lower" });
+      assertClose(wrRev.battleScore, 76.5, "Reverse Social Win Rate still scales down via raw * (1 - chemPct)");
+
+      return "0->0, 2.0->2.2, 10.0(low)->8.5, -10.0(GD)->-9.0, 95%(WR)->95.75%, 90%(WR)->91.5%";
     })
   );
 
@@ -2668,12 +2683,12 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(viewB.currentRound.category === null && viewB.currentRound.categoryHidden === true, "B must not see category name");
       assert(viewB.currentRound.categoryBucket === "defence", "B must see bucket only");
 
-      // Exchange Student rejects middle card, swaps edge card
+      // Exchange Student swaps a chosen slot (including middle slots) with opponent's equivalent slot
       m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
-      assert(!canActivatePowerUp(m, "A", "exchange_student", { targetCardId: "a3" }, fakeCards).ok, "Middle slot must be rejected");
-      const origA0 = m.handA[0];
-      m = activatePowerUp(m, "A", "exchange_student", { edge: "first" }, fakeCards, chem);
-      assert(m.handA[0] !== origA0 && m.handB.includes(origA0), "Exchange Student must swap edge card into B hand");
+      const origA2 = m.handA[2];
+      const origB2 = m.handB[2];
+      m = activatePowerUp(m, "A", "exchange_student", { targetCardId: origA2 }, fakeCards, chem);
+      assert(m.handA[2] === origB2 && m.handB[2] === origA2, "Exchange Student must swap chosen slot with opponent's equivalent slot");
 
       // Chairman boosts teammates sharing >=1 Career season until played
       m = {
@@ -2854,8 +2869,8 @@ export function runEngineTests(cardsData, chemistryData) {
       });
       const fakeCards = {
         cards: [
-          mk("a1", "pa1", 1, ["24-25"]),
-          mk("a2", "pa2", 5, ["24-25"]),
+          mk("a1", "pa1", 5, ["24-25"]),
+          mk("a2", "pa2", 1, ["24-25"]),
           mk("a3", "pa3", 2, ["24-25"]),
           mk("a4", "pa4", 4, ["24-25"]),
           mk("a5", "pa5", 4, ["24-25"]),
@@ -2873,7 +2888,7 @@ export function runEngineTests(cardsData, chemistryData) {
         },
       };
 
-      // Test Double Pit (a1 borrows adjacent a2=5, neighbour a2 stays in hand) vs Mirror Blocking (B copies A's 5) + Vuvuzela check
+      // Test Double Pit (a2 borrows left adjacent a1=5, left neighbour a1 stays in hand) vs Mirror Blocking (B copies A's 5) + Vuvuzela check
       let m = createMatch({
         deckSize: 5,
         deckA: ["a1", "a2", "a3", "a4", "a5"],
@@ -2885,15 +2900,16 @@ export function runEngineTests(cardsData, chemistryData) {
         powerUps: { A: ["double_pit", "one_team_one_dream", "vuvuzela"], B: ["mirror_blocking"] },
       });
       m = { ...m, phase: "select_cards", currentRound: { ...m.currentRound, category: "gpg", picks: { A: null, B: null } } };
-      // Reject non-adjacent donor
-      assert(!canActivatePowerUp(m, "A", "double_pit", { playedCardId: "a1", donorCardId: "a3" }, fakeCards).ok, "Non-adjacent donor rejected");
-      m = activatePowerUp(m, "A", "double_pit", { playedCardId: "a1", donorCardId: "a2" }, fakeCards, chem);
+      // Reject leftmost card (no left neighbour) & non-left donor
+      assert(!canActivatePowerUp(m, "A", "double_pit", { playedCardId: "a1" }, fakeCards).ok, "Leftmost card (no left neighbour) rejected");
+      assert(!canActivatePowerUp(m, "A", "double_pit", { playedCardId: "a2", donorCardId: "a3" }, fakeCards).ok, "Non-left donor rejected");
+      m = activatePowerUp(m, "A", "double_pit", { playedCardId: "a2", donorCardId: "a1" }, fakeCards, chem);
       m = activatePowerUp(m, "B", "mirror_blocking", {}, fakeCards, chem);
-      m = playCard(m, "A", "a1", fakeCards, chem);
+      m = playCard(m, "A", "a2", fakeCards, chem);
       m = playCard(m, "B", "b1", fakeCards, chem);
       const r0 = m.history[0];
       assert(r0.A.rawStat === 5 && r0.B.rawStat === 5, "Mirror Blocking must copy Double Pit's post-borrow raw stat (5)");
-      assert(m.handA.includes("a2") && !m.handA.includes("a1"), "Double Pit neighbour stays in hand, played card discarded");
+      assert(m.handA.includes("a1") && !m.handA.includes("a2"), "Double Pit left neighbour stays in hand, played card discarded");
 
       // Test 1 Team 1 Dream: remaining cards are a2(5), a3(2), a4(4), a5(4) => mean = (5+2+4+4)/4 = 3.75 (wait a1 was discarded, so hand+discard includes a1(1) -> (1+5+2+4)/4 = 3)
       m = { ...m, phase: "select_cards", currentRound: { ...m.currentRound, category: "gpg", picks: { A: null, B: null }, powerUpsUsed: { A: null, B: null } } };
@@ -3373,6 +3389,51 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(SPECIAL_PACK_TIERS.includes("Wall"), "SPECIAL_PACK_TIERS must include Wall");
 
       return "10 Walls (5 Open / 5 Female, Pure GKs, Option B, Downer exempt) & 13 Hattrick Heroes with matchLabels; Binder + Economy wired";
+    })
+  );
+
+  // 51. Campaign A Pre-Match Blackboard squad sheet sorting & line formatting
+  results.push(
+    runTestCase("Campaign A Match-Sheet Blackboard (campaignMatches squad, GK-first + surname sort, (c) xN format)", () => {
+      const cms = cardsData.campaignMatches || [];
+      assert(cms.length > 0, "campaignMatches must not be empty");
+      assert(cms.every((m) => Array.isArray(m.squad) && m.squad.length > 0), "Every campaignMatch must export a non-empty squad array");
+      assert(cms.every((m) => typeof m.hasScorers === "boolean"), "Every campaignMatch must export hasScorers boolean");
+
+      // Sorting: pure GK first, then captain(s), then rest alphabetically by surname
+      const sortedPure = sortMatchSquadForBlackboard([
+        { name: "Charlie Zeta", goals: 1 },
+        { name: "Edward Brown", goals: 2, isCaptain: true },
+        { name: "Zoe Keeper", goals: 0, isGk: true, isPureGk: true },
+        { name: "Alice Able", goals: 0 },
+        { name: "Ben Hybrid", goals: 1, isGk: true },
+      ]);
+      assert(
+        sortedPure.map((e) => e.name).join("|") === "Zoe Keeper|Edward Brown|Alice Able|Ben Hybrid|Charlie Zeta",
+        `Pure GK-first + captain + surname sort mismatch: ${sortedPure.map((e) => e.name).join(", ")}`
+      );
+
+      // Sorting fallback: hybrid GK first when no pure GK is present
+      const sortedHybrid = sortMatchSquadForBlackboard([
+        { name: "Charlie Zeta", goals: 1 },
+        { name: "Alice Able", goals: 0 },
+        { name: "Zara Hybrid", goals: 0, isGk: true },
+      ]);
+      assert(
+        sortedHybrid.map((e) => e.name).join("|") === "Zara Hybrid|Alice Able|Charlie Zeta",
+        `Hybrid GK-first fallback mismatch: ${sortedHybrid.map((e) => e.name).join(", ")}`
+      );
+
+      // Line formatting
+      assert(formatBlackboardSquadLine({ name: "Edward Brown", isCaptain: true, goals: 2 }) === "Edward Brown (c) x2", "Captain + goals format mismatch");
+      assert(formatBlackboardSquadLine({ name: "Jane Doe", goals: 1 }) === "Jane Doe x1", "Scorer format mismatch");
+      assert(formatBlackboardSquadLine({ name: "Alex Smith", isCaptain: true, goals: 0 }) === "Alex Smith (c)", "Captain-only format mismatch");
+      assert(formatBlackboardSquadLine({ name: "Sam Keeper", isGk: true, goals: 0 }, { isLeadGk: true }) === "Sam Keeper (gk)", "GK format mismatch");
+
+      const withCaps = cms.filter((m) => m.squad.some((e) => e.isCaptain)).length;
+      const withScorers = cms.filter((m) => m.squad.some((e) => e.goals > 0)).length;
+      assert(withCaps > 0 && withScorers > 0, `Expected captains and scorers in campaignMatches (caps=${withCaps}, scorers=${withScorers})`);
+      return `${cms.length} campaignMatches with squad sheets (${withCaps} w/ captains, ${withScorers} w/ scorers); sort & format verified`;
     })
   );
 

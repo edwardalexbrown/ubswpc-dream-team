@@ -24,5 +24,17 @@
     "25-26|w2nd",
     "26-27|w2nd"
   ],
+  "matchGKs": {
+    "Fixtures/1264331-C": "Helena Clarke",
+    "Fixtures/1264339-C": "Helena Clarke",
+    "Fixtures/1264346-C": "Helena Clarke",
+    "Fixtures/tl7n7qeffgc": "Helena Clarke",
+    "Fixtures/1616777-A": "Max Rowntree",
+    "Fixtures/1616784-A": "Max Rowntree",
+    "Fixtures/1616792-A": "Max Rowntree",
+    "Fixtures/1616801-B": "Max Rowntree",
+    "Fixtures/1616800-A": "Daniel Ewart",
+    "Fixtures/1753299-B": "Daniel Ewart"
+  },
   "positions": {}
 }

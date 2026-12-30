@@ -31,9 +31,9 @@ export const DEFAULT_TIER_CODES = {
   Fresher:
     "CL2|S:Fresher|th:8bit|bd:pix|tp:wav|to:typ|pt:met|fr:sld|ty:p2p|nb:cln|fx:non|si:r02|c:0ea5e9,082f49,7dd3fc,0284c7,ffffff|el:11100001|sc:e0f2fe|nbg:auto|nfg:ffffff",
   Anchor:
-    "CL2|S:Anchor|th:8bit|bd:pix|tp:pxs|to:typ|pt:met|fr:dbl|ty:p2p|nb:cln|fx:non|si:r02|c:115e59,042f2e,f59e0b,0f766e,fef3c7|el:11100001|sc:fde68a|nbg:auto|nfg:fef3c7",
+    "CL2|S:Anchor|th:8bit|bd:px2|tp:pxc|to:typ|pt:wsc|fr:sld|ty:p2p|nb:cln|fx:flg|si:r02|c:003827,001f15,f59e0b,0f766e,cbd5e1|el:11100001|sc:cbd5e1|nbg:auto|nfg:cbd5e1|bgr:1",
   Wall:
-    "CL2|S:Wall|th:8bit|bd:px2|tp:pxs|to:typ|pt:pxd|fr:dbl|ty:p2p|nb:cln|fx:non|si:r07|c:9a3412,431407,fdba74,c2410c,ffedd5|el:11100001|sc:fed7aa|nbg:auto|nfg:ffedd5",
+    "CL2|S:Wall|th:8bit|bd:chm|tp:pxb|to:typ|pt:pxb|fr:sld|ty:p2p|nb:cln|fx:non|si:r02|c:334155,000000,f59e0b,334155,cbd5e1|el:11100001|sc:cbd5e1|nbg:auto|nfg:cbd5e1|bgr:1",
 };
 
 const GK_POSES = {

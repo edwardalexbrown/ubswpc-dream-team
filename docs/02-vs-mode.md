@@ -35,7 +35,7 @@
   - **Ties** return cards at their **original row index** (never reordered to the end).
   - **Campaign A mid-match Tactical Subs** replace the subbed-out card **in-place** at its current row index.
 - **UI indicator:** Shown as `0/3–3/3` pips/tiers on each card plus live `+1`/`+2` connectors between adjacent cards and Talisman `★` / `+★` aura badges.
-- **Stat authenticity & boost formula:** Always display the card's real BUCS stat untouched, showing chemistry separately as a round modifier (`Real Stat (+X% Chem) -> Battle Score`). Uniform percentage boost by tier (baseline `+0% / +5% / +10% / +15%` for Tiers `0/1/2/3`): higher-is-better stats use `base * (1 + pct)` (so `0` stays `0` — never invents fake goals); lower-is-better stats (`Conceded/game`, `Cleanest game`) use `base * (1 - pct)`; signed stats (`Goal Difference/game`) use `base + Math.abs(base) * pct`; `Win Rate` is capped at `100%`.
+- **Stat authenticity & boost formula:** Always display the card's real BUCS stat untouched, showing chemistry separately as a round modifier (`Real Stat (+X% Chem) -> Battle Score`). Uniform percentage boost by tier (baseline `+0% / +5% / +10% / +15%` for Tiers `0/1/2/3`): higher-is-better stats use `base * (1 + pct)` (so `0` stays `0` — never invents fake goals); percentage-capped stats (`Win Rate`, `Away Win Rate`, `% Games Scored`) scale the remaining gap toward `100%` via `base + (100 - base) * pct` (`0` stays `0`, clamped to `100%`) so high-percentage cards stay separated instead of tying at `100%`; lower-is-better stats (`Conceded/game`, `Cleanest game`) use `base * (1 - pct)`; signed stats (`Goal Difference/game`) use `base + Math.abs(base) * pct`.
 
 ## Tiebreakers
 - Applies to **all ties**:
@@ -60,21 +60,21 @@
 ### Finalised 15-Power-Up Roster
 | # | Name | `turnScope` | `categoryPhase` | Mechanic & Edge Cases |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **BUCS Play App** | `all` | `after_category` | Reveals the active round's exact raw stat on your own remaining hand for 1 round. |
-| 2 | **Score Sheet** | `own_pick` | `all` | Reveals the opponent's remaining card names and tiers (no stats) for 1 round; usable before or after picking category. |
-| 3 | **Vuvuzela** | `all` | `after_category` | Sets the opponent's chemistry boost to `0%` for this clash. |
-| 4 | **Timeout** | `opp_pick` | `after_category` | Opponent's locked card stays locked face-down; scraps their chosen category; deals a fresh cross-bucket 1-of-2 pair excluding the scrapped category; user picks the new category and locks their card. No counter-veto. |
-| 5 | **VK** | `all` | `after_category` | 50/50 coin flip on user's post-chemistry Battle Score (`×2` or `÷2`, respecting effective win direction, signed `goalDiffPerGame`, and `100%` cap on `winRate`/`awayWinRate`; `0` stays `0`). |
-| 6 | **Bomb Squad** | `all` | `all` | Requires ≥1 lost played card. Swaps 1 card from a **lost** round back into a chosen slot in your remaining hand (updates straight-row chemistry & Talisman aura immediately; match-only). |
-| 7 | **Reverse Social** | `own_pick` | `after_category` | Visible before opponent locks. Flips the active stat's win direction (`higher` ↔ `lower`). **`null` (N/A) wins** against any numeric value (and ties another `null`); `0` already beats `> 0` when flipped to `lower`. Chemistry boosts toward the flipped winning direction. |
-| 8 | **1.5s Team** | `all` | `all` | Replaces 1 chosen card in your hand with a fresh 1-of-2 blind draft from the club pool (no duplicate `playerId`) in that exact slot. |
-| 9 | **1 Team 1 Dream** | `all` | `after_category` | Replaces your played card's raw stat with the arithmetic mean of the rest of your full match deck (all other cards in hand + discard, excluding `null`s) before chemistry applies; played card is still discarded on decisive rounds. |
-| 10 | **Exchange Student** | `own_pick` | `all` | Swaps one of your **edge cards** (first or last slot in hand) with 1 random card from the opponent's remaining hand into each other's exact row slot. |
-| 11 | **Double Pit** | `all` | `after_category` | Requires ≥2 cards in hand. Play and discard a card while borrowing an adjacent neighbour's raw stat for the clash (neighbour stays in hand; chemistry uses the played card's slot). |
-| 12 | **Mirror Blocking** | `all` | `after_category` | Copies the opponent's played card's raw stat for this clash, deciding the round by chemistry (+ `VK` if played). |
-| 13 | **Empty Vessel** | `own_pick` | `after_category` | Hides the exact stat name from the opponent until reveal; opponent only sees the bucket (`Attack` or `Defence`). |
-| 14 | **Chairman** | `all` | `all` | Designates 1 card in your hand as a temporary Talisman for the rest of the match (`+1` chemistry to every teammate in hand sharing ≥1 Career season until played). |
-| 15 | **Game of Questions** | `opp_pick` | `after_category` | Reveals the exact active Battle Score (and chemistry tier) of the opponent's locked face-down card before you pick yours. |
+| 1 | **BUCS Play App** | `all` | `after_category` | Reveal the active stat for your held cards for 1 round. |
+| 2 | **Score Sheet** | `own_pick` | `all` | Reveal opponent's remaining card names and tiers for 1 round. |
+| 3 | **Vuvuzela** | `all` | `after_category` | Set opponent's Chemistry boost to 0 for 1 round. |
+| 4 | **Timeout** | `opp_pick` | `after_category` | Choose a new category after opponent has locked their category and card (no counter-veto; scraps chosen category and deals a fresh 1-of-2 pair). |
+| 5 | **VK** | `all` | `after_category` | Equal chance of doubling or halving stat for 1 round (respects effective direction, signed `goalDiffPerGame`, `100%` cap on `winRate`/`awayWinRate`; `0` stays `0`). |
+| 6 | **Bomb Squad** | `all` | `all` | Swap 1 card from a lost round into a chosen hand slot (requires ≥1 lost played card; match-only). |
+| 7 | **Reverse Social** | `own_pick` | `after_category` | Change direction of winning stat for chosen category (visible before opponent locks; `null` wins against numeric; `0` beats `> 0`; chemistry boosts toward flipped direction). |
+| 8 | **1.5s Team** | `all` | `all` | Replace 1 chosen card in hand with a 1-of-2 (fresh blind draft from club pool, no duplicate `playerId`). |
+| 9 | **1 Team 1 Dream** | `all` | `after_category` | Set played card's stat to the mean of all other cards in deck (hand + discard, excluding `null`s, before chemistry applies). |
+| 10 | **Exchange Student** | `own_pick` | `all` | Swap 1 card in hand with opponent's card in the same slot. |
+| 11 | **Double Pit** | `all` | `after_category` | Played card uses stat from left adjacent card in hand (requires ≥2 cards in hand; left neighbour stays in hand; chemistry uses played card's slot). |
+| 12 | **Mirror Blocking** | `all` | `after_category` | Copy opponent's played raw stat this round (decided by chemistry + `VK`). |
+| 13 | **Empty Vessel** | `own_pick` | `after_category` | Hide exact stat name until reveal. Opponent sees only Attack or Defence. |
+| 14 | **Chairman** | `all` | `all` | Turn 1 card in hand into a Talisman for this match (`+1` chemistry to teammates in hand sharing ≥1 Career season until played). |
+| 15 | **Game of Questions** | `opp_pick` | `after_category` | Reveal exact score and Chemistry of opponent's locked card. |
 
 ### Deterministic Clash Resolution Order
 `Category Phase` → `Timeout` / `Game of Questions` → Pre-Lock Hand/Info (`Chairman`, `Exchange Student`, `1.5s Team`, `Bomb Squad`, `BUCS Play App`, `Score Sheet`, `Reverse Social`, `Empty Vessel`, `Double Pit`, `1 Team 1 Dream`) → `Mirror Blocking` raw-stat copy → `Vuvuzela` (`opp chem → 0%`) → Chemistry boost (toward effective direction) → `VK` (`×2`/`÷2` flip) → Compare (`eff_lower` respects `Reverse Social`, where `null` beats numeric).

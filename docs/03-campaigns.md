@@ -13,6 +13,7 @@ Built as a core pillar of the game so solo players and alumni always have deep, 
   - Players may swap **outfield** subs inside the match (`arrange_deck`), plus use **1 mid-match tactical sub per match** (swap an outfield hand card with a bench player *after* seeing the round's stat question).
   - **Max 1 copy per player (`playerId`):** Draft offers and bench slots never allow two versions of the same player in a Campaign squad.
 - **Calendar & schedule:** Presented as a **rolling vertical 7-day planner** on the pub wall chalkboard starting from the current day (no BUCS Points, win count, or squad inspector on the calendar; single `PLAY` / `TRAIN` button at the bottom):
+  - **Pre-match Historic Match-Sheet Blackboard:** Pressing `PLAY` (or `Kick Off Match`) opens a second pub-wall chalkboard screen displaying the real match result (`Bristol <score> - <score> <Opponent>` + season/team/year/cup subtitle), the full historic match-day squad with captains marked `(c)` and goals next to scorers (e.g. `Edward Brown (c) x2`), ordered **goalkeeper first** (pure GK preferred, else hybrid GK) then alphabetically by surname, and a `CONTINUE` button that proceeds into the match (`arrange_deck`).
   - **6 matches** on **Wednesdays and Saturdays**.
   - **Trainings = poolside whiteboard shop** on fixed days per pool:
     - Men: Monday / Friday / Sunday

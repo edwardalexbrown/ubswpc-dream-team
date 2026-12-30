@@ -27,6 +27,11 @@
 - **Server-authoritative economy:** Keys, pack rolls, Deck Spins, Key roulette, SBCs, trades, and match rewards are validated server-side (never trusted from browser memory/DevTools).
 - **Mobile app-switching:** Players must be able to switch from the browser to WhatsApp to send/copy match codes and return without disconnecting or losing match state (handled via immediate D1 saves + tab-focus resync).
 
+### Mobile-First Priority
+- **Top UI priority:** Making the game work reliably and smoothly on real mobile browsers (`360×600` to `430×932` portrait, including short heights when browser chrome/address bars are visible) takes precedence over desktop polish.
+- **Touch-first rules:** No hover-only controls or information, `env(safe-area-inset-*)` padding for notched phones, `overscroll-behavior: none` / `contain` to prevent accidental pull-to-refresh during card drags, proper `touch-action` discipline (`none` on draggable card docks, `manipulation` on tap UI), and `-webkit-tap-highlight-color: transparent` for crisp 8-bit feedback.
+- **Fullscreen mobile entry:** Use `?play=1` (and `?play=1&mode=campaign-a` / `?play=1&tab=campaign-a&autostart=1`) to launch straight into zero-scroll fullscreen mobile play without Dev Sandbox chrome.
+
 ## Code Boundaries
 - `src/engine/` — Pure JS game rules (card eligibility, question picker, hand chemistry, tiebreakers, campaign generator, SBC validator). Zero DOM/browser/Worker APIs so tests, local Dev Sandbox, and Cloudflare Worker share the exact same logic.
 - `src/ui/` — Frontend views & state sync.

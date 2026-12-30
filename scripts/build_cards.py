@@ -900,6 +900,11 @@ def main() -> None:
         to_player_id(norm_key(k)): v
         for k, v in gk_cfg.get("positions", {}).items()
     }
+    match_gks = {
+        str(fid): norm_key(str(name))
+        for fid, name in gk_cfg.get("matchGKs", {}).items()
+        if str(fid).strip() and str(name).strip()
+    }
 
     player_matches: defaultdict[str, list[dict]] = defaultdict(list)
     player_genders: defaultdict[str, Counter] = defaultdict(Counter)
@@ -1044,9 +1049,13 @@ def main() -> None:
         for pk, p_ms in sorted(st_p_apps.items()):
             if len(p_ms) * 2 >= avail:
                 cid = f"eusa|{sk}|{tk}|{to_player_id(pk)}"
+                eusa_scope_ms = [
+                    m for m in player_matches[pk]
+                    if m["season"] in ("22-23", "EUSA 2023")
+                ]
                 cards.append(build_card(
                     cid, pk, display_names[pk], gender,
-                    "eusa", sk, tk, p_ms, shared_career_stats[pk],
+                    "eusa", sk, tk, eusa_scope_ms, shared_career_stats[pk],
                     gk_keys, hybrid_gk_keys, positions,
                     seasons=sorted({m["season"] for m in player_matches[pk]}),
                     away_win_rate_fallback=career_away_win_rate.get(pk),
@@ -1185,9 +1194,14 @@ def main() -> None:
             if not p_ms:
                 continue
             cid = f"captain|{sk}|{tk}|{to_player_id(pk)}"
+            cap_scope_ms = (
+                [m for m in player_matches[pk] if m["season"] in ("22-23", "EUSA 2023")]
+                if sk == "EUSA 2023"
+                else p_ms
+            )
             cards.append(build_card(
                 cid, pk, display_names[pk], gender,
-                "captain", sk, tk, p_ms, shared_career_stats[pk],
+                "captain", sk, tk, cap_scope_ms, shared_career_stats[pk],
                 gk_keys, hybrid_gk_keys, positions,
                 is_captain=True,
                 seasons=[sk],
@@ -1317,6 +1331,9 @@ def main() -> None:
                 card["stats"]["concededPerGame"] = float(entry["conceded"])
             if entry.get("goalDiff") is not None:
                 card["stats"]["goalDiffPerGame"] = float(entry["goalDiff"])
+        elif ctype == "hattrick":
+            for gpg_key in ("gpg", "bestSeasonGpg", "gpgVsWelsh", "gpgVsDevon", "gpgVsBathUwe", "gpgInCup"):
+                card["stats"][gpg_key] = 3.0
         cards.append(card)
 
     # Uncovered GK matches (>2 in a season only, skipping rotated-GK seasons)
@@ -1443,6 +1460,40 @@ def main() -> None:
         career_power = round(avg_gpg * 14 + avg_wr * 0.42 + max(0.0, 18.0 - avg_conc) * 2.1, 1)
 
         t_label = "EUSA Squad" if m["season"] == "EUSA 2023" else team_labels.get(m["team"], m["team"])
+        cap_set = set(captains_map.get((m["season"], m["team"]), []))
+        match_gk_key = match_gks.get(m["fid"])
+        raw_squad = []
+        for pk, g_val in m["players"].items():
+            pid = to_player_id(pk)
+            if match_gk_key:
+                is_pure_gk = (pk in gk_keys or pid in gk_keys) and not (pk in hybrid_gk_keys or pid in hybrid_gk_keys)
+                is_gk = pk == match_gk_key or pid == to_player_id(match_gk_key)
+                if not is_gk:
+                    is_pure_gk = False
+            else:
+                is_hybrid = pk in hybrid_gk_keys or pid in hybrid_gk_keys
+                is_pure_gk = (pk in gk_keys or pid in gk_keys) and not is_hybrid
+                is_gk = is_pure_gk or is_hybrid
+            entry = {
+                "name": display_names.get(pk, pk.title()),
+                "goals": int(g_val) if m["has_scorers"] else 0,
+            }
+            if pk in cap_set:
+                entry["isCaptain"] = True
+            if is_gk:
+                entry["isGk"] = True
+            if is_pure_gk:
+                entry["isPureGk"] = True
+            raw_squad.append(entry)
+
+        has_pure_gk = any(e.get("isPureGk") for e in raw_squad)
+        def _squad_sort_key(e: dict) -> tuple[int, str, str]:
+            gk_rank = 0 if (e.get("isPureGk") if has_pure_gk else e.get("isGk")) else 1
+            parts = e["name"].strip().split()
+            surname = parts[-1].lower() if parts else ""
+            return (gk_rank, surname, e["name"].strip().lower())
+        raw_squad.sort(key=_squad_sort_key)
+
         campaign_matches.append({
             "id": m["fid"],
             "season": m["season"],
@@ -1458,6 +1509,8 @@ def main() -> None:
             "date": m.get("date", ""),
             "comp": m.get("comp", ""),
             "playerIds": elig_pids,
+            "hasScorers": bool(m["has_scorers"]),
+            "squad": raw_squad,
             "careerPower": career_power,
         })
 

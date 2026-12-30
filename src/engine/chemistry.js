@@ -753,6 +753,8 @@ export function computeBattleScore(rawValue, statKey, statMeta, chemPct, rawConf
     }
   } else if (isSigned) {
     val = rawValue + Math.abs(rawValue) * chemPct;
+  } else if (isPctCapped) {
+    val = rawValue === 0 ? 0 : rawValue + (100 - rawValue) * chemPct;
   } else {
     val = rawValue * (1 + chemPct);
   }

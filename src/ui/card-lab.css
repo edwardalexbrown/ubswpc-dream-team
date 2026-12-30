@@ -399,6 +399,100 @@
   flex: 1;
 }
 
+/* Custom persistent dropdown (stays open after selecting an option) */
+.cl-dd-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.cl-dd-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.cl-dd-trigger {
+  flex: 1;
+  max-width: 215px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+  text-align: left;
+  background: #ffffff;
+  color: #1b1f23;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cl-el-popover-body .cl-dd-trigger {
+  max-width: 155px;
+}
+
+.cl-dd-trigger.is-open {
+  border-color: var(--accent, #0f4c81);
+  box-shadow: 0 0 0 1px var(--accent, #0f4c81);
+}
+
+.cl-dd-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-dd-caret {
+  font-size: 10px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.cl-dd-menu {
+  max-height: 210px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  display: block;
+  padding: 3px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.cl-dd-opt {
+  display: block;
+  width: 100%;
+  flex-shrink: 0;
+  text-align: left;
+  padding: 5px 7px;
+  margin: 1px 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  background: transparent;
+  color: #1b1f23;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cl-dd-opt:hover {
+  background: #eef2f6;
+}
+
+.cl-dd-opt.is-selected {
+  background: var(--accent, #0f4c81);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 /* Click-to-Edit Highlight Zones */
 .cl-edit-mode .cl-topper {
   pointer-events: auto;
@@ -612,7 +706,45 @@
 .cl-pat-hlt::before,
 .cl-pat-met::before,
 .cl-pat-pxd::before,
-.cl-pat-arc::before {
+.cl-pat-arc::before,
+.cl-pat-pxb::before,
+.cl-pat-pxc::before,
+.cl-pat-wav::before,
+.cl-pat-lan::before,
+.cl-pat-chv::before,
+.cl-pat-hex::before,
+.cl-pat-rad::before,
+.cl-pat-crt::before,
+.cl-pat-dia::before,
+.cl-pat-pns::before,
+.cl-pat-pld::before,
+.cl-pat-tri::before,
+.cl-pat-bvl::before,
+.cl-pat-vtx::before,
+.cl-pat-bub::before,
+.cl-pat-wbt::before,
+.cl-pat-wnt::before,
+.cl-pat-wpl::before,
+.cl-pat-wsc::before,
+.cl-pat-ach::before,
+.cl-pat-acm::before,
+.cl-pat-arp::before,
+.cl-pat-atd::before,
+.cl-pat-rpa::before,
+.cl-pat-sta::before,
+.cl-pat-sna::before,
+.cl-pat-mta::before,
+.cl-pat-pxa::before,
+.cl-pat-ara::before,
+.cl-pat-wva::before,
+.cl-pat-lna::before,
+.cl-pat-cha::before,
+.cl-pat-rda::before,
+.cl-pat-cra::before,
+.cl-pat-vta::before,
+.cl-pat-bua::before,
+.cl-pat-aca::before,
+.cl-pat-ata::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -678,6 +810,370 @@
   background-size: 20px 20px;
   mask-image: linear-gradient(to bottom, transparent 20%, rgba(0, 0, 0, 0.9) 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 20%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.cl-pat-pxb::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='34' viewBox='0 0 48 34'%3E%3Crect x='0' y='0' width='45' height='14' fill='rgba(255,255,255,0.13)'/%3E%3Crect x='0' y='17' width='21' height='14' fill='rgba(255,255,255,0.13)'/%3E%3Crect x='24' y='17' width='24' height='14' fill='rgba(255,255,255,0.13)'/%3E%3C/svg%3E");
+  background-size: 48px 34px;
+  background-repeat: repeat;
+}
+
+.cl-pat-pxc::before {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.cl-pat-wav::before {
+  background-image:
+    radial-gradient(circle at 12px 0, transparent 9px, rgba(255, 255, 255, 0.11) 9px 12px, transparent 12px),
+    radial-gradient(circle at 0 12px, transparent 9px, rgba(255, 255, 255, 0.08) 9px 12px, transparent 12px);
+  background-size: 24px 20px;
+}
+
+.cl-pat-lan::before {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.15) 0 6px,
+      rgba(0, 0, 0, 0.14) 6px 10px,
+      transparent 10px 14px
+    );
+  background-size: 4px 14px;
+  background-repeat: repeat;
+  mask-image: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 28px);
+  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 28px);
+}
+
+.cl-pat-chv::before {
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%);
+  background-position: 10px 0, 10px 0, 0 0, 0 0;
+  background-size: 20px 20px;
+}
+
+.cl-pat-hex::before {
+  background-image:
+    radial-gradient(circle farthest-side at 0% 50%, rgba(255, 255, 255, 0.1) 23.5%, transparent 0),
+    radial-gradient(circle farthest-side at 0% 50%, rgba(0, 0, 0, 0.12) 24%, transparent 0);
+  background-size: 18px 30px;
+  background-position: 0 0, 9px 15px;
+}
+
+.cl-pat-rad::before {
+  background: repeating-radial-gradient(
+    circle at 50% 44%,
+    rgba(255, 255, 255, 0.1) 0 4px,
+    transparent 4px 14px
+  );
+}
+
+.cl-pat-crt::before {
+  background-image:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(to right, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px);
+}
+
+.cl-pat-dia::before {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.09) 0 2px, transparent 2px 14px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.09) 0 2px, transparent 2px 14px);
+}
+
+.cl-pat-pns::before {
+  background: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.11) 0 2px,
+    transparent 2px 10px
+  );
+}
+
+.cl-pat-pld::before {
+  background-image:
+    repeating-linear-gradient(to right, rgba(255, 255, 255, 0.08) 0 8px, transparent 8px 20px),
+    repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 0 8px, transparent 8px 20px),
+    repeating-linear-gradient(to right, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 20px);
+}
+
+.cl-pat-tri::before {
+  background-image:
+    linear-gradient(60deg, rgba(255, 255, 255, 0.09) 25%, transparent 25.5%, transparent 75%, rgba(255, 255, 255, 0.09) 75%),
+    linear-gradient(120deg, rgba(0, 0, 0, 0.1) 25%, transparent 25.5%, transparent 75%, rgba(0, 0, 0, 0.1) 75%);
+  background-size: 20px 34px;
+}
+
+.cl-pat-bvl::before {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 6px);
+}
+
+.cl-pat-vtx::before {
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 42%, rgba(255, 255, 255, 0.08) 0deg 8deg, transparent 8deg 16deg),
+    repeating-radial-gradient(circle at 50% 42%, transparent 0 14px, rgba(0, 0, 0, 0.1) 14px 18px);
+}
+
+.cl-pat-bub::before {
+  background-image:
+    radial-gradient(circle at 12px 14px, rgba(255, 255, 255, 0.18) 2px, rgba(255, 255, 255, 0.06) 4px, transparent 5px),
+    radial-gradient(circle at 28px 34px, rgba(255, 255, 255, 0.14) 1.5px, transparent 3px),
+    radial-gradient(circle at 6px 38px, rgba(255, 255, 255, 0.12) 1px, transparent 2.5px);
+  background-size: 36px 44px;
+}
+
+.cl-pat-wbt::before {
+  background-image:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.14) 3px, rgba(0, 0, 0, 0.14) 3px 5px, transparent 5px),
+    linear-gradient(to right, rgba(0, 0, 0, 0.15) 2px, transparent 2px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 2px, transparent 2px);
+  background-size: 36px 18px, 36px 36px, 36px 36px;
+  background-position: 0 0, 0 0, 18px 18px;
+}
+
+.cl-pat-wnt::before {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.13) 0 1.5px, transparent 1.5px 11px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.13) 0 1.5px, transparent 1.5px 11px);
+}
+
+.cl-pat-wpl::before {
+  background-image:
+    radial-gradient(circle at 6px 6px, rgba(255, 255, 255, 0.2) 1.5px, rgba(0, 0, 0, 0.22) 2px, transparent 2.5px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.14) 1px, transparent 1px);
+  background-size: 28px 28px, 56px 56px, 56px 56px;
+}
+
+.cl-pat-wsc::before {
+  background-image:
+    radial-gradient(circle at 12px 0, rgba(255, 255, 255, 0.12) 10px, rgba(0, 0, 0, 0.12) 11px, transparent 12px),
+    radial-gradient(circle at 0 12px, rgba(255, 255, 255, 0.1) 10px, rgba(0, 0, 0, 0.1) 11px, transparent 12px);
+  background-size: 24px 24px;
+}
+
+.cl-pat-ach::before {
+  background-image:
+    radial-gradient(ellipse at 12px 10px, transparent 4px, rgba(255, 255, 255, 0.14) 4px 6px, transparent 6.5px),
+    radial-gradient(ellipse at 12px 22px, transparent 4px, rgba(0, 0, 0, 0.14) 4px 6px, transparent 6.5px);
+  background-size: 24px 24px;
+}
+
+.cl-pat-acm::before {
+  background-image:
+    repeating-conic-gradient(from -4deg at 50% 42%, rgba(255, 255, 255, 0.13) 0deg 8deg, transparent 8deg 45deg),
+    repeating-radial-gradient(circle at 50% 42%, transparent 0 22px, rgba(255, 255, 255, 0.08) 22px 24px);
+}
+
+.cl-pat-arp::before {
+  background-image:
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.11) 0 4px, transparent 4px 10px),
+    repeating-linear-gradient(-60deg, rgba(0, 0, 0, 0.11) 0 4px, transparent 4px 10px);
+  background-size: 20px 20px;
+}
+
+.cl-pat-atd::before {
+  background-image:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(205deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%);
+  background-size: 28px 16px;
+}
+
+/* [2] Animated Pattern Variants */
+.cl-pat-rpa::before {
+  background: repeating-radial-gradient(
+    circle at 50% 42%,
+    transparent 0 12px,
+    rgba(255, 255, 255, 0.09) 12px 14px
+  );
+  animation: cl-pat-pulse 3.2s ease-in-out infinite alternate;
+}
+
+.cl-pat-sta::before {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+  background-size: 22.6px 22.6px;
+  animation: cl-pat-scroll-diag 2.4s linear infinite;
+}
+
+.cl-pat-sna::before {
+  inset: -45%;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.09) 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  animation: cl-pat-spin 18s linear infinite;
+}
+
+.cl-pat-mta::before {
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.14) 55%,
+    transparent 85%
+  );
+  background-size: 220% 220%;
+  animation: cl-foil-sweep 3.8s linear infinite;
+}
+
+.cl-pat-pxa::before {
+  background-image:
+    linear-gradient(45deg, rgba(0, 0, 0, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(0, 0, 0, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(0, 0, 0, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(0, 0, 0, 0.14) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  animation: cl-pat-dither 1.8s steps(4) infinite;
+}
+
+.cl-pat-ara::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(to bottom, transparent 20%, rgba(0, 0, 0, 0.9) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 20%, rgba(0, 0, 0, 0.9) 100%);
+  animation: cl-pat-scroll-down 2.2s linear infinite;
+}
+
+.cl-pat-wva::before {
+  background-image:
+    radial-gradient(circle at 12px 0, transparent 9px, rgba(255, 255, 255, 0.11) 9px 12px, transparent 12px),
+    radial-gradient(circle at 0 12px, transparent 9px, rgba(255, 255, 255, 0.08) 9px 12px, transparent 12px);
+  background-size: 24px 20px;
+  animation: cl-pat-scroll-right 2.8s linear infinite;
+}
+
+.cl-pat-lna::before {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.16) 0 6px,
+      rgba(0, 0, 0, 0.14) 6px 10px,
+      transparent 10px 14px
+    );
+  background-size: 4px 14px;
+  background-repeat: repeat;
+  mask-image: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 28px);
+  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 28px);
+  animation: cl-pat-scroll-up-14 1.6s linear infinite;
+}
+
+.cl-pat-cha::before {
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%);
+  background-position: 10px 0, 10px 0, 0 0, 0 0;
+  background-size: 20px 20px;
+  animation: cl-pat-scroll-down 2.4s linear infinite;
+}
+
+.cl-pat-rda::before {
+  background: repeating-radial-gradient(
+    circle at 50% 44%,
+    rgba(255, 255, 255, 0.11) 0 4px,
+    transparent 4px 14px
+  );
+  animation: cl-pat-pulse 2.6s ease-in-out infinite alternate;
+}
+
+.cl-pat-cra::before {
+  background-image:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(to right, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px);
+  background-size: 4px 4px;
+  animation: cl-pat-scroll-down-4 0.8s linear infinite;
+}
+
+.cl-pat-vta::before {
+  inset: -45%;
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.08) 0deg 8deg, transparent 8deg 16deg),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 14px, rgba(0, 0, 0, 0.1) 14px 18px);
+  animation: cl-pat-spin 12s linear infinite;
+}
+
+.cl-pat-bua::before {
+  background-image:
+    radial-gradient(circle at 12px 14px, rgba(255, 255, 255, 0.18) 2px, rgba(255, 255, 255, 0.06) 4px, transparent 5px),
+    radial-gradient(circle at 28px 34px, rgba(255, 255, 255, 0.14) 1.5px, transparent 3px),
+    radial-gradient(circle at 6px 38px, rgba(255, 255, 255, 0.12) 1px, transparent 2.5px);
+  background-size: 36px 44px;
+  animation: cl-pat-bubbles-up 3.4s linear infinite;
+}
+
+.cl-pat-aca::before {
+  inset: -45%;
+  background-image:
+    repeating-conic-gradient(from -4deg at 50% 50%, rgba(255, 255, 255, 0.13) 0deg 8deg, transparent 8deg 45deg),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 22px, rgba(255, 255, 255, 0.08) 22px 24px);
+  animation: cl-pat-spin 22s linear infinite;
+}
+
+.cl-pat-ata::before {
+  background-image:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(205deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%);
+  background-size: 28px 16px;
+  animation: cl-pat-scroll-up-16 2s linear infinite;
+}
+
+@keyframes cl-pat-pulse {
+  from { transform: scale(1); opacity: 0.75; }
+  to { transform: scale(1.07); opacity: 1; }
+}
+@keyframes cl-pat-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes cl-pat-scroll-diag {
+  from { background-position: 0 0; }
+  to { background-position: 22.6px 22.6px; }
+}
+@keyframes cl-pat-dither {
+  from { transform: translate(0, 0); }
+  to { transform: translate(4px, 4px); }
+}
+@keyframes cl-pat-scroll-down {
+  from { background-position: 0 0; }
+  to { background-position: 0 20px; }
+}
+@keyframes cl-pat-scroll-down-4 {
+  from { background-position: 0 0; }
+  to { background-position: 0 4px; }
+}
+@keyframes cl-pat-scroll-up-14 {
+  from { background-position: 0 14px; }
+  to { background-position: 0 0; }
+}
+@keyframes cl-pat-scroll-up-16 {
+  from { background-position: 0 16px; }
+  to { background-position: 0 0; }
+}
+@keyframes cl-pat-scroll-right {
+  from { background-position: 0 0; }
+  to { background-position: 24px 0; }
+}
+@keyframes cl-pat-bubbles-up {
+  from { background-position: 0 44px; }
+  to { background-position: 0 0; }
 }
 
 /* =========================================================
@@ -853,6 +1349,177 @@
   50%, 100% { background-position: -60% 0; }
 }
 
+.cl-fx-prs::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 0, 128, 0.16) 0%,
+    rgba(255, 200, 0, 0.16) 25%,
+    rgba(0, 255, 190, 0.16) 50%,
+    rgba(80, 140, 255, 0.16) 75%,
+    rgba(255, 0, 128, 0.16) 100%
+  );
+  background-size: 250% 250%;
+  mix-blend-mode: screen;
+  animation: cl-foil-sweep 4.5s linear infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cl-fx-vgn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, transparent 40%, rgba(0, 0, 0, 0.52) 100%);
+  animation: cl-vignette-pulse 2.8s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-vignette-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+.cl-fx-flg {
+  animation: cl-neon-sweep 2.2s infinite alternate ease-in-out;
+}
+
+@keyframes cl-neon-sweep {
+  from { box-shadow: inset 0 0 6px var(--cl-accent, #22d3ee); }
+  to { box-shadow: inset 0 0 22px var(--cl-accent, #22d3ee), inset 0 0 12px #ffffff; }
+}
+
+.cl-fx-snr::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 44%, transparent 18%, rgba(255, 255, 255, 0.28) 22%, transparent 28%);
+  animation: cl-sonar 2.4s ease-out infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-sonar {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+.cl-fx-emb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, rgba(251, 146, 60, 0.78) 1.2px, transparent 2px),
+    radial-gradient(circle, rgba(250, 204, 21, 0.72) 1px, transparent 1.8px);
+  background-size: 28px 34px, 40px 48px;
+  background-position: 0 0, 14px 18px;
+  animation: cl-embers-up 2.8s linear infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-embers-up {
+  from { background-position: 0 34px, 14px 48px; opacity: 0.85; }
+  to { background-position: 0 0, 14px 0; opacity: 0.45; }
+}
+
+.cl-fx-fsh::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.24);
+  animation: cl-8bit-flash 1.6s steps(2) infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-8bit-flash {
+  0%, 75% { opacity: 0; }
+  80%, 100% { opacity: 1; }
+}
+
+.cl-fx-aur::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 20%, rgba(45, 212, 191, 0.28), transparent 55%),
+    radial-gradient(ellipse at 80% 75%, rgba(168, 85, 247, 0.28), transparent 55%);
+  animation: cl-aurora 4s ease-in-out infinite alternate;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-aurora {
+  from { transform: translateY(0) scale(1); }
+  to { transform: translateY(-8px) scale(1.06); }
+}
+
+.cl-fx-glc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 14px,
+    rgba(34, 211, 238, 0.16) 14px 16px,
+    rgba(244, 63, 94, 0.16) 16px 18px,
+    transparent 18px 34px
+  );
+  animation: cl-glitch 1.4s steps(3) infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-glitch {
+  0%, 82% { transform: translateX(0); opacity: 0.25; }
+  86% { transform: translateX(-3px); opacity: 0.85; }
+  92% { transform: translateX(3px); opacity: 0.85; }
+  100% { transform: translateX(0); opacity: 0.25; }
+}
+
+.cl-fx-stf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.88) 1px, transparent 1.4px),
+    radial-gradient(circle, rgba(191, 219, 254, 0.72) 1px, transparent 1.6px);
+  background-size: 32px 32px, 46px 46px;
+  animation: cl-starfield 4.5s linear infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-starfield {
+  from { background-position: 0 0, 12px 18px; }
+  to { background-position: 32px 32px, 58px 64px; }
+}
+
+.cl-fx-wtr::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: repeating-linear-gradient(
+    112deg,
+    transparent 0 18px,
+    rgba(186, 230, 253, 0.16) 18px 28px,
+    transparent 28px 54px
+  );
+  animation: cl-water-shafts 3.6s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes cl-water-shafts {
+  from { transform: translateX(-8px); opacity: 0.55; }
+  to { transform: translateX(8px); opacity: 0.9; }
+}
+
 /* =========================================================
    CARD INTERIOR ELEMENTS & NAME BANNERS
    ========================================================= */
@@ -941,6 +1608,160 @@
   width: 100%;
   height: 100%;
   fill: currentColor;
+}
+
+/* Player Picture / Silhouette Glitch Effects */
+.cl-sil-glitch-rgb {
+  animation: cl-sil-rgb 1.9s steps(3) infinite;
+}
+@keyframes cl-sil-rgb {
+  0%, 72%, 100% { filter: drop-shadow(0 0 0 transparent); transform: translate(0, 0); }
+  76% { filter: drop-shadow(-3px 0 rgba(255, 0, 110, 0.85)) drop-shadow(3px 0 rgba(0, 245, 255, 0.85)); transform: translate(1.5px, 0); }
+  84% { filter: drop-shadow(3px 1px rgba(255, 0, 110, 0.85)) drop-shadow(-3px -1px rgba(0, 245, 255, 0.85)); transform: translate(-2px, 0); }
+  92% { filter: drop-shadow(-2px 0 rgba(255, 0, 110, 0.65)) drop-shadow(2px 0 rgba(0, 245, 255, 0.65)); transform: translate(1px, 0); }
+}
+
+.cl-sil-glitch-slc {
+  animation: cl-sil-slc 2.1s steps(2) infinite;
+}
+@keyframes cl-sil-slc {
+  0%, 70%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+  75% { clip-path: inset(18% 0 42% 0); transform: translateX(-4px); }
+  82% { clip-path: inset(52% 0 12% 0); transform: translateX(4px); }
+  90% { clip-path: inset(0 0 0 0); transform: translateX(-2px); }
+}
+
+.cl-sil-glitch-jtr {
+  animation: cl-sil-jtr 1.2s steps(2) infinite;
+}
+@keyframes cl-sil-jtr {
+  0%, 60%, 100% { transform: translate(0, 0); }
+  66% { transform: translate(-2.5px, 1.5px); }
+  74% { transform: translate(2.5px, -1.5px); }
+  82% { transform: translate(-1.5px, -2px); }
+  90% { transform: translate(2px, 1px); }
+}
+
+.cl-sil-glitch-flk {
+  animation: cl-sil-flk 2.4s steps(2) infinite;
+}
+@keyframes cl-sil-flk {
+  0%, 65%, 100% { opacity: 1; filter: contrast(1); }
+  70% { opacity: 0.25; filter: contrast(1.8); }
+  76% { opacity: 0.95; filter: contrast(1); }
+  82% { opacity: 0.15; filter: contrast(2.2) brightness(1.4); }
+  88% { opacity: 1; }
+}
+
+.cl-sil-glitch-vhs {
+  animation: cl-sil-vhs 2.6s ease-in-out infinite;
+}
+@keyframes cl-sil-vhs {
+  0%, 68%, 100% { transform: skewX(0deg) scaleY(1); filter: none; }
+  74% { transform: skewX(-7deg) scaleY(1.03); filter: drop-shadow(-2px 0 rgba(0, 255, 255, 0.7)); }
+  82% { transform: skewX(6deg) scaleY(0.97); filter: drop-shadow(2px 0 rgba(255, 0, 128, 0.7)); }
+  90% { transform: skewX(-2deg) scaleY(1); }
+}
+
+.cl-sil-glitch-inv {
+  animation: cl-sil-inv 2.8s steps(2) infinite;
+}
+@keyframes cl-sil-inv {
+  0%, 76%, 100% { filter: none; }
+  82% { filter: invert(1) hue-rotate(180deg); }
+  90% { filter: invert(0.85) contrast(1.6); }
+}
+
+.cl-sil-glitch-gsh {
+  animation: cl-sil-gsh 2s ease-in-out infinite alternate;
+}
+@keyframes cl-sil-gsh {
+  0%, 50% { filter: drop-shadow(0 0 0 transparent); transform: translateX(0); }
+  75% { filter: drop-shadow(-5px -2px rgba(56, 189, 248, 0.65)) drop-shadow(5px 2px rgba(244, 114, 182, 0.55)); transform: translateX(1px); }
+  100% { filter: drop-shadow(-7px 0 rgba(56, 189, 248, 0.75)) drop-shadow(7px 0 rgba(255, 255, 255, 0.45)); transform: translateX(-1px); }
+}
+
+.cl-sil-glitch-pxs {
+  animation: cl-sil-pxs 1.8s steps(3) infinite;
+}
+@keyframes cl-sil-pxs {
+  0%, 70%, 100% { filter: none; transform: scale(1); }
+  75% { filter: contrast(2.2) saturate(2.5) hue-rotate(70deg); transform: scale(1.04) translate(-2px, 0); }
+  83% { filter: contrast(2.4) saturate(2) hue-rotate(-90deg); transform: scale(0.97) translate(2px, 1px); }
+  91% { filter: contrast(1.6) hue-rotate(30deg); transform: scale(1.01); }
+}
+
+.cl-sil-glitch-blk {
+  animation: cl-sil-blk 2.2s steps(2) infinite;
+}
+@keyframes cl-sil-blk {
+  0%, 72%, 100% { filter: brightness(1); }
+  77% { filter: brightness(0.08); }
+  83% { filter: brightness(2) drop-shadow(0 0 6px #ffffff); }
+  89% { filter: brightness(0.15); }
+}
+
+.cl-sil-glitch-shd {
+  animation: cl-sil-shd 1.7s steps(3) infinite;
+}
+@keyframes cl-sil-shd {
+  0%, 68%, 100% { transform: skew(0deg, 0deg) translate(0, 0); filter: none; }
+  74% { transform: skew(6deg, -3deg) translate(-3px, 1px); filter: drop-shadow(3px 0 rgba(34, 211, 238, 0.85)) drop-shadow(-3px 0 rgba(250, 204, 21, 0.8)); }
+  83% { transform: skew(-6deg, 3deg) translate(3px, -1px); filter: drop-shadow(-3px 0 rgba(244, 63, 94, 0.85)) drop-shadow(3px 0 rgba(34, 211, 238, 0.8)); }
+  91% { transform: skew(2deg, 0deg); filter: none; }
+}
+
+.cl-sil-glitch-ht1 {
+  animation: cl-sil-ht1 1.8s steps(2) infinite;
+}
+@keyframes cl-sil-ht1 {
+  0%, 66%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+  72% { clip-path: inset(0 0 52% 0); transform: translateX(-6px); }
+  80% { clip-path: inset(0 0 48% 0); transform: translateX(6px); }
+  88% { clip-path: inset(0 0 50% 0); transform: translateX(-3px); }
+}
+
+.cl-sil-glitch-ht2 {
+  animation: cl-sil-ht2 1.9s steps(2) infinite;
+}
+@keyframes cl-sil-ht2 {
+  0%, 68%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); filter: none; }
+  74% { clip-path: inset(34% 0 36% 0); transform: translateX(7px); filter: drop-shadow(-3px 0 rgba(0, 245, 255, 0.85)) drop-shadow(3px 0 rgba(255, 0, 110, 0.85)); }
+  82% { clip-path: inset(38% 0 32% 0); transform: translateX(-7px); filter: drop-shadow(3px 0 rgba(0, 245, 255, 0.85)) drop-shadow(-3px 0 rgba(255, 0, 110, 0.85)); }
+  90% { clip-path: inset(36% 0 34% 0); transform: translateX(3px); filter: none; }
+}
+
+.cl-sil-glitch-ht3 {
+  animation: cl-sil-ht3 1.5s steps(2) infinite;
+}
+@keyframes cl-sil-ht3 {
+  0%, 58%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+  65% { clip-path: inset(10% 0 65% 0); transform: translateX(-6px); }
+  73% { clip-path: inset(40% 0 35% 0); transform: translateX(6px); }
+  81% { clip-path: inset(68% 0 8% 0); transform: translateX(-5px); }
+  90% { clip-path: inset(25% 0 50% 0); transform: translateX(4px); }
+}
+
+.cl-sil-glitch-ht4 {
+  animation: cl-sil-ht4 2.2s steps(3) infinite;
+}
+@keyframes cl-sil-ht4 {
+  0%, 64%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0) scaleY(1); filter: none; }
+  70% { clip-path: inset(20% 0 45% 0); transform: translateX(-8px) scaleY(1.06); filter: drop-shadow(3px 0 rgba(34, 211, 238, 0.8)); }
+  79% { clip-path: inset(50% 0 18% 0); transform: translateX(8px) scaleY(0.95); filter: drop-shadow(-3px 0 rgba(244, 63, 94, 0.8)); }
+  88% { clip-path: inset(12% 0 60% 0); transform: translateX(-4px) scaleY(1.02); filter: none; }
+}
+
+.cl-sil-glitch-ht5 {
+  animation: cl-sil-ht5 1.1s steps(2) infinite;
+}
+@keyframes cl-sil-ht5 {
+  0%, 50%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+  58% { clip-path: inset(8% 0 70% 0); transform: translateX(6px); }
+  66% { clip-path: inset(28% 0 50% 0); transform: translateX(-7px); }
+  74% { clip-path: inset(48% 0 30% 0); transform: translateX(7px); }
+  82% { clip-path: inset(68% 0 10% 0); transform: translateX(-6px); }
+  91% { clip-path: inset(82% 0 2% 0); transform: translateX(4px); }
 }
 
 .cl-water-accent {

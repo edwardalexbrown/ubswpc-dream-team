@@ -83,6 +83,33 @@ import {
 
 const scopeStates = new Map();
 
+let globalPhaseGuardUntil = 0;
+
+export function markMobilePhaseTransition(ms = 250) {
+  globalPhaseGuardUntil = Math.max(globalPhaseGuardUntil, Date.now() + ms);
+}
+
+export function isMobilePhaseGuarded() {
+  return Date.now() < globalPhaseGuardUntil;
+}
+
+function triggerHaptic(pattern) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Safe no-op on unsupported browsers
+  }
+}
+
+function clearScoreSheetZoomTimer(scope) {
+  if (scope?.scoreSheetZoomTimer) {
+    clearTimeout(scope.scoreSheetZoomTimer);
+    scope.scoreSheetZoomTimer = null;
+  }
+}
+
 const mobileTabState = {
   source: "standalone", // "standalone" | "play" | "campaign-a" | "campaign-b" | "campaign-c"
   standaloneMatch: null,
@@ -191,8 +218,12 @@ function getScopeState(scopeKey) {
       pendingResultIndex: null,
       clashRevealedForIndex: null,
       clashRevealTimer: null,
-      activeSheet: null, // null | "powerup" | "sub" | "pre-sub" | "peek"
-      powerUpTarget: null, // { id, lostCardId, targetCardId, playedCardId, donorCardId }
+      scoreSheetZoomIdx: null,
+      scoreSheetZoomTimer: null,
+      lastPhaseKey: "",
+      activeSheet: null, // null | "sub" | "pre-sub" | "peek"
+      powerUpArmOpen: false,
+      powerUpTarget: null, // { id, lostCardId, playedCardId }
       powerUpError: "",
       subOutId: "",
       subInId: "",
@@ -206,6 +237,7 @@ function getScopeState(scopeKey) {
 export function clearMobileScopeState(scopeKey) {
   const s = getScopeState(scopeKey);
   clearClashRevealTimer(s);
+  clearScoreSheetZoomTimer(s);
   s.stagedCardId = null;
   s.previewCardId = null;
   s.arrangeSelectedId = null;
@@ -213,7 +245,10 @@ export function clearMobileScopeState(scopeKey) {
   s.suppressClickUntil = 0;
   s.pendingResultIndex = null;
   s.clashRevealedForIndex = null;
+  s.scoreSheetZoomIdx = null;
+  s.lastPhaseKey = "";
   s.activeSheet = null;
+  s.powerUpArmOpen = false;
   s.powerUpTarget = null;
   s.powerUpError = "";
   s.subOutId = "";
@@ -242,12 +277,16 @@ function syncScopeMatchKey(scopeKey, match) {
   if (keyChanged || (match && match.history.length === 0)) {
     if (keyChanged) {
       clearClashRevealTimer(scope);
+      clearScoreSheetZoomTimer(scope);
       scope.cachedMatchKey = refKey;
       scope.stagedCardId = null;
       scope.previewCardId = null;
       scope.arrangeSelectedId = null;
       scope.draggingCardId = null;
+      scope.scoreSheetZoomIdx = null;
+      scope.lastPhaseKey = "";
       scope.activeSheet = null;
+      scope.powerUpArmOpen = false;
       scope.powerUpTarget = null;
       scope.powerUpError = "";
       scope.spinResult = null;
@@ -628,6 +667,7 @@ function finalizeStandaloneDraft(ctx, pickedIds) {
     ? "Draft Bo7 + Bench/Sub"
     : `Blind Draft Bo${deckSize}`;
   clearMobileScopeState("standalone");
+  markMobilePhaseTransition(250);
 }
 
 function renderHudHtml(view, showingResult, resultRecord, clashStatRevealed = true) {
@@ -719,47 +759,156 @@ function formatBucketLabel(bucket) {
   return bucket === "defence" ? "Defence / Team" : "Attack / Scoring";
 }
 
-function renderPowerUpIntelBannersHtml(view, statMeta, styledCards) {
-  const cr = view.currentRound;
-  if (!cr) return "";
-  const parts = [];
+function renderPowerUpArmArena(match, view, cardsData, scope, styledCards) {
+  const id = (view.ownPowerUps || [])[0];
+  if (!id) return "";
+  const def = getPowerUpDef(id);
+  if (!def) return "";
+  const check = canActivatePowerUp(match, "A", id, {}, cardsData);
+  const errHtml = scope.powerUpError
+    ? `<div class="bm-pu-arm-reason">${esc(scope.powerUpError)}</div>`
+    : "";
+  const reasonHtml = !check.ok && check.reason
+    ? `<div class="bm-pu-arm-reason">${esc(check.reason)}</div>`
+    : "";
+  const playBtn = check.ok
+    ? `<button type="button" class="primary bm-pu-arm-btn" data-bm-action="pu-arm-confirm">Play</button>`
+    : "";
+  return `
+    <div class="bm-pu-arm-card ${styledCards ? "is-styled" : ""}" role="group" aria-label="${esc(def.name)}">
+      ${renderPowerUpIconHtml(id, "bm-pu-icon-arm")}
+      <div class="bm-pu-arm-title">${esc(def.name)}</div>
+      <div class="bm-pu-arm-desc">${esc(def.description)}</div>
+      ${reasonHtml}
+      ${errHtml}
+      <div class="bm-pu-arm-actions">
+        <button type="button" class="bm-pu-arm-btn bm-pu-arm-cancel" data-bm-action="pu-arm-cancel">Cancel</button>
+        ${playBtn}
+      </div>
+    </div>
+  `;
+}
 
-  if (cr.reverseSocial) {
-    const dirTxt = cr.effectiveDirection === "lower" ? "LOWER wins" : cr.effectiveDirection === "higher" ? "HIGHER wins" : "Flipped";
-    parts.push(
-      `<div class="bm-intel-pill bm-intel-reverse" role="status">${renderPowerUpIconHtml("reverse_social", "bm-pu-icon-xs")}<span>REVERSE SOCIAL · ${esc(dirTxt)} · N/A (—) wins!</span></div>`
-    );
+function renderPowerUpTargetArena(view, cardsById, scope, revealOwnStats, styledCards) {
+  const t = scope.powerUpTarget;
+  if (!t?.id) return "";
+  const hand = view.ownHand || [];
+  const errHtml = scope.powerUpError
+    ? `<div class="bm-pu-arm-reason">${esc(scope.powerUpError)}</div>`
+    : "";
+
+  if (t.id === "bomb_squad") {
+    const lostIds = view.lostCards?.A || [];
+    if (lostIds.length === 1 && !t.lostCardId) {
+      t.lostCardId = lostIds[0];
+    } else if (t.lostCardId && !lostIds.includes(t.lostCardId)) {
+      t.lostCardId = lostIds.length === 1 ? lostIds[0] : "";
+    }
+    const promptTxt = t.lostCardId ? "Select card" : "Select lost card";
+    const lostCardsHtml = lostIds.map((id) => {
+      const card = cardsById.get(id);
+      if (!card) return "";
+      const sel = id === t.lostCardId;
+      if (styledCards) {
+        return renderMiniCardTopHtml(card, getCardDesignOpts(card), {
+          selected: sel,
+          isStatic: false,
+          chemTier: 0,
+          chemPct: 0,
+          dataAttr: `data-pu-lost-card="${esc(id)}"`,
+          forceRect: true,
+          fullName: true,
+        });
+      }
+      return `
+        <button type="button" class="bm-hand-card bm-pu-lost-btn ${sel ? "bm-hand-card-staged" : ""}" data-pu-lost-card="${esc(id)}">
+          <span class="bm-hand-vname">${esc(card.name)}</span>
+        </button>
+      `;
+    }).join("");
+    return `
+      <div class="bm-pu-target-arena">
+        <div class="bm-pu-target-bar">
+          <span>${esc(promptTxt)}</span>
+          <button type="button" class="bm-pu-target-x" data-bm-action="pu-target-cancel" aria-label="Cancel">×</button>
+        </div>
+        ${errHtml}
+        <div class="bm-pu-lost-row">${lostCardsHtml}</div>
+      </div>
+    `;
   }
-  if (cr.categoryHidden) {
-    const bucketTxt = formatBucketLabel(cr.categoryBucket);
-    parts.push(
-      `<div class="bm-intel-pill bm-intel-empty-vessel" role="status">${renderPowerUpIconHtml("empty_vessel", "bm-pu-icon-xs")}<span>EMPTY VESSEL · ${esc(bucketTxt)} (stat hidden)</span></div>`
-    );
+
+  if (t.id === "double_pit") {
+    const playedIdx = t.playedCardId ? hand.findIndex((c) => c.id === t.playedCardId) : -1;
+    if (playedIdx >= 1) {
+      const playedCard = hand[playedIdx];
+      const leftCard = hand[playedIdx - 1];
+      const usesTag = `<div class="bm-pu-dp-tag">Uses ${esc(leftCard?.name || "Left")}</div>`;
+      if (styledCards) {
+        const chemTier = playedCard.activeChemistry?.tier || 0;
+        const chemPct = Math.round((playedCard.activeChemistry?.pct || 0) * 100);
+        const footerHtml = formatBattleFooterHtml(playedCard, `${chemTier}/3 (+${chemPct}%)`, chemTier);
+        const cardHtml = renderCardHtml(playedCard, getCardDesignOpts(playedCard), {
+          compact: false,
+          hideStats: !revealOwnStats,
+          footerHtml,
+          cardClass: "bm-battle-full-card",
+          wrapClass: "bm-battle-card-wrap",
+        });
+        return `
+          <div class="bm-staged-wrap bm-staged-wrap-styled">
+            <div class="bm-pu-target-bar">
+              <span>${esc(`Uses ${leftCard?.name || "Left"}`)}</span>
+              <button type="button" class="bm-pu-target-x" data-bm-action="pu-target-cancel" aria-label="Cancel">×</button>
+            </div>
+            ${errHtml}
+            <button type="button" class="bm-staged-styled-btn" data-bm-action="pu-dp-submit" title="Tap card again to play">
+              ${cardHtml}
+            </button>
+          </div>
+        `;
+      }
+      return `
+        <div class="bm-staged-wrap">
+          <div class="bm-pu-target-bar">
+            <span>${esc(`Uses ${leftCard?.name || "Left"}`)}</span>
+            <button type="button" class="bm-pu-target-x" data-bm-action="pu-target-cancel" aria-label="Cancel">×</button>
+          </div>
+          ${errHtml}
+          <button type="button" class="bm-staged-card" data-bm-action="pu-dp-submit">
+            <div class="bm-staged-name">${esc(playedCard.name)}</div>
+            <div class="bm-badge-row">${formatRoleBadges(playedCard)}</div>
+            ${usesTag}
+            <div class="bm-submit-cue">Tap card again to submit</div>
+          </button>
+        </div>
+      `;
+    }
+    return `
+      <div class="bm-pu-target-arena">
+        <div class="bm-pu-target-bar">
+          <span>Select card</span>
+          <button type="button" class="bm-pu-target-x" data-bm-action="pu-target-cancel" aria-label="Cancel">×</button>
+        </div>
+        ${errHtml}
+      </div>
+    `;
   }
-  if (cr.intel?.gameOfQuestions) {
-    const g = cr.intel.gameOfQuestions;
-    const unit = formatStatUnit(g.category);
-    const pct = Math.round((g.chemPct || 0) * 100);
-    parts.push(
-      `<div class="bm-intel-pill bm-intel-goq" role="status">${renderPowerUpIconHtml("game_of_questions", "bm-pu-icon-xs")}<span>OPP LOCKED: <strong>${esc(fmtStat(g.battleScore))}${esc(unit)}</strong> · Chem T${g.chemTier} (+${pct}%)</span></div>`
-    );
-  }
-  if (Array.isArray(cr.intel?.scoreSheet) && cr.intel.scoreSheet.length > 0) {
-    const items = cr.intel.scoreSheet
-      .map((s) => `<span class="bm-ss-item">${esc(s.name)} <em>(${esc(s.tier)} · T${s.chemTier})</em></span>`)
-      .join("");
-    parts.push(
-      `<div class="bm-intel-scoresheet" role="status">${renderPowerUpIconHtml("score_sheet", "bm-pu-icon-xs")}<span class="bm-ss-lbl">SCORE SHEET:</span> ${items}</div>`
-    );
-  }
-  if (parts.length === 0) return "";
-  return `<div class="bm-intel-strip ${styledCards ? "bm-intel-strip-styled" : ""}">${parts.join("")}</div>`;
+
+  return `
+    <div class="bm-pu-target-arena">
+      <div class="bm-pu-target-bar">
+        <span>Select card</span>
+        <button type="button" class="bm-pu-target-x" data-bm-action="pu-target-cancel" aria-label="Cancel">×</button>
+      </div>
+      ${errHtml}
+    </div>
+  `;
 }
 
 function renderTimeoutPickerArena(view, statMeta, styledCards) {
   const pt = view.currentRound?.pendingTimeout;
   if (!pt) return "";
-  const scrappedMeta = statMeta[pt.scrappedCategory] || { label: pt.scrappedCategory || "Previous stat" };
   const opts = pt.options || [];
   const renderBtn = (key) => {
     if (!key) return "";
@@ -775,7 +924,7 @@ function renderTimeoutPickerArena(view, statMeta, styledCards) {
   };
   return `
     <div class="bm-cat-choices bm-timeout-choices">
-      <div class="bm-intel-pill bm-intel-timeout">TIMEOUT — ${esc(scrappedMeta.label)} scrapped! Opp card stays locked.</div>
+      <div class="bm-pu-target-bar"><span>Select category</span></div>
       ${renderBtn(opts[0])}
       <div class="bm-or-sep">Or</div>
       ${renderBtn(opts[1])}
@@ -787,8 +936,7 @@ function renderOneFiveTeamPickerArena(view, cardsById, statMeta, chemistryData, 
   const pending = view.currentRound?.pendingOneFiveTeam;
   if (!pending) return "";
   const offerCards = (pending.offerCardIds || []).map((id) => cardsById.get(id)).filter(Boolean);
-  const replacedCard = cardsById.get(pending.targetCardId);
-  const header = `<div class="bm-intel-pill bm-intel-onefive">1.5s TEAM — Pick replacement${replacedCard ? ` for ${esc(replacedCard.name)}` : ""}</div>`;
+  const header = `<div class="bm-pu-target-bar"><span>Select card</span></div>`;
 
   if (styledCards) {
     const cardsHtml = offerCards.map((raw) => {
@@ -834,60 +982,47 @@ function renderOneFiveTeamPickerArena(view, cardsById, statMeta, chemistryData, 
   return `<div class="bm-draft-list bm-onefive-arena">${header}${offersHtml}</div>`;
 }
 
+function formatClashPowerUpSidePill(used, sideRecord, sideClass, cardsById) {
+  if (!used?.id) return "";
+  const def = getPowerUpDef(used.id);
+  const icon = renderPowerUpIconHtml(used.id, "bm-pu-icon-xs");
+  let label = def?.name || used.id;
+  let extraCls = sideClass;
+  if (used.id === "vk" && sideRecord?.vk) {
+    label = `VK ${sideRecord.vk.label}: ${fmtStat(sideRecord.vk.before)}→${fmtStat(sideRecord.vk.after)}`;
+    extraCls += " bm-pu-pill-vk";
+  } else if (used.id === "vuvuzela") {
+    label = "Vuvuzela (0% chem)";
+    extraCls += " bm-pu-pill-warn";
+  } else if (used.id === "double_pit") {
+    const donorName = used.donorCardId ? (cardsById?.get(used.donorCardId)?.name || "left") : "left";
+    label = `Double Pit (${donorName})`;
+  } else if (used.id === "mirror_blocking") {
+    label = "Mirror";
+  } else if (used.id === "one_team_one_dream") {
+    label = "1T1D";
+  } else if (used.id === "reverse_social") {
+    label = "Reverse Social";
+    extraCls += " bm-pu-pill-rev";
+  } else if (used.id === "empty_vessel") {
+    label = "Empty Vessel";
+  }
+  return `<span class="bm-clash-pu-pill ${extraCls}">${icon}<span>${esc(label)}</span></span>`;
+}
+
 function renderClashPowerUpBarHtml(record, cardsById) {
   if (!record) return "";
   const badges = [];
-  const usedA = record.powerUpsUsed?.A;
-  const usedB = record.powerUpsUsed?.B;
-
-  if (usedA?.id) {
-    const defA = getPowerUpDef(usedA.id);
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-you">${renderPowerUpIconHtml(usedA.id, "bm-pu-icon-xs")}<span>You: ${esc(defA?.name || usedA.id)}</span></span>`);
-  }
-  if (usedB?.id) {
-    const defB = getPowerUpDef(usedB.id);
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-opp">${renderPowerUpIconHtml(usedB.id, "bm-pu-icon-xs")}<span>Opp: ${esc(defB?.name || usedB.id)}</span></span>`);
-  }
-  if (record.A?.vuvuzelaBlocked) {
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-warn">You Chem → 0% (Vuvuzela)</span>`);
-  }
-  if (record.B?.vuvuzelaBlocked) {
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-warn">Opp Chem → 0% (Vuvuzela)</span>`);
-  }
-  if (record.A?.vk) {
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-vk">You VK ${esc(record.A.vk.label)}: ${esc(fmtStat(record.A.vk.before))}→${esc(fmtStat(record.A.vk.after))}</span>`);
-  }
-  if (record.B?.vk) {
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-vk">Opp VK ${esc(record.B.vk.label)}: ${esc(fmtStat(record.B.vk.before))}→${esc(fmtStat(record.B.vk.after))}</span>`);
-  }
-  if (usedA?.id === "double_pit" && usedA.donorCardId) {
-    const donorName = cardsById?.get(usedA.donorCardId)?.name || "neighbour";
-    badges.push(`<span class="bm-clash-pu-pill">You borrowed ${esc(donorName)}</span>`);
-  }
-  if (usedB?.id === "double_pit" && usedB.donorCardId) {
-    const donorName = cardsById?.get(usedB.donorCardId)?.name || "neighbour";
-    badges.push(`<span class="bm-clash-pu-pill">Opp borrowed ${esc(donorName)}</span>`);
-  }
-  if (usedA?.id === "mirror_blocking" || usedB?.id === "mirror_blocking") {
-    const who = usedA?.id === "mirror_blocking" && usedB?.id === "mirror_blocking" ? "Both" : usedA?.id === "mirror_blocking" ? "You" : "Opp";
-    badges.push(`<span class="bm-clash-pu-pill">${who}: Mirror copied stat</span>`);
-  }
-  if (usedA?.id === "one_team_one_dream" || usedB?.id === "one_team_one_dream") {
-    const who = usedA?.id === "one_team_one_dream" && usedB?.id === "one_team_one_dream" ? "Both" : usedA?.id === "one_team_one_dream" ? "You" : "Opp";
-    badges.push(`<span class="bm-clash-pu-pill">${who}: 1T1D deck mean</span>`);
-  }
-  if (record.reverseSocial) {
-    badges.push(`<span class="bm-clash-pu-pill bm-pu-pill-rev">Reverse Social (N/A wins)</span>`);
-  }
-  if (record.emptyVessel) {
-    badges.push(`<span class="bm-clash-pu-pill">Empty Vessel revealed</span>`);
-  }
+  const pillA = formatClashPowerUpSidePill(record.powerUpsUsed?.A, record.A, "bm-pu-pill-you", cardsById);
+  const pillB = formatClashPowerUpSidePill(record.powerUpsUsed?.B, record.B, "bm-pu-pill-opp", cardsById);
+  if (pillA) badges.push(pillA);
+  if (pillB) badges.push(pillB);
 
   if (badges.length === 0) return "";
   return `<div class="bm-clash-pu-bar">${badges.join("")}</div>`;
 }
 
-function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = false) {
+function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = false, scope = null) {
   let count = view.opponentHandCount;
   let hasLocked = !showingResult && view.phase === "select_cards" && view.currentRound?.picks?.B === "LOCKED";
 
@@ -896,10 +1031,76 @@ function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = 
     hasLocked = false;
   }
 
+  const scoreSheet = !showingResult ? view.currentRound?.intel?.scoreSheet : null;
+  const goq = !showingResult ? view.currentRound?.intel?.gameOfQuestions : null;
+  const goqUnit = goq?.category ? formatStatUnit(goq.category) : "";
+  const isExchangeTargetMode = !showingResult && scope?.powerUpTarget?.id === "exchange_student";
+  const ownLen = (view.ownHand || []).length;
+
   const cards = [];
   for (let i = 0; i < count; i += 1) {
     const isNudged = hasLocked && i === count - 1;
-    cards.push(`<div class="bm-opp-card ${isNudged ? "bm-opp-card-locked" : ""}" title="${isNudged ? "Opponent locked a card" : "Opponent card"}"></div>`);
+    const ssItem = Array.isArray(scoreSheet) ? scoreSheet[i] : null;
+    const isGoq = Boolean(isNudged && goq);
+    const isExchangeable = isExchangeTargetMode && i < ownLen;
+
+    const clsParts = ["bm-opp-card"];
+    if (isNudged) clsParts.push("bm-opp-card-locked");
+    if (ssItem) clsParts.push("is-score-sheet");
+    if (isGoq) clsParts.push("is-goq-revealed");
+    if (isExchangeable) clsParts.push("is-pu-targetable");
+
+    const title = ssItem
+      ? `${ssItem.name} (${ssItem.tier} · T${ssItem.chemTier})`
+      : isGoq
+        ? `Locked: ${fmtStat(goq.battleScore)}${goqUnit} · T${goq.chemTier}`
+        : isNudged
+          ? "Opponent locked a card"
+          : "Opponent card";
+
+    const innerParts = [];
+    if (ssItem) {
+      innerParts.push(
+        `<span class="bm-opp-ss-name">${esc(ssItem.name)}</span><span class="bm-opp-ss-meta">T${esc(ssItem.chemTier)}</span>`
+      );
+    }
+    if (isGoq) {
+      innerParts.push(
+        `<span class="bm-opp-goq-badge"><span class="bm-opp-goq-score">${esc(fmtStat(goq.battleScore))}${esc(goqUnit)}</span><span class="bm-opp-goq-chem">T${esc(goq.chemTier)}</span></span>`
+      );
+    }
+    const innerHtml = innerParts.join("");
+
+    if (isExchangeable) {
+      cards.push(
+        `<button type="button" class="${clsParts.join(" ")}" data-opp-slot="${i}" title="${esc(title)}">${innerHtml}</button>`
+      );
+    } else if (ssItem) {
+      const isZoomed = scope?.scoreSheetZoomIdx === i;
+      cards.push(
+        `<button type="button" class="${clsParts.join(" ")} is-ss-tappable${isZoomed ? " is-ss-zoomed" : ""}" data-ss-idx="${i}" title="${esc(title)}">${innerHtml}</button>`
+      );
+    } else {
+      cards.push(
+        `<div class="${clsParts.join(" ")}" title="${esc(title)}">${innerHtml}</div>`
+      );
+    }
+  }
+
+  let ssZoomHtml = "";
+  if (
+    Array.isArray(scoreSheet) &&
+    scope?.scoreSheetZoomIdx !== null &&
+    scope?.scoreSheetZoomIdx !== undefined &&
+    scoreSheet[scope.scoreSheetZoomIdx]
+  ) {
+    const z = scoreSheet[scope.scoreSheetZoomIdx];
+    ssZoomHtml = `
+      <div class="bm-opp-ss-zoom" role="status" aria-live="polite">
+        <span class="bm-opp-ss-zoom-name">${esc(z.name)}</span>
+        <span class="bm-opp-ss-zoom-meta">${esc(z.tier || "Card")} · Chem T${esc(z.chemTier ?? 0)}</span>
+      </div>
+    `;
   }
 
   const catHidden = !showingResult && Boolean(view.currentRound?.categoryHidden);
@@ -937,7 +1138,7 @@ function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = 
     const bucketTxt = formatBucketLabel(view.currentRound?.categoryBucket);
     catBarHtml = `
       <div class="bm-cat-bar bm-cat-bar-hidden">
-        ${esc(bucketTxt)} <span class="bm-cat-sub">(Stat Hidden · Empty Vessel)</span>
+        ${esc(bucketTxt)} <span class="bm-cat-sub">(Stat Hidden)</span>
       </div>
     `;
   } else if (catLabel) {
@@ -949,7 +1150,7 @@ function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = 
       ? " · Tiebreaker"
       : "";
     const revTag = (showingResult ? resultRecord?.reverseSocial : view.currentRound?.reverseSocial)
-      ? " · ⇄ Rev"
+      ? " · ⇄ Rev · N/A wins"
       : "";
     catBarHtml = `
       <div class="bm-cat-bar">
@@ -958,11 +1159,10 @@ function renderOpponentRowHtml(view, showingResult, resultRecord, styledCards = 
     `;
   }
 
-  const intelHtml = !showingResult ? renderPowerUpIntelBannersHtml(view, view.statMeta || {}, styledCards) : "";
   const oppRowHtml = `<div class="bm-opp-row">${cards.join("") || '<span class="muted">No cards left</span>'}</div>`;
   return `
     <div class="bm-opp-area">
-      ${styledCards ? `${catBarHtml}${oppRowHtml}${intelHtml}` : `${oppRowHtml}${catBarHtml}${intelHtml}`}
+      ${styledCards ? `${catBarHtml}${oppRowHtml}${ssZoomHtml}` : `${oppRowHtml}${ssZoomHtml}${catBarHtml}`}
     </div>
   `;
 }
@@ -1264,7 +1464,9 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
       statUnit,
     });
 
-    const interactiveAttrs = `aria-live="polite"`;
+    const interactiveAttrs = clashStatRevealed
+      ? `data-bm-action="next-round" role="button" tabindex="0" style="cursor:pointer;" title="Tap to continue" aria-live="polite"`
+      : `aria-live="polite"`;
 
     const resolveCls = clashStatRevealed
       ? isTie
@@ -1274,12 +1476,22 @@ function renderResultArena(record, statMeta, isMatchFinished, styledCards, cards
           : " bm-clash-resolved bm-clash-opp-won"
       : "";
 
+    const skipCueHtml = clashStatRevealed
+      ? `
+        <div class="bm-clash-skip-cue" aria-hidden="true">
+          <span class="bm-clash-skip-text">Tap to skip</span>
+          <span class="bm-clash-skip-track"><span class="bm-clash-skip-fill"></span></span>
+        </div>
+      `
+      : "";
+
     return `
       <div class="bm-clash-stack bm-clash-stack-styled${resolveCls}" ${interactiveAttrs}>
         ${clashStatRevealed ? puBarHtml : ""}
         ${oppCardHtml}
         ${youCardHtml}
         ${clashStatRevealed ? tieNote : ""}
+        ${skipCueHtml}
       </div>
     `;
   }
@@ -1391,43 +1603,57 @@ function renderFinishedArena(match, view, scope, {
   `;
 }
 
+function renderInlineBenchPopHtml(view, scope, styledCards) {
+  const bench = view.benchA || [];
+  const activeBenchId =
+    scope.subInId && bench.some((c) => c.id === scope.subInId)
+      ? scope.subInId
+      : bench[0]?.id || "";
+  scope.subInId = activeBenchId;
+
+  const popCards = bench.map((card) => {
+    const selected = bench.length > 1 && card.id === activeBenchId;
+    if (styledCards) {
+      return renderMiniCardTopHtml(card, getCardDesignOpts(card), {
+        selected,
+        isStatic: false,
+        chemTier: 0,
+        chemPct: 0,
+        dataAttr: `data-bench-pop-card="${esc(card.id)}"`,
+        forceRect: true,
+        fullName: true,
+      });
+    }
+    return `
+      <button type="button" class="bm-hand-card bm-bench-pop-plain-card ${selected ? "bm-hand-card-staged" : ""}" data-bench-pop-card="${esc(card.id)}" title="${esc(card.name)}">
+        <span class="bm-hand-vname">${esc(card.name)}</span>
+      </button>
+    `;
+  }).join("");
+
+  return `
+    <div class="bm-bench-pop-anchor">
+      <div class="bm-bench-pop-tray">
+        ${popCards}
+      </div>
+    </div>
+  `;
+}
+
 function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false, styledCards = false, eligiblePowerUpCount = 0) {
   if (view.phase === "arrange_deck") {
     const summary = view.ownHandChemistrySummary || { totalTier: 0, maxPossibleTier: view.deckSize * 3 };
     const showBenchSwap = hasArrangeBenchSwap && view.canArrangeBenchSwap;
+    const isPopOpen = showBenchSwap && scope.activeSheet === "pre-sub";
     const benchSwapBtn = showBenchSwap
       ? `<button type="button" data-bm-action="open-pre-sub" class="primary bm-lock-rail-btn">Bench Swap (${view.benchA.length})</button>`
       : styledCards
         ? ""
         : `<span class="muted" style="font-size:11px;">Chem ${summary.totalTier}/${summary.maxPossibleTier}</span>`;
-    if (styledCards && showBenchSwap) {
-      const isPopOpen = scope.activeSheet === "pre-sub";
-      let leftSlotHtml = benchSwapBtn;
-      if (isPopOpen) {
-        const activeBenchId =
-          scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
-            ? scope.subInId
-            : view.benchA[0]?.id || "";
-        scope.subInId = activeBenchId;
-        const popCards = view.benchA.map((card) =>
-          renderMiniCardTopHtml(card, getCardDesignOpts(card), {
-            selected: view.benchA.length > 1 && card.id === activeBenchId,
-            isStatic: false,
-            chemTier: 0,
-            chemPct: 0,
-            dataAttr: `data-bench-pop-card="${esc(card.id)}"`,
-            forceRect: true,
-            fullName: true,
-          })
-        ).join("");
-        leftSlotHtml = `
-          <div class="bm-bench-pop-anchor">
-            <div class="bm-bench-pop-tray">
-              ${popCards}
-            </div>
-          </div>
-        `;
-      }
+    if (showBenchSwap) {
+      const leftSlotHtml = isPopOpen
+        ? renderInlineBenchPopHtml(view, scope, styledCards)
+        : benchSwapBtn;
       return `
         <div class="bm-action-rail bm-action-rail-pair">
           ${leftSlotHtml}
@@ -1451,8 +1677,11 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
 
   const hasSubSlot = (view.maxTacticalSubsA || 0) > 0;
   const subRemaining = view.tacticalSubsRemainingA || 0;
+  const isSubPopOpen = hasSubSlot && view.canTacticalSub && scope.activeSheet === "sub";
   const subBtnHtml = hasSubSlot
-    ? `<button type="button" data-bm-action="open-sub" class="bm-sub-btn" ${view.canTacticalSub ? "" : "disabled"} title="${view.canTacticalSub ? "Swap 1 hand card with your bench" : "Usable once per match after category is revealed"}">Sub (${subRemaining})</button>`
+    ? isSubPopOpen
+      ? renderInlineBenchPopHtml(view, scope, styledCards)
+      : `<button type="button" data-bm-action="open-sub" class="bm-sub-btn" ${view.canTacticalSub ? "" : "disabled"} title="${view.canTacticalSub ? "Swap 1 hand card with your bench" : "Usable once per match after category is revealed"}">Sub (${subRemaining})</button>`
     : "";
 
   let hintText = "";
@@ -1473,10 +1702,10 @@ function renderActionRailHtml(view, statMeta, scope, hasArrangeBenchSwap = false
   }
 
   const puCount = (view.ownPowerUps || []).length;
-  const puBtnCls = `bm-diamond-btn${eligiblePowerUpCount > 0 ? " is-pu-ready" : ""}`;
+  const puBtnCls = `bm-diamond-btn${puCount > 0 && eligiblePowerUpCount > 0 ? " is-pu-ready" : ""}`;
   const powerUpBtnHtml = styledCards
     ? ""
-    : `<button type="button" data-bm-action="open-powerup" class="${puBtnCls}" title="Power-Ups (${puCount} left, ${eligiblePowerUpCount} ready)">
+    : `<button type="button" data-bm-action="open-powerup" class="${puBtnCls}" ${puCount === 0 ? "disabled" : ""} title="Power-Up (${puCount === 0 ? "Used" : eligiblePowerUpCount > 0 ? "Ready" : "Unavailable"})">
           <span class="bm-diamond-label">PU<br/>(${puCount})</span>
         </button>`;
 
@@ -1506,23 +1735,40 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
 
   const count = Math.max(1, view.ownHand.length);
   const isArrange = view.phase === "arrange_deck";
+  const puTargetId = scope.powerUpTarget?.id || "";
+  const isSubPicking =
+    (isArrange && scope.activeSheet === "pre-sub") ||
+    (view.phase === "select_cards" && scope.activeSheet === "sub");
+  const isBombWaitingForLost = puTargetId === "bomb_squad" && !scope.powerUpTarget?.lostCardId;
+  const isPuTargetingHand = Boolean(puTargetId) && !isBombWaitingForLost;
+  const oppCount = view.opponentHandCount ?? view.ownHand.length;
+  const lockedSet = new Set(view.lockedHandCardIdsA || []);
+
   const activeSelection = isArrange
     ? scope.arrangeSelectedId
-    : view.phase === "select_cards"
-      ? scope.stagedCardId
-      : scope.previewCardId;
+    : puTargetId === "double_pit"
+      ? scope.powerUpTarget?.playedCardId || null
+      : view.phase === "select_cards"
+        ? scope.stagedCardId
+        : scope.previewCardId;
 
   const catHidden = Boolean(view.currentRound?.categoryHidden);
   const showBucsRaw = !isArrange && !catHidden && Boolean(view.currentRound?.intel?.bucsPlayApp) && Boolean(view.currentRound?.category);
   const rawUnit = showBucsRaw ? formatStatUnit(view.currentRound.category) : "";
   const chairmanSet = new Set(view.chairmanCardIds?.A || []);
 
+  const isCardTargetLocked = (card, idx) => {
+    if (isSubPicking && lockedSet.has(card.id)) return true;
+    if (puTargetId === "double_pit" && idx === 0) return true;
+    if (puTargetId === "exchange_student" && idx >= oppCount) return true;
+    return false;
+  };
+
   if (styledCards) {
-    const isBenchSwapPicking = isArrange && scope.activeSheet === "pre-sub";
-    const lockedSet = new Set(view.lockedHandCardIdsA || []);
-    const items = view.ownHand.map((card) => {
+    const items = view.ownHand.map((card, idx) => {
       const isStaged = card.id === activeSelection;
-      const isSwapLocked = isBenchSwapPicking && lockedSet.has(card.id);
+      const isLocked = isCardTargetLocked(card, idx);
+      const isTargetable = !isLocked && (isSubPicking || isPuTargetingHand);
       const isChairman = chairmanSet.has(card.id);
       const chem = getHandCardChemSummary(card);
       const overlayParts = [];
@@ -1532,10 +1778,10 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
       if (showBucsRaw) {
         overlayParts.push(`<span class="bm-bucs-raw-pill" title="BUCS Play App raw stat">${esc(fmtStat(card.revealedActiveRaw))}${esc(rawUnit)}</span>`);
       }
+      const extraCls = `${isLocked ? " is-swap-locked" : ""}${isSubPicking && isTargetable ? " is-sub-targetable" : ""}${isPuTargetingHand && isTargetable ? " is-pu-targetable" : ""}${isChairman ? " is-chairman" : ""}`;
       const btnHtml = renderMiniCardTopHtml(card, getCardDesignOpts(card), {
         selected: isStaged,
         isStatic: false,
-        disabled: isSwapLocked,
         chemTier: chem.tier,
         chemPct: chem.pct,
         dataAttr: `data-hand-card="${esc(card.id)}"`,
@@ -1543,14 +1789,17 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
         fullName: true,
       }).replace(
         'class="bm-mini-card-btn',
-        `class="bm-mini-card-btn${isSwapLocked ? " is-swap-locked" : ""}${isChairman ? " is-chairman" : ""}`
+        `class="bm-mini-card-btn${extraCls}`
+      ).replace(
+        `data-hand-card="${esc(card.id)}"`,
+        `data-hand-card="${esc(card.id)}"${isLocked ? " disabled" : ""}`
       );
       if (overlayParts.length === 0) return btnHtml;
       return btnHtml.replace(/<\/button>\s*$/, `${overlayParts.join("")}</button>`);
     }).join("");
 
     return `
-      <div class="bm-hand-dock bm-hand-dock-styled ${isArrange ? "is-arrange-dock" : ""} ${isBenchSwapPicking ? "is-bench-swap-picking" : ""}">
+      <div class="bm-hand-dock bm-hand-dock-styled ${isArrange ? "is-arrange-dock" : ""} ${isSubPicking ? "is-bench-swap-picking" : ""} ${isPuTargetingHand ? "is-pu-targeting" : ""}">
         <div class="bm-hand-grid bm-hand-grid-styled" style="--bm-hand-count:${count};">
           ${items}
         </div>
@@ -1558,8 +1807,10 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
     `;
   }
 
-  const items = view.ownHand.map((card) => {
+  const items = view.ownHand.map((card, idx) => {
     const isStaged = card.id === activeSelection;
+    const isLocked = isCardTargetLocked(card, idx);
+    const isTargetable = !isLocked && (isSubPicking || isPuTargetingHand);
     const isChairman = chairmanSet.has(card.id);
     const chem = getHandCardChemSummary(card);
     const pips = Array.from({ length: Math.max(0, Math.min(3, chem.tier)) }, () =>
@@ -1570,7 +1821,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
       ? `<span class="bm-bucs-raw-pill">${esc(fmtStat(card.revealedActiveRaw))}${esc(rawUnit)}</span>`
       : "";
     return `
-      <button type="button" class="bm-hand-card ${isStaged ? "bm-hand-card-staged" : ""} ${isChairman ? "is-chairman" : ""}" data-hand-card="${esc(card.id)}" title="${esc(card.name)} · Chem ${chem.tier}/3">
+      <button type="button" class="bm-hand-card ${isStaged ? "bm-hand-card-staged" : ""} ${isLocked ? "is-swap-locked" : ""} ${isSubPicking && isTargetable ? "is-sub-targetable" : ""} ${isPuTargetingHand && isTargetable ? "is-pu-targetable" : ""} ${isChairman ? "is-chairman" : ""}" data-hand-card="${esc(card.id)}" ${isLocked ? "disabled" : ""} title="${esc(card.name)} · Chem ${chem.tier}/3">
         <span class="bm-plain-pips">${pips}</span>
         ${chmTag}
         ${rawTag}
@@ -1580,7 +1831,7 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
   }).join("");
 
   return `
-    <div class="bm-hand-dock ${isArrange ? "is-arrange-dock" : ""}">
+    <div class="bm-hand-dock ${isArrange ? "is-arrange-dock" : ""} ${isSubPicking ? "is-bench-swap-picking" : ""} ${isPuTargetingHand ? "is-pu-targeting" : ""}">
       <div class="bm-hand-grid" style="--bm-hand-count:${count};">
         ${items}
       </div>
@@ -1588,261 +1839,42 @@ function renderBottomDockHtml(view, showingResult, isFinished, scope, styledCard
   `;
 }
 
-function renderPowerUpDrawerBody(match, view, cardsData, cardsById, scope, revealOwnStats) {
-  const errHtml = scope.powerUpError
-    ? `<div class="bm-pu-error">${esc(scope.powerUpError)}</div>`
-    : "";
-  const oppLeft = view.opponentPowerUpCount ?? 0;
-  const usedThisRound = Boolean(view.currentRound?.powerUpsUsed?.A);
+function renderSheetHtml(match, view, cardsData, cardsById, scope, styledCards, revealOwnStats) {
+  if (scope.activeSheet !== "peek") return "";
 
-  if (scope.powerUpTarget?.id) {
-    const t = scope.powerUpTarget;
-    const def = getPowerUpDef(t.id);
-    const backBtn = `<button type="button" class="bm-pu-back-btn" data-bm-action="pu-target-back">← Back</button>`;
-    const hand = view.ownHand || [];
-    const chairmanSet = new Set(view.chairmanCardIds?.A || []);
-
-    if (t.id === "bomb_squad") {
-      const lostIds = view.lostCards?.A || [];
-      const lostId = t.lostCardId && lostIds.includes(t.lostCardId) ? t.lostCardId : lostIds[0] || "";
-      const targetId = t.targetCardId && hand.some((c) => c.id === t.targetCardId) ? t.targetCardId : hand[0]?.id || "";
-      t.lostCardId = lostId;
-      t.targetCardId = targetId;
-      const lostBtns = lostIds.map((id) => {
-        const c = cardsById.get(id);
-        const sel = id === lostId;
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-lost="${esc(id)}">
-          <span>${esc(c?.name || id)}</span><span class="bm-pu-pick-meta">${esc(c?.tier || "")} · ${esc(c?.season || "")}</span>
-        </button>`;
-      }).join("");
-      const handBtns = hand.map((c, idx) => {
-        const sel = c.id === targetId;
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-target-hand="${esc(c.id)}">
-          <span>#${idx + 1} ${esc(c.name)}</span><span class="bm-pu-pick-meta">${esc(c.tier)}</span>
-        </button>`;
-      }).join("");
-      return `
-        ${errHtml}
-        <div class="bm-pu-target-head">${backBtn}${renderPowerUpIconHtml(t.id, "bm-pu-icon-sm")}<strong>${esc(def?.name || "Bomb Squad")}</strong></div>
-        <div class="bm-pu-sub-lbl">1. Recover lost card:</div>
-        <div class="bm-pu-pick-list">${lostBtns || '<div class="muted">No lost cards.</div>'}</div>
-        <div class="bm-pu-sub-lbl">2. Replace hand slot:</div>
-        <div class="bm-pu-pick-list">${handBtns}</div>
-        <button type="button" class="primary bm-pu-confirm-btn" data-bm-action="pu-confirm-bomb" ${lostId && targetId ? "" : "disabled"}>Confirm Swap</button>
-      `;
-    }
-
-    if (t.id === "one_five_team") {
-      const targetId = t.targetCardId && hand.some((c) => c.id === t.targetCardId) ? t.targetCardId : hand[0]?.id || "";
-      t.targetCardId = targetId;
-      const handBtns = hand.map((c, idx) => {
-        const sel = c.id === targetId;
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-target-hand="${esc(c.id)}">
-          <span>#${idx + 1} ${esc(c.name)}</span><span class="bm-pu-pick-meta">${esc(c.tier)}</span>
-        </button>`;
-      }).join("");
-      return `
-        ${errHtml}
-        <div class="bm-pu-target-head">${backBtn}${renderPowerUpIconHtml(t.id, "bm-pu-icon-sm")}<strong>${esc(def?.name || "1.5s Team")}</strong></div>
-        <div class="bm-pu-sub-lbl">Pick a hand card to replace with a 1-of-2 blind draft:</div>
-        <div class="bm-pu-pick-list">${handBtns}</div>
-        <button type="button" class="primary bm-pu-confirm-btn" data-bm-action="pu-confirm-onefive" ${targetId ? "" : "disabled"}>Draft Replacement</button>
-      `;
-    }
-
-    if (t.id === "exchange_student") {
-      const firstCard = hand[0];
-      const lastCard = hand[hand.length - 1];
-      return `
-        ${errHtml}
-        <div class="bm-pu-target-head">${backBtn}${renderPowerUpIconHtml(t.id, "bm-pu-icon-sm")}<strong>${esc(def?.name || "Exchange Student")}</strong></div>
-        <div class="bm-pu-sub-lbl">Swap an edge slot with 1 random card from opponent's hand:</div>
-        <div class="bm-pu-pick-list">
-          ${firstCard ? `<button type="button" class="primary bm-pu-pick-btn" data-pu-edge="first">
-            <span>First (#1): ${esc(firstCard.name)}</span><span class="bm-pu-pick-meta">${esc(firstCard.tier)}</span>
-          </button>` : ""}
-          ${lastCard && hand.length > 1 ? `<button type="button" class="primary bm-pu-pick-btn" data-pu-edge="last">
-            <span>Last (#${hand.length}): ${esc(lastCard.name)}</span><span class="bm-pu-pick-meta">${esc(lastCard.tier)}</span>
-          </button>` : ""}
-        </div>
-      `;
-    }
-
-    if (t.id === "double_pit") {
-      const playedIdx = hand.findIndex((c) => c.id === t.playedCardId);
-      const safePlayedIdx = playedIdx >= 0 ? playedIdx : 0;
-      const playedCard = hand[safePlayedIdx];
-      t.playedCardId = playedCard?.id || "";
-      const adjIndices = [safePlayedIdx - 1, safePlayedIdx + 1].filter((i) => i >= 0 && i < hand.length);
-      const adjCards = adjIndices.map((i) => ({ card: hand[i], idx: i }));
-      const validDonor = adjCards.some((x) => x.card.id === t.donorCardId)
-        ? t.donorCardId
-        : adjCards[0]?.card.id || "";
-      t.donorCardId = validDonor;
-
-      const playedBtns = hand.map((c, idx) => {
-        const sel = c.id === t.playedCardId;
-        const chem = getHandCardChemSummary(c);
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-dp-played="${esc(c.id)}">
-          <span>#${idx + 1} ${esc(c.name)}</span><span class="bm-pu-pick-meta">Chem T${chem.tier}</span>
-        </button>`;
-      }).join("");
-      const donorBtns = adjCards.map(({ card: c, idx }) => {
-        const sel = c.id === t.donorCardId;
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-dp-donor="${esc(c.id)}">
-          <span>#${idx + 1} ${esc(c.name)}</span><span class="bm-pu-pick-meta">${esc(c.tier)}</span>
-        </button>`;
-      }).join("");
-      return `
-        ${errHtml}
-        <div class="bm-pu-target-head">${backBtn}${renderPowerUpIconHtml(t.id, "bm-pu-icon-sm")}<strong>${esc(def?.name || "Double Pit")}</strong></div>
-        <div class="bm-pu-sub-lbl">1. Card to play &amp; discard (uses its chemistry):</div>
-        <div class="bm-pu-pick-list">${playedBtns}</div>
-        <div class="bm-pu-sub-lbl">2. Adjacent donor card (keeps card in hand):</div>
-        <div class="bm-pu-pick-list">${donorBtns}</div>
-        <button type="button" class="primary bm-pu-confirm-btn" data-bm-action="pu-confirm-dp" ${t.playedCardId && t.donorCardId ? "" : "disabled"}>Play with Borrowed Stat</button>
-      `;
-    }
-
-    if (t.id === "chairman") {
-      const targetId = t.targetCardId && hand.some((c) => c.id === t.targetCardId) ? t.targetCardId : hand[0]?.id || "";
-      t.targetCardId = targetId;
-      const handBtns = hand.map((c, idx) => {
-        const sel = c.id === targetId;
-        const already = chairmanSet.has(c.id) ? " ★" : "";
-        return `<button type="button" class="bm-pu-pick-btn ${sel ? "is-picked" : ""}" data-pu-target-hand="${esc(c.id)}">
-          <span>#${idx + 1} ${esc(c.name)}${already}</span><span class="bm-pu-pick-meta">${esc(c.tier)}</span>
-        </button>`;
-      }).join("");
-      return `
-        ${errHtml}
-        <div class="bm-pu-target-head">${backBtn}${renderPowerUpIconHtml(t.id, "bm-pu-icon-sm")}<strong>${esc(def?.name || "Chairman")}</strong></div>
-        <div class="bm-pu-sub-lbl">Designate 1 hand card as temporary Talisman (+1 to teammates until played):</div>
-        <div class="bm-pu-pick-list">${handBtns}</div>
-        <button type="button" class="primary bm-pu-confirm-btn" data-bm-action="pu-confirm-chairman" ${targetId ? "" : "disabled"}>Designate Chairman</button>
-      `;
-    }
-  }
-
-  const ownList = view.ownPowerUps || [];
-  const metaRow = `<div class="bm-pu-meta-row"><span>Yours: <strong>${ownList.length}</strong></span><span>Opp: <strong>${oppLeft}</strong></span>${usedThisRound ? `<span class="bm-pu-used-tag">Used this round</span>` : ""}</div>`;
-  if (ownList.length === 0) {
-    return `${metaRow}${errHtml}<div class="muted" style="font-size:11px;">No power-ups remaining in this match.</div>`;
-  }
-
-  const itemsHtml = ownList.map((id) => {
-    const def = getPowerUpDef(id);
-    if (!def) return "";
-    const check = canActivatePowerUp(match, "A", id, {}, cardsData);
-    const btnLabel = def.requiresTarget ? "Target" : "Use";
-    const tags = `
-      <span class="bm-pu-tag">${esc(formatPowerUpScopeLabel(def.turnScope))}</span>
-      <span class="bm-pu-tag">${esc(formatPowerUpPhaseLabel(def.categoryPhase))}</span>
-    `;
-    return `
-      <div class="bm-sheet-item bm-pu-item ${check.ok ? "is-eligible" : "is-disabled"}">
-        <div class="bm-pu-item-head">
-          <div class="bm-pu-item-lead">
-            ${renderPowerUpIconHtml(id, "bm-pu-icon-lg")}
-            <div class="bm-pu-item-title">
-              <strong>${esc(def.name)}</strong>
-              <div class="bm-pu-tags">${tags}</div>
-            </div>
-          </div>
-          <button type="button" class="bm-pu-use-btn ${check.ok ? "primary" : ""}" data-pu-activate="${esc(id)}" ${check.ok ? "" : "disabled"}>${btnLabel}</button>
-        </div>
-        <div class="bm-pu-desc">${esc(def.description)}</div>
-        ${!check.ok && check.reason ? `<div class="bm-pu-reason">${esc(check.reason)}</div>` : ""}
+  const title = `Remaining Hand (${view.ownHand.length})`;
+  let body = "";
+  if (styledCards) {
+    body = `
+      <div class="bm-sheet-card-grid">
+        ${view.ownHand.map((c) => {
+          const chem = getHandCardChemSummary(c);
+          const chemTxt = `${chem.tier}/3 (+${Math.round(chem.pct * 100)}%)`;
+          return renderCardHtml(c, getCardDesignOpts(c), {
+            compact: true,
+            hideStats: !revealOwnStats,
+            footerHtml: formatBattleFooterHtml(c, chemTxt, chem.tier),
+            cardClass: "bm-sheet-cl-card",
+          });
+        }).join("")}
       </div>
     `;
-  }).join("");
-
-  return `${metaRow}${errHtml}<div class="bm-sheet-list bm-pu-list">${itemsHtml}</div>`;
-}
-
-function renderSheetHtml(match, view, cardsData, cardsById, scope, styledCards, revealOwnStats) {
-  if (!scope.activeSheet) return "";
-  if (styledCards && scope.activeSheet === "pre-sub") return "";
-
-  let title = "";
-  let body = "";
-
-  if (scope.activeSheet === "powerup") {
-    title = `Power-Ups (${(view.ownPowerUps || []).length})`;
-    body = renderPowerUpDrawerBody(match, view, cardsData, cardsById, scope, revealOwnStats);
-  } else if (scope.activeSheet === "sub" || scope.activeSheet === "pre-sub") {
-    const isPreSub = scope.activeSheet === "pre-sub";
-    title = isPreSub ? "Pre-Battle Bench Swap (GK Locked)" : "Campaign A Tactical Sub (GK Locked)";
-    const lockedSet = new Set(view.lockedHandCardIdsA || []);
-    const subOutHand = view.ownHand.filter((c) => !lockedSet.has(c.id));
-    const outId =
-      scope.subOutId && !lockedSet.has(scope.subOutId) ? scope.subOutId : subOutHand[0]?.id || "";
-    const inId = scope.subInId || view.benchA[0]?.id || "";
-    scope.subOutId = outId;
-    scope.subInId = inId;
-
-    const outCard = subOutHand.find((c) => c.id === outId) || null;
-    const inCard = view.benchA.find((c) => c.id === inId) || null;
-    const subPreviewHtml = styledCards && (outCard || inCard)
-      ? `
-        <div class="bm-sheet-sub-preview">
-          ${outCard ? `<div class="bm-sheet-sub-col"><span class="bm-sheet-sub-lbl">Out</span>${renderCardHtml(outCard, getCardDesignOpts(outCard), { compact: true, hideStats: !revealOwnStats, footerHtml: formatBattleFooterHtml(outCard, "Hand", 0), cardClass: "bm-sheet-cl-card" })}</div>` : ""}
-          ${inCard ? `<div class="bm-sheet-sub-col"><span class="bm-sheet-sub-lbl">In</span>${renderCardHtml(inCard, getCardDesignOpts(inCard), { compact: true, hideStats: !revealOwnStats, footerHtml: formatBattleFooterHtml(inCard, "Bench", 0), cardClass: "bm-sheet-cl-card" })}</div>` : ""}
-        </div>
-      `
-      : "";
-
+  } else {
     body = `
-      <div class="muted">${isPreSub ? "Free pre-battle swap: trade 1 outfield starter with a bench sub (GK locked)." : "Swap 1 outfield card from your active hand with 1 bench sub (your GK cannot be subbed out)."}</div>
-      ${subPreviewHtml}
-      <label style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">
-        <strong>Hand Card Out:</strong>
-        <select data-bm-select="sub-out">
-          ${subOutHand.map((c) => `<option value="${esc(c.id)}" ${c.id === outId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)})</option>`).join("")}
-        </select>
-      </label>
-      <label style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">
-        <strong>Bench Card In:</strong>
-        <select data-bm-select="sub-in">
-          ${view.benchA.map((c) => `<option value="${esc(c.id)}" ${c.id === inId ? "selected" : ""}>${esc(c.name)} (${esc(c.tier)})</option>`).join("")}
-        </select>
-      </label>
-      <button type="button" data-bm-action="confirm-sub" class="primary">${isPreSub ? "Confirm Bench Swap" : "Confirm Tactical Sub"}</button>
+      <div class="bm-sheet-list">
+        ${view.ownHand.map((c) => {
+          const chem = getHandCardChemSummary(c);
+          const pct = Math.round(chem.pct * 100);
+          return `
+            <div class="bm-sheet-item">
+              <div><strong>${esc(c.name)}</strong></div>
+              <div class="bm-badge-row" style="margin:3px 0;">${formatRoleBadges(c)}</div>
+              <div class="muted">Chem ${chem.tier}/3 (+${pct}%) · ${esc(chem.reason)}</div>
+            </div>
+          `;
+        }).join("")}
+      </div>
     `;
-  } else if (scope.activeSheet === "peek") {
-    title = `Remaining Hand (${view.ownHand.length})`;
-    if (styledCards) {
-      body = `
-        <div class="bm-sheet-card-grid">
-          ${view.ownHand.map((c) => {
-            const chem = getHandCardChemSummary(c);
-            const chemTxt = `${chem.tier}/3 (+${Math.round(chem.pct * 100)}%)`;
-            return renderCardHtml(c, getCardDesignOpts(c), {
-              compact: true,
-              hideStats: !revealOwnStats,
-              footerHtml: formatBattleFooterHtml(c, chemTxt, chem.tier),
-              cardClass: "bm-sheet-cl-card",
-            });
-          }).join("")}
-        </div>
-      `;
-    } else {
-      body = `
-        <div class="bm-sheet-list">
-          ${view.ownHand.map((c) => {
-            const chem = getHandCardChemSummary(c);
-            const pct = Math.round(chem.pct * 100);
-            return `
-              <div class="bm-sheet-item">
-                <div><strong>${esc(c.name)}</strong></div>
-                <div class="bm-badge-row" style="margin:3px 0;">${formatRoleBadges(c)}</div>
-                <div class="muted">Chem ${chem.tier}/3 (+${pct}%) · ${esc(chem.reason)}</div>
-              </div>
-            `;
-          }).join("")}
-        </div>
-      `;
-    }
   }
 
   return `
@@ -1912,6 +1944,32 @@ export function mountEmbeddedMobileBattle(mountEl, {
   const isArrange = !hasPendingResult && view.phase === "arrange_deck";
   const isChoosePowerUp = !hasPendingResult && view.phase === "choose_powerup";
 
+  if (ownPuCount === 0 || hasPendingResult || isFinished || isArrange || isChoosePowerUp || pendingTimeoutA || pendingOneFiveA) {
+    scope.powerUpArmOpen = false;
+  }
+  if (hasPendingResult || isFinished || isArrange || isChoosePowerUp || pendingTimeoutA || pendingOneFiveA) {
+    scope.powerUpTarget = null;
+  }
+  if (hasPendingResult || !Array.isArray(view.currentRound?.intel?.scoreSheet)) {
+    clearScoreSheetZoomTimer(scope);
+    scope.scoreSheetZoomIdx = null;
+  }
+
+  const currentPhaseKey = hasPendingResult
+    ? `clash:${scope.pendingResultIndex}:${clashStatRevealed ? "rev" : "wait"}`
+    : `${view.phase}:${view.resolvedRoundNumber || 0}`;
+  if (scope.lastPhaseKey && scope.lastPhaseKey !== currentPhaseKey) {
+    const prevBase = scope.lastPhaseKey.split(":")[0];
+    const currBase = currentPhaseKey.split(":")[0];
+    if (
+      prevBase !== currBase ||
+      (prevBase === "clash" && scope.lastPhaseKey.endsWith(":wait") && currentPhaseKey.endsWith(":rev"))
+    ) {
+      markMobilePhaseTransition(250);
+    }
+  }
+  scope.lastPhaseKey = currentPhaseKey;
+
   const [vw, vh] = String(viewportPreset || "390x780").split("x");
 
   let arenaHtml = "";
@@ -1925,6 +1983,10 @@ export function mountEmbeddedMobileBattle(mountEl, {
     arenaHtml = renderTimeoutPickerArena(view, statMeta, styledCards);
   } else if (pendingOneFiveA) {
     arenaHtml = renderOneFiveTeamPickerArena(view, cardsById, statMeta, chemistryData, match.config, revealOwnStats, styledCards);
+  } else if (scope.powerUpArmOpen && ownPuCount > 0) {
+    arenaHtml = renderPowerUpArmArena(match, view, cardsData, scope, styledCards);
+  } else if (scope.powerUpTarget?.id) {
+    arenaHtml = renderPowerUpTargetArena(view, cardsById, scope, revealOwnStats, styledCards);
   } else if (view.phase === "choose_category") {
     arenaHtml = renderCategoryChoiceArena(view, statMeta, styledCards);
   } else if (view.phase === "select_cards") {
@@ -1940,6 +2002,9 @@ export function mountEmbeddedMobileBattle(mountEl, {
 
   const showActionRail = !hasPendingResult && !isFinished && !isChoosePowerUp;
   const showHeloHotspot = styledCards && !isFinished && !isArrange && !isChoosePowerUp && !hasPendingResult && (view.phase === "choose_category" || view.phase === "select_cards");
+  const heloLidOff = ownPuCount === 0;
+  const heloCls = `bm-helo-hotspot${heloLidOff ? " is-lid-off" : eligiblePuCount > 0 ? " is-pu-ready" : ""}`;
+  const heloAria = heloLidOff ? "Power-Up used" : `Power-Up (${eligiblePuCount > 0 ? "ready" : "unavailable"})`;
   const pileScores = hasPendingResult && resultRecord
     ? clashStatRevealed
       ? resultRecord.scoreAfter
@@ -1983,12 +2048,12 @@ export function mountEmbeddedMobileBattle(mountEl, {
     <div class="bm-stage-wrap">
       <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
         ${styledCards ? "" : renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
-        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards)}
+        ${renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards, scope)}
         ${wonPilesHtml}
         <div class="bm-arena">${arenaHtml}</div>
         ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards, eligiblePuCount) : ""}
         ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}
-        ${showHeloHotspot ? `<button type="button" data-bm-action="open-powerup" class="bm-helo-hotspot ${eligiblePuCount > 0 ? "is-pu-ready" : ""}" aria-label="Power-Ups (${ownPuCount} left, ${eligiblePuCount} ready)" title="Power-Ups (${ownPuCount} left, ${eligiblePuCount} ready)"><span class="bm-helo-badge">${ownPuCount}</span></button>` : ""}
+        ${showHeloHotspot ? `<button type="button" data-bm-action="open-powerup" class="${heloCls}" ${heloLidOff ? "disabled" : ""} aria-label="${esc(heloAria)}" title="${esc(heloAria)}"></button>` : ""}
         ${renderSheetHtml(match, view, cardsData, cardsById, scope, styledCards, revealOwnStats)}
         ${socialOverlayHtml}
       </div>
@@ -2005,10 +2070,12 @@ export function mountEmbeddedMobileBattle(mountEl, {
   });
 
   mountEl.querySelector('[data-bm-action="lock-deck"]')?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     scope.arrangeSelectedId = null;
     scope.draggingCardId = null;
     scope.suppressClickUntil = 0;
     scope.activeSheet = null;
+    markMobilePhaseTransition(250);
     if (onLockDeckOrder) {
       onLockDeckOrder();
     }
@@ -2018,6 +2085,8 @@ export function mountEmbeddedMobileBattle(mountEl, {
   // Pre-game 1-of-2 power-up draft
   mountEl.querySelectorAll("[data-choose-powerup]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (isMobilePhaseGuarded()) return;
+      markMobilePhaseTransition(250);
       if (onChoosePowerUp) {
         onChoosePowerUp(btn.dataset.choosePowerup);
       }
@@ -2028,30 +2097,172 @@ export function mountEmbeddedMobileBattle(mountEl, {
   // State 1: Category choice
   mountEl.querySelectorAll("[data-choose-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (isMobilePhaseGuarded()) return;
       scope.previewCardId = null;
       scope.stagedCardId = null;
+      scope.powerUpArmOpen = false;
+      scope.powerUpTarget = null;
+      scope.powerUpError = "";
+      scope.activeSheet = null;
+      markMobilePhaseTransition(250);
       onChooseCategory(btn.dataset.chooseCat);
       onRender();
     });
   });
 
+  // Helper to run power-up activation cleanly
+  const runPowerUpActivate = (powerUpId, payload = {}) => {
+    if (!onActivatePowerUp) return false;
+    try {
+      onActivatePowerUp(powerUpId, payload);
+      triggerHaptic([10, 25, 16]);
+      scope.powerUpArmOpen = false;
+      scope.powerUpTarget = null;
+      scope.powerUpError = "";
+      scope.activeSheet = null;
+      scope.stagedCardId = null;
+      return true;
+    } catch (err) {
+      scope.powerUpError = err.message || "Could not activate power-up";
+      return false;
+    }
+  };
+
+  // Helper to run card play with standard clash reveal timer + haptics
+  const fireClashOutcomeHaptic = (rec) => {
+    if (!rec) return;
+    if (rec.winner === "A") triggerHaptic([14, 30, 22]);
+    else if (rec.winner === "B") triggerHaptic(28);
+    else triggerHaptic([10, 20, 10]);
+  };
+
+  const triggerCardPlay = (cardId) => {
+    const prevLen = match.history.length;
+    triggerHaptic(12);
+    scope.stagedCardId = null;
+    scope.previewCardId = null;
+    scope.activeSheet = null;
+    scope.powerUpArmOpen = false;
+    scope.powerUpTarget = null;
+    scope.powerUpError = "";
+    const nextMatch = onPlayCard(cardId);
+    if (nextMatch && nextMatch.history.length > prevLen) {
+      const nextIdx = nextMatch.history.length - 1;
+      const rec = nextMatch.history[nextIdx];
+      scope.pendingResultIndex = nextIdx;
+      clearClashRevealTimer(scope);
+      if (styledCards) {
+        scope.clashRevealedForIndex = null;
+        scope.clashRevealTimer = setTimeout(() => {
+          scope.clashRevealTimer = null;
+          if (scope.pendingResultIndex === nextIdx) {
+            scope.clashRevealedForIndex = nextIdx;
+            markMobilePhaseTransition(250);
+            fireClashOutcomeHaptic(rec);
+            onRender();
+            scope.clashRevealTimer = setTimeout(() => {
+              scope.clashRevealTimer = null;
+              if (scope.pendingResultIndex === nextIdx) {
+                scope.pendingResultIndex = null;
+                scope.clashRevealedForIndex = null;
+                scope.activeSheet = null;
+                markMobilePhaseTransition(250);
+                onRender();
+              }
+            }, 3500);
+          }
+        }, 2500);
+      } else {
+        scope.clashRevealedForIndex = nextIdx;
+        markMobilePhaseTransition(250);
+        fireClashOutcomeHaptic(rec);
+      }
+    }
+    onRender();
+  };
+
+  // Press-and-hold (350ms) borderless card preview overlay helper (direct DOM so pointer streams stay intact)
+  const phoneEl = mountEl.querySelector(".bm-phone");
+  const removeHoldPreviewOverlay = () => {
+    phoneEl?.querySelector(".bm-hold-preview")?.remove();
+  };
+  const showHoldPreviewOverlay = (cardId) => {
+    if (!phoneEl) return;
+    const card = (view.ownHand || []).find((c) => c.id === cardId);
+    if (!card) return;
+    removeHoldPreviewOverlay();
+    const chem = getHandCardChemSummary(card);
+    const pct = Math.round((chem.pct || 0) * 100);
+    const era = formatEraText(card);
+    const roleBits = [card.tier, era, card.team].filter(Boolean).join(" · ");
+    const gkBit = card.isGK ? (card.isHybridGK ? " · GK/O" : " · GK") : "";
+    const links = buildReceivedChemLines(card).slice(0, 3);
+    const linksHtml = links.length > 0
+      ? links.map((l) => `<div class="bm-hold-preview-link">${esc(l)}</div>`).join("")
+      : `<div class="bm-hold-preview-link is-muted">No incoming links yet</div>`;
+
+    const el = document.createElement("div");
+    el.className = "bm-hold-preview";
+    el.setAttribute("role", "tooltip");
+    el.innerHTML = `
+      <div class="bm-hold-preview-name">${esc(card.name)}</div>
+      <div class="bm-hold-preview-meta">${esc(roleBits)}${esc(gkBit)}</div>
+      <div class="bm-hold-preview-chem">Chem ${chem.tier}/3 (+${pct}%)</div>
+      ${linksHtml}
+    `;
+    phoneEl.appendChild(el);
+    triggerHaptic(8);
+  };
+
+  const canHoldPreview =
+    (isArrange && scope.activeSheet !== "pre-sub") ||
+    ((view.phase === "choose_category" || view.phase === "select_cards") &&
+      scope.activeSheet !== "sub" &&
+      !scope.powerUpTarget?.id);
+
   // Bottom hand interactions:
-  // - Arrange phase: click/touch-and-drag to reorder; tap to inspect received chemistry in middle
-  // - Battle phases: State 1 preview vs State 2 two-tap stage/unstage
+  // - Arrange phase: click/touch-and-drag to reorder; 350ms hold preview; tap to inspect received chemistry in middle
+  // - Sub picking (pre-battle & mid-match): tap eligible outfield card to swap with selected bench card
+  // - Power-Up targeting: tap valid hand card to execute (or stage for Double Pit 2-tap)
+  // - Battle phases: 350ms hold preview; State 1 preview vs State 2 two-tap stage/unstage
   mountEl.querySelectorAll("[data-hand-card]").forEach((btn) => {
     btn.addEventListener("dragstart", (e) => e.preventDefault());
 
-    if (isArrange && onSetDeckOrder && !(styledCards && scope.activeSheet === "pre-sub")) {
+    if (isArrange && onSetDeckOrder && scope.activeSheet !== "pre-sub") {
       btn.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         e.preventDefault();
         const cardId = btn.dataset.handCard;
         const startX = e.clientX;
+        const startY = e.clientY;
+        const pointerId = e.pointerId;
+        try { btn.setPointerCapture?.(pointerId); } catch {}
         let dragging = false;
+        let holdActive = false;
         let currentOrder = view.ownHand.map((c) => c.id);
+        let holdTimer = setTimeout(() => {
+          holdTimer = null;
+          if (!dragging) {
+            holdActive = true;
+            showHoldPreviewOverlay(cardId);
+          }
+        }, 350);
+
+        const cancelHoldTimer = () => {
+          if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+          }
+        };
 
         const onMove = (ev) => {
-          if (!dragging && Math.abs(ev.clientX - startX) > 8) {
+          const dx = Math.abs(ev.clientX - startX);
+          const dy = Math.abs(ev.clientY - startY);
+          if (dx > 8 || dy > 8) {
+            cancelHoldTimer();
+          }
+          if (holdActive) return;
+          if (!dragging && dx > 8) {
             dragging = true;
             scope.draggingCardId = cardId;
             btn.classList.add("is-dragging");
@@ -2123,12 +2334,21 @@ export function mountEmbeddedMobileBattle(mountEl, {
         };
 
         const onEnd = () => {
+          cancelHoldTimer();
+          removeHoldPreviewOverlay();
+          try {
+            if (btn.hasPointerCapture?.(pointerId)) {
+              btn.releasePointerCapture(pointerId);
+            }
+          } catch {}
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onEnd);
           window.removeEventListener("pointercancel", onEnd);
           btn.classList.remove("is-dragging");
           scope.draggingCardId = null;
-          if (dragging) {
+          if (holdActive) {
+            scope.suppressClickUntil = Date.now() + 260;
+          } else if (dragging) {
             scope.suppressClickUntil = Date.now() + 80;
             onRender();
           }
@@ -2138,14 +2358,58 @@ export function mountEmbeddedMobileBattle(mountEl, {
         window.addEventListener("pointerup", onEnd);
         window.addEventListener("pointercancel", onEnd);
       });
+    } else if (canHoldPreview) {
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const cardId = btn.dataset.handCard;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let holdActive = false;
+        let holdTimer = setTimeout(() => {
+          holdTimer = null;
+          holdActive = true;
+          showHoldPreviewOverlay(cardId);
+        }, 350);
+
+        const cleanup = () => {
+          if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+          }
+          removeHoldPreviewOverlay();
+          window.removeEventListener("pointermove", onHoldMove);
+          window.removeEventListener("pointerup", onHoldEnd);
+          window.removeEventListener("pointercancel", onHoldEnd);
+        };
+
+        const onHoldMove = (ev) => {
+          if (!holdActive && (Math.abs(ev.clientX - startX) > 8 || Math.abs(ev.clientY - startY) > 8)) {
+            cleanup();
+          }
+        };
+
+        const onHoldEnd = () => {
+          const wasHeld = holdActive;
+          cleanup();
+          if (wasHeld) {
+            scope.suppressClickUntil = Date.now() + 260;
+          }
+        };
+
+        window.addEventListener("pointermove", onHoldMove);
+        window.addEventListener("pointerup", onHoldEnd);
+        window.addEventListener("pointercancel", onHoldEnd);
+      });
     }
 
     btn.addEventListener("click", () => {
-      if (isArrange && Date.now() < (scope.suppressClickUntil || 0)) return;
+      if (Date.now() < (scope.suppressClickUntil || 0)) return;
       const cardId = btn.dataset.handCard;
+      const handIdx = view.ownHand.findIndex((c) => c.id === cardId);
+      const lockedSet = new Set(view.lockedHandCardIdsA || []);
+
       if (isArrange) {
-        if (styledCards && scope.activeSheet === "pre-sub") {
-          const lockedSet = new Set(view.lockedHandCardIdsA || []);
+        if (scope.activeSheet === "pre-sub") {
           const benchInId =
             scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
               ? scope.subInId
@@ -2162,55 +2426,69 @@ export function mountEmbeddedMobileBattle(mountEl, {
         onRender();
         return;
       }
+
+      if (view.phase === "select_cards" && scope.activeSheet === "sub") {
+        const benchInId =
+          scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
+            ? scope.subInId
+            : view.benchA[0]?.id || "";
+        if (!lockedSet.has(cardId) && benchInId && onTacticalSub) {
+          onTacticalSub(cardId, benchInId);
+          if (scope.stagedCardId === cardId) {
+            scope.stagedCardId = benchInId;
+          }
+          scope.activeSheet = null;
+          onRender();
+        }
+        return;
+      }
+
+      if (scope.powerUpTarget?.id) {
+        const t = scope.powerUpTarget;
+        if (t.id === "bomb_squad") {
+          if (!t.lostCardId) return;
+          runPowerUpActivate("bomb_squad", { lostCardId: t.lostCardId, targetCardId: cardId });
+          onRender();
+          return;
+        }
+        if (t.id === "one_five_team") {
+          runPowerUpActivate("one_five_team", { targetCardId: cardId });
+          onRender();
+          return;
+        }
+        if (t.id === "exchange_student") {
+          if (handIdx < 0 || handIdx >= view.opponentHandCount) return;
+          runPowerUpActivate("exchange_student", { slotIndex: handIdx });
+          onRender();
+          return;
+        }
+        if (t.id === "chairman") {
+          runPowerUpActivate("chairman", { targetCardId: cardId });
+          onRender();
+          return;
+        }
+        if (t.id === "double_pit") {
+          if (handIdx < 1) return;
+          t.playedCardId = t.playedCardId === cardId ? "" : cardId;
+          scope.powerUpError = "";
+          onRender();
+          return;
+        }
+      }
+
       if (view.phase === "choose_category") {
+        scope.powerUpArmOpen = false;
         scope.previewCardId = scope.previewCardId === cardId ? null : cardId;
         onRender();
         return;
       }
       if (view.phase === "select_cards") {
+        scope.powerUpArmOpen = false;
         scope.stagedCardId = scope.stagedCardId === cardId ? null : cardId;
         onRender();
       }
     });
   });
-
-  // Helper to run card play with standard clash reveal timer
-  const triggerCardPlay = (cardId) => {
-    const prevLen = match.history.length;
-    scope.stagedCardId = null;
-    scope.previewCardId = null;
-    scope.activeSheet = null;
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    const nextMatch = onPlayCard(cardId);
-    if (nextMatch && nextMatch.history.length > prevLen) {
-      const nextIdx = nextMatch.history.length - 1;
-      scope.pendingResultIndex = nextIdx;
-      clearClashRevealTimer(scope);
-      if (styledCards) {
-        scope.clashRevealedForIndex = null;
-        scope.clashRevealTimer = setTimeout(() => {
-          scope.clashRevealTimer = null;
-          if (scope.pendingResultIndex === nextIdx) {
-            scope.clashRevealedForIndex = nextIdx;
-            onRender();
-            scope.clashRevealTimer = setTimeout(() => {
-              scope.clashRevealTimer = null;
-              if (scope.pendingResultIndex === nextIdx) {
-                scope.pendingResultIndex = null;
-                scope.clashRevealedForIndex = null;
-                scope.activeSheet = null;
-                onRender();
-              }
-            }, 3500);
-          }
-        }, 2500);
-      } else {
-        scope.clashRevealedForIndex = nextIdx;
-      }
-    }
-    onRender();
-  };
 
   // Timeout & 1.5s Team pending pickers
   mountEl.querySelectorAll("[data-timeout-cat]").forEach((btn) => {
@@ -2239,9 +2517,72 @@ export function mountEmbeddedMobileBattle(mountEl, {
     });
   });
 
-  // State 2: Submit staged card or cancel selection
+  // Shared swipe-up to play / swipe-down to unstage helper for staged cards
+  const bindStagedCardSwipe = (btn, { onSwipeUp, onSwipeDown }) => {
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const pointerId = e.pointerId;
+      try { btn.setPointerCapture?.(pointerId); } catch {}
+      let lastDx = 0;
+      let lastDy = 0;
+      let dragging = false;
+
+      const onMove = (ev) => {
+        lastDx = ev.clientX - startX;
+        lastDy = ev.clientY - startY;
+        if (!dragging && Math.abs(lastDy) > 10 && Math.abs(lastDy) > Math.abs(lastDx)) {
+          dragging = true;
+        }
+        if (!dragging) return;
+        const clamped = Math.max(-34, Math.min(34, lastDy * 0.48));
+        btn.style.transform = `translateY(${clamped}px)`;
+        btn.classList.toggle("is-swipe-play", lastDy <= -38);
+        btn.classList.toggle("is-swipe-unstage", lastDy >= 38);
+      };
+
+      const onEnd = (ev) => {
+        try {
+          if (btn.hasPointerCapture?.(pointerId)) {
+            btn.releasePointerCapture(pointerId);
+          }
+        } catch {}
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+        btn.style.transform = "";
+        btn.classList.remove("is-swipe-play", "is-swipe-unstage");
+        if (ev.type === "pointerup" && dragging) {
+          scope.suppressClickUntil = Date.now() + 260;
+          if (lastDy <= -38 && Math.abs(lastDy) > Math.abs(lastDx)) {
+            if (!isMobilePhaseGuarded()) onSwipeUp();
+          } else if (lastDy >= 38 && Math.abs(lastDy) > Math.abs(lastDx)) {
+            triggerHaptic(8);
+            onSwipeDown();
+          }
+        }
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+    });
+  };
+
+  // State 2: Submit staged card (2-tap or swipe-up) or cancel/unstage (swipe-down)
   mountEl.querySelectorAll('[data-bm-action="submit-staged"]').forEach((btn) => {
+    bindStagedCardSwipe(btn, {
+      onSwipeUp: () => {
+        if (scope.stagedCardId) triggerCardPlay(scope.stagedCardId);
+      },
+      onSwipeDown: () => {
+        scope.stagedCardId = null;
+        onRender();
+      },
+    });
     btn.addEventListener("click", () => {
+      if (Date.now() < (scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
       if (!scope.stagedCardId) return;
       triggerCardPlay(scope.stagedCardId);
     });
@@ -2254,150 +2595,173 @@ export function mountEmbeddedMobileBattle(mountEl, {
 
   // State 3: Next round / Match Summary
   mountEl.querySelector('[data-bm-action="next-round"]')?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     clearClashRevealTimer(scope);
     scope.pendingResultIndex = null;
     scope.clashRevealedForIndex = null;
     scope.activeSheet = null;
+    markMobilePhaseTransition(250);
     onRender();
   });
 
-  // Action rail + sheets
-  mountEl.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
-    scope.powerUpTarget = null;
-    scope.powerUpError = "";
-    scope.activeSheet = "powerup";
-    onRender();
-  });
-
-  // Power-Up drawer & targeting handlers
-  const runPowerUpActivate = (powerUpId, payload = {}) => {
-    if (!onActivatePowerUp) return false;
-    try {
-      onActivatePowerUp(powerUpId, payload);
-      scope.powerUpTarget = null;
-      scope.powerUpError = "";
-      scope.activeSheet = null;
-      scope.stagedCardId = null;
-      return true;
-    } catch (err) {
-      scope.powerUpError = err.message || "Could not activate power-up";
-      return false;
-    }
-  };
-
-  mountEl.querySelectorAll("[data-pu-activate]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.puActivate;
-      const def = getPowerUpDef(id);
-      if (!def) return;
-      scope.powerUpError = "";
-      if (def.requiresTarget) {
-        scope.powerUpTarget = {
-          id,
-          lostCardId: (view.lostCards?.A || [])[0] || "",
-          targetCardId: (view.ownHand || [])[0]?.id || "",
-          playedCardId: scope.stagedCardId || (view.ownHand || [])[0]?.id || "",
-          donorCardId: "",
-        };
+  // Score Sheet tap-to-read zoom on opponent cards
+  mountEl.querySelectorAll("[data-ss-idx]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.ssIdx);
+      clearScoreSheetZoomTimer(scope);
+      if (scope.scoreSheetZoomIdx === idx) {
+        scope.scoreSheetZoomIdx = null;
         onRender();
         return;
       }
-      runPowerUpActivate(id, {});
+      scope.scoreSheetZoomIdx = idx;
+      triggerHaptic(8);
+      scope.scoreSheetZoomTimer = setTimeout(() => {
+        scope.scoreSheetZoomTimer = null;
+        if (scope.scoreSheetZoomIdx === idx) {
+          scope.scoreSheetZoomIdx = null;
+          onRender();
+        }
+      }, 2500);
       onRender();
     });
   });
+  if (scope.scoreSheetZoomIdx !== null) {
+    mountEl.querySelector(".bm-phone")?.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-ss-idx], .bm-opp-ss-zoom")) {
+        clearScoreSheetZoomTimer(scope);
+        scope.scoreSheetZoomIdx = null;
+        onRender();
+      }
+    });
+  }
 
-  mountEl.querySelector('[data-bm-action="pu-target-back"]')?.addEventListener("click", () => {
+  // Action rail + inline power-up arm/target + inline bench/sub trays
+  mountEl.querySelector('[data-bm-action="open-powerup"]')?.addEventListener("click", () => {
+    if (ownPuCount === 0) return;
+    const willOpen = !scope.powerUpArmOpen;
+    scope.powerUpArmOpen = willOpen;
+    scope.powerUpTarget = null;
+    scope.powerUpError = "";
+    scope.activeSheet = null;
+    onRender();
+  });
+
+  mountEl.querySelector('[data-bm-action="pu-arm-cancel"]')?.addEventListener("click", () => {
+    scope.powerUpArmOpen = false;
+    scope.powerUpError = "";
+    onRender();
+  });
+
+  mountEl.querySelector('[data-bm-action="pu-arm-confirm"]')?.addEventListener("click", () => {
+    const id = (view.ownPowerUps || [])[0];
+    const def = id ? getPowerUpDef(id) : null;
+    if (!def) return;
+    scope.powerUpError = "";
+    if (def.requiresTarget) {
+      const lostIds = view.lostCards?.A || [];
+      scope.powerUpArmOpen = false;
+      scope.stagedCardId = null;
+      scope.powerUpTarget = {
+        id,
+        lostCardId: id === "bomb_squad" && lostIds.length === 1 ? lostIds[0] : "",
+        playedCardId: "",
+      };
+      onRender();
+      return;
+    }
+    runPowerUpActivate(id, {});
+    onRender();
+  });
+
+  mountEl.querySelector('[data-bm-action="pu-target-cancel"]')?.addEventListener("click", () => {
     scope.powerUpTarget = null;
     scope.powerUpError = "";
     onRender();
   });
-  mountEl.querySelectorAll("[data-pu-lost]").forEach((btn) => {
+
+  mountEl.querySelectorAll("[data-pu-lost-card]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (scope.powerUpTarget) {
-        scope.powerUpTarget.lostCardId = btn.dataset.puLost;
+      if (scope.powerUpTarget?.id === "bomb_squad") {
+        scope.powerUpTarget.lostCardId = btn.dataset.puLostCard;
+        scope.powerUpError = "";
         onRender();
       }
     });
   });
-  mountEl.querySelectorAll("[data-pu-target-hand]").forEach((btn) => {
+
+  mountEl.querySelectorAll("[data-opp-slot]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (scope.powerUpTarget) {
-        scope.powerUpTarget.targetCardId = btn.dataset.puTargetHand;
+      if (scope.powerUpTarget?.id !== "exchange_student") return;
+      const idx = Number(btn.dataset.oppSlot);
+      if (Number.isInteger(idx) && idx >= 0 && idx < view.ownHand.length) {
+        runPowerUpActivate("exchange_student", { slotIndex: idx });
         onRender();
       }
     });
   });
-  mountEl.querySelectorAll("[data-pu-dp-played]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (scope.powerUpTarget) {
-        scope.powerUpTarget.playedCardId = btn.dataset.puDpPlayed;
-        scope.powerUpTarget.donorCardId = "";
+
+  const dpSubmitBtn = mountEl.querySelector('[data-bm-action="pu-dp-submit"]');
+  if (dpSubmitBtn) {
+    const submitDoublePit = () => {
+      const t = scope.powerUpTarget;
+      if (t?.id !== "double_pit" || !t.playedCardId) return;
+      const hand = view.ownHand || [];
+      const playedIdx = hand.findIndex((c) => c.id === t.playedCardId);
+      if (playedIdx < 1) {
+        scope.powerUpError = "Double Pit requires a card to the left of the played card";
         onRender();
+        return;
       }
-    });
-  });
-  mountEl.querySelectorAll("[data-pu-dp-donor]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (scope.powerUpTarget) {
-        scope.powerUpTarget.donorCardId = btn.dataset.puDpDonor;
-        onRender();
-      }
-    });
-  });
-  mountEl.querySelectorAll("[data-pu-edge]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      runPowerUpActivate("exchange_student", { edge: btn.dataset.puEdge });
-      onRender();
-    });
-  });
-  mountEl.querySelector('[data-bm-action="pu-confirm-bomb"]')?.addEventListener("click", () => {
-    const t = scope.powerUpTarget;
-    if (t?.lostCardId && t?.targetCardId) {
-      runPowerUpActivate("bomb_squad", { lostCardId: t.lostCardId, targetCardId: t.targetCardId });
-      onRender();
-    }
-  });
-  mountEl.querySelector('[data-bm-action="pu-confirm-onefive"]')?.addEventListener("click", () => {
-    const t = scope.powerUpTarget;
-    if (t?.targetCardId) {
-      runPowerUpActivate("one_five_team", { targetCardId: t.targetCardId });
-      onRender();
-    }
-  });
-  mountEl.querySelector('[data-bm-action="pu-confirm-chairman"]')?.addEventListener("click", () => {
-    const t = scope.powerUpTarget;
-    if (t?.targetCardId) {
-      runPowerUpActivate("chairman", { targetCardId: t.targetCardId });
-      onRender();
-    }
-  });
-  mountEl.querySelector('[data-bm-action="pu-confirm-dp"]')?.addEventListener("click", () => {
-    const t = scope.powerUpTarget;
-    if (t?.playedCardId && t?.donorCardId) {
+      const donorCardId = hand[playedIdx - 1].id;
       const ok = runPowerUpActivate("double_pit", {
         playedCardId: t.playedCardId,
-        donorCardId: t.donorCardId,
+        donorCardId,
       });
       if (ok) {
         triggerCardPlay(t.playedCardId);
       } else {
         onRender();
       }
-    }
-  });
+    };
+    bindStagedCardSwipe(dpSubmitBtn, {
+      onSwipeUp: submitDoublePit,
+      onSwipeDown: () => {
+        if (scope.powerUpTarget?.id === "double_pit") {
+          scope.powerUpTarget.playedCardId = "";
+          onRender();
+        }
+      },
+    });
+    dpSubmitBtn.addEventListener("click", () => {
+      if (Date.now() < (scope.suppressClickUntil || 0) || isMobilePhaseGuarded()) return;
+      submitDoublePit();
+    });
+  }
+
   mountEl.querySelector('[data-bm-action="open-sub"]')?.addEventListener("click", () => {
+    scope.powerUpArmOpen = false;
+    scope.powerUpTarget = null;
+    scope.powerUpError = "";
+    scope.subInId = scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
+      ? scope.subInId
+      : view.benchA[0]?.id || "";
     scope.activeSheet = "sub";
     onRender();
   });
+
   mountEl.querySelector('[data-bm-action="open-pre-sub"]')?.addEventListener("click", () => {
     scope.arrangeSelectedId = null;
+    scope.powerUpArmOpen = false;
+    scope.powerUpTarget = null;
     scope.subInId = scope.subInId && view.benchA.some((c) => c.id === scope.subInId)
       ? scope.subInId
       : view.benchA[0]?.id || "";
     scope.activeSheet = "pre-sub";
     onRender();
   });
+
   mountEl.querySelectorAll("[data-bench-pop-card]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2408,24 +2772,32 @@ export function mountEmbeddedMobileBattle(mountEl, {
       }
     });
   });
-  if (isArrange && styledCards && scope.activeSheet === "pre-sub") {
+
+  if (scope.powerUpArmOpen || scope.powerUpTarget || scope.activeSheet === "pre-sub" || scope.activeSheet === "sub") {
     mountEl.querySelector(".bm-phone")?.addEventListener("click", (e) => {
       if (
         !e.target.closest(
-          "[data-hand-card], [data-bench-pop-card], [data-bm-action='open-pre-sub'], [data-bm-action='lock-deck']"
+          ".bm-pu-arm-card, .bm-pu-target-bar, [data-pu-lost-card], [data-hand-card], [data-opp-slot], [data-bench-pop-card], [data-bm-action='open-powerup'], [data-bm-action='open-sub'], [data-bm-action='open-pre-sub'], [data-bm-action='lock-deck'], [data-bm-action='pu-dp-submit']"
         )
       ) {
-        scope.activeSheet = null;
+        scope.powerUpArmOpen = false;
+        scope.powerUpTarget = null;
+        scope.powerUpError = "";
+        if (scope.activeSheet === "pre-sub" || scope.activeSheet === "sub") {
+          scope.activeSheet = null;
+        }
         onRender();
       }
     });
   }
+
   mountEl.querySelector('[data-bm-action="open-peek"]')?.addEventListener("click", () => {
     scope.activeSheet = "peek";
     onRender();
   });
   mountEl.querySelector('[data-bm-action="close-sheet"]')?.addEventListener("click", () => {
     scope.activeSheet = null;
+    scope.powerUpArmOpen = false;
     scope.powerUpTarget = null;
     scope.powerUpError = "";
     onRender();
@@ -2447,31 +2819,6 @@ export function mountEmbeddedMobileBattle(mountEl, {
     }
   });
 
-  mountEl.querySelector('[data-bm-select="sub-out"]')?.addEventListener("change", (e) => {
-    scope.subOutId = e.target.value;
-    if (styledCards) onRender();
-  });
-  mountEl.querySelector('[data-bm-select="sub-in"]')?.addEventListener("change", (e) => {
-    scope.subInId = e.target.value;
-    if (styledCards) onRender();
-  });
-  mountEl.querySelector('[data-bm-action="confirm-sub"]')?.addEventListener("click", () => {
-    const outId = mountEl.querySelector('[data-bm-select="sub-out"]')?.value;
-    const inId = mountEl.querySelector('[data-bm-select="sub-in"]')?.value;
-    const handler = scope.activeSheet === "pre-sub" ? onArrangeBenchSwap : onTacticalSub;
-    if (outId && inId && handler) {
-      handler(outId, inId);
-      if (scope.stagedCardId === outId) {
-        scope.stagedCardId = inId;
-      }
-      if (scope.arrangeSelectedId === outId) {
-        scope.arrangeSelectedId = inId;
-      }
-      scope.activeSheet = null;
-      onRender();
-    }
-  });
-
   // Finished state actions
   mountEl.querySelector('[data-bm-action="deck-spin"]')?.addEventListener("click", () => {
     const res = spinDeckReward(
@@ -2484,7 +2831,9 @@ export function mountEmbeddedMobileBattle(mountEl, {
     onRender();
   });
   mountEl.querySelector('[data-bm-action="play-again"]')?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
     if (onPlayAgain) {
+      markMobilePhaseTransition(250);
       onPlayAgain();
       onRender();
     }

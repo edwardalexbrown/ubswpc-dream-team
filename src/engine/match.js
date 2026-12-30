@@ -1039,17 +1039,15 @@ export function activatePowerUp(state, player, powerUpId, payload = {}, cardsDat
     }
     case "exchange_student": {
       let ownIdx;
-      if (opts.edge === "first") ownIdx = 0;
-      else if (opts.edge === "last") ownIdx = nextHand.length - 1;
+      if (Number.isInteger(opts.slotIndex)) ownIdx = opts.slotIndex;
       else if (opts.targetCardId !== undefined) ownIdx = nextHand.indexOf(opts.targetCardId);
+      else if (opts.edge === "last") ownIdx = nextHand.length - 1;
       else ownIdx = 0;
 
-      if (ownIdx !== 0 && ownIdx !== nextHand.length - 1) {
-        throw new Error("Exchange Student can only swap an edge card (first or last slot)");
+      if (ownIdx < 0 || ownIdx >= nextHand.length || ownIdx >= nextOppHand.length) {
+        throw new Error("Exchange Student slot is invalid or missing in opponent's hand");
       }
-      const oppStep = nextInt(nextRng, nextOppHand.length);
-      nextRng = oppStep.rngState;
-      const oppIdx = oppStep.value;
+      const oppIdx = ownIdx;
       const ownCardId = nextHand[ownIdx];
       const oppCardId = nextOppHand[oppIdx];
       nextHand[ownIdx] = oppCardId;
@@ -1064,9 +1062,16 @@ export function activatePowerUp(state, player, powerUpId, payload = {}, cardsDat
     }
     case "double_pit": {
       const playedCardId = opts.playedCardId ?? null;
-      const donorCardId = opts.donorCardId ?? null;
-      if (!donorCardId && nextHand.length < 2) {
+      let donorCardId = opts.donorCardId ?? null;
+      if (nextHand.length < 2) {
         throw new Error("Double Pit requires at least 2 cards in hand");
+      }
+      if (playedCardId) {
+        const pIdx = nextHand.indexOf(playedCardId);
+        if (pIdx < 1) {
+          throw new Error("Double Pit requires a card to the left of the played card");
+        }
+        donorCardId = nextHand[pIdx - 1];
       }
       usedMeta.playedCardId = playedCardId;
       usedMeta.donorCardId = donorCardId;
@@ -1248,18 +1253,14 @@ export function playCard(state, player, cardId, cardsData, chemistry) {
       throw new Error(`Double Pit requires playing locked target card ${usedPU.playedCardId}`);
     }
     const pIdx = hand.indexOf(cardId);
-    let donorCardId = usedPU.donorCardId;
-    if (donorCardId) {
-      const dIdx = hand.indexOf(donorCardId);
-      if (dIdx < 0 || Math.abs(pIdx - dIdx) !== 1) {
-        throw new Error("Double Pit donor must be immediately adjacent to the played card");
-      }
-    } else {
-      donorCardId = pIdx > 0 ? hand[pIdx - 1] : hand[pIdx + 1];
-      if (!donorCardId) {
-        throw new Error("Double Pit requires an adjacent neighbour in hand");
-      }
+    if (pIdx < 1) {
+      throw new Error("Double Pit requires a card to the left of the played card");
     }
+    const leftCardId = hand[pIdx - 1];
+    if (usedPU.donorCardId && usedPU.donorCardId !== leftCardId) {
+      throw new Error("Double Pit donor must be the left adjacent card");
+    }
+    const donorCardId = leftCardId;
     nextRound = {
       ...nextRound,
       powerUpsUsed: {
