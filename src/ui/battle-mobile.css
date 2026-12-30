@@ -2984,7 +2984,8 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-family: "DkMidnightChalker", "Patrick Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
 }
 
-/* Hide painted horizontal chalk lines when viewing a team match sheet */
+/* Cover painted horizontal chalk lines with even slate so grid fills the board cleanly */
+.bm-phone.ca-phone-calendar::before,
 .bm-phone.ca-phone-matchsheet::before {
   content: "";
   position: absolute;
@@ -2992,11 +2993,17 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   right: 10%;
   top: 20%;
   bottom: 18%;
-  background: #2c302e;
+  background:
+    radial-gradient(ellipse at 35% 30%, rgba(255, 255, 255, 0.03), transparent 60%),
+    radial-gradient(ellipse at 70% 72%, rgba(255, 255, 255, 0.025), transparent 55%),
+    #2c302e;
   z-index: 1;
   pointer-events: none;
 }
 
+.ca-phone-calendar .ca-cal-week-hdr,
+.ca-phone-calendar .ca-cal-rows,
+.ca-phone-calendar .ca-cal-footer,
 .ca-phone-matchsheet .ca-ms-hdr,
 .ca-phone-matchsheet .ca-ms-list,
 .ca-phone-matchsheet .ca-cal-footer {
@@ -3011,51 +3018,83 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   position: absolute;
   left: 11%;
   right: 11%;
-  top: 21.8%;
-  height: 5.7%;
+  top: 20.6%;
+  height: 6.4%;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: "DkMidnightChalker", "Patrick Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
   font-size: 25px;
   font-weight: 400;
-  color: #ffffff;
   letter-spacing: 0.04em;
-  text-shadow:
-    0 0 1px rgba(255, 255, 255, 0.6),
-    1px 1px 1px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(
+    108deg,
+    rgba(248, 248, 244, 0.96) 0%,
+    rgba(222, 226, 219, 0.82) 28%,
+    rgba(250, 250, 246, 0.94) 55%,
+    rgba(216, 220, 214, 0.80) 78%,
+    rgba(244, 246, 240, 0.92) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .ca-cal-rows {
   position: absolute;
   left: 12%;
   right: 12%;
-  top: 27.52%;
-  height: 39.45%;
-  display: flex;
-  flex-direction: column;
+  top: 27.5%;
+  bottom: 20.5%;
+  height: auto;
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
   font-family: "DkMidnightChalker", "Patrick Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
 }
 
 .ca-cal-row {
-  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 0 4px;
+  min-height: 0;
   font-size: 18px;
   line-height: 1.1;
   color: #f8f8f4;
-  text-shadow:
-    0 0 1px rgba(255, 255, 255, 0.55),
-    1px 1px 1px rgba(0, 0, 0, 0.45);
+  position: relative;
+}
+
+.ca-cal-row:not(:last-child) {
+  background-image: linear-gradient(
+    90deg,
+    rgba(224, 227, 220, 0.34) 0%,
+    rgba(224, 227, 220, 0.56) 24%,
+    rgba(224, 227, 220, 0.40) 52%,
+    rgba(224, 227, 220, 0.54) 78%,
+    rgba(224, 227, 220, 0.34) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 2px;
+  background-position: 0 100%;
 }
 
 .ca-cal-row-day {
   white-space: nowrap;
   flex: 0 0 auto;
-  color: #f8f8f4;
+  background-image: linear-gradient(
+    108deg,
+    rgba(248, 248, 244, 0.96) 0%,
+    rgba(222, 226, 219, 0.82) 28%,
+    rgba(250, 250, 246, 0.94) 55%,
+    rgba(216, 220, 214, 0.80) 78%,
+    rgba(244, 246, 240, 0.92) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
 .ca-cal-row-evt {
@@ -3066,12 +3105,22 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-size: 16.5px;
   line-height: 1.25;
   padding-bottom: 3px;
-  color: #f8f8f4;
+  background-image: linear-gradient(
+    108deg,
+    rgba(248, 248, 244, 0.96) 0%,
+    rgba(222, 226, 219, 0.82) 28%,
+    rgba(250, 250, 246, 0.94) 55%,
+    rgba(216, 220, 214, 0.80) 78%,
+    rgba(244, 246, 240, 0.92) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
 .ca-cal-row-today .ca-cal-row-day {
   position: relative;
-  color: #ffffff;
   text-decoration: none;
   z-index: 1;
 }
@@ -3080,23 +3129,26 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   content: "";
   position: absolute;
   inset: -4px -9px -3px -9px;
-  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-style: solid;
+  border-width: 2px;
+  border-top-color: rgba(224, 227, 220, 0.58);
+  border-right-color: rgba(224, 227, 220, 0.44);
+  border-bottom-color: rgba(224, 227, 220, 0.54);
+  border-left-color: rgba(224, 227, 220, 0.42);
   border-radius: 54% 46% 52% 48% / 48% 54% 46% 52%;
-  box-shadow:
-    0 0 2px rgba(255, 255, 255, 0.55),
-    inset 0 0 1px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 1.5px rgba(224, 227, 220, 0.25);
   transform: rotate(-2deg);
   pointer-events: none;
 }
 
 .ca-cal-row-today .ca-cal-row-evt {
-  color: #ffffff;
+  opacity: 1;
 }
 
 .ca-cal-row-match .ca-cal-row-evt,
 .ca-cal-row-training .ca-cal-row-evt,
 .ca-cal-row-social .ca-cal-row-evt {
-  color: #f8f8f4;
+  opacity: 0.98;
 }
 
 .ca-cal-row-rest .ca-cal-row-evt {
@@ -3684,22 +3736,77 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   text-decoration: none;
 }
 
-/* Match 6 Wednesday Social Overlay */
+/* Match 6 Wednesday Social Overlay — Retro 8-bit Pixel Style */
+.bm-sheet-backdrop:has(.ca-social-sheet) {
+  background: rgba(8, 10, 16, 0.82);
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
 .ca-social-sheet {
-  gap: 12px;
+  width: min(320px, 100%);
+  gap: 14px;
   text-align: center;
+  padding: 16px 14px;
+  background: #1b1318;
+  border: 3px solid #7f1d1d;
+  border-radius: 0;
+  box-shadow: 0 0 0 3px #0f172a, 0 10px 24px rgba(0, 0, 0, 0.85);
+  clip-path: polygon(
+    0 6px, 6px 6px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%,
+    6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)
+  );
+  font-family: "Press Start 2P", monospace;
+}
+
+.ca-social-sheet .bm-sheet-head {
+  justify-content: center;
+  border-bottom: 2px solid #7f1d1d;
+  padding-bottom: 8px;
+}
+
+.ca-social-sheet .bm-sheet-head strong {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #fde68a;
+  text-shadow: 2px 2px 0 #450a0a;
 }
 
 .ca-social-msg {
   font-size: 9px;
-  line-height: 1.6;
+  line-height: 1.75;
   color: #fef3c7;
+}
+
+.ca-social-msg strong {
+  color: #fde047;
 }
 
 .ca-social-ok-btn {
   height: 44px;
   align-self: center;
-  min-width: 120px;
+  min-width: 132px;
+  background: #7f1d1d;
+  border: 2px solid #fde68a;
+  border-radius: 0;
+  color: #fef3c7;
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+  box-shadow: 0 4px 0 #450a0a;
+  clip-path: polygon(
+    0 4px, 4px 4px, 4px 0,
+    calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%,
+    4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px)
+  );
+}
+
+.ca-social-ok-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #450a0a;
 }
 
 /* ============================================================================
@@ -3969,12 +4076,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-shoot-up {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(28px) scale(0.96);
+  44% {
+    transform: translateY(30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  50% {
+  62% {
     transform: translateY(-22%) scale(1.03);
+    animation-timing-function: linear;
   }
   100% {
     transform: translateY(-64%) scale(1.02);
@@ -3984,11 +4094,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-lose-top {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(-28px) scale(0.96);
+  44% {
+    transform: translateY(-30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  50%, 100% {
+  62%, 100% {
     transform: translateY(22%) scale(1.03);
   }
 }
@@ -3996,12 +4108,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-shoot-down {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(-28px) scale(0.96);
+  44% {
+    transform: translateY(-30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  50% {
+  62% {
     transform: translateY(22%) scale(1.03);
+    animation-timing-function: linear;
   }
   100% {
     transform: translateY(64%) scale(1.02);
@@ -4011,11 +4126,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-lose-bot {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(28px) scale(0.96);
+  44% {
+    transform: translateY(30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  50%, 100% {
+  62%, 100% {
     transform: translateY(-22%) scale(1.03);
   }
 }
@@ -4045,14 +4162,17 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-tie-top {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(-28px) scale(0.96);
+  44% {
+    transform: translateY(-30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  52% {
+  62% {
     transform: translateY(22%) scale(1.02);
+    animation-timing-function: ease-out;
   }
-  76% {
+  82% {
     transform: translateY(-5px) scale(1);
   }
   100% {
@@ -4063,14 +4183,17 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 @keyframes bm-clash-tie-bot {
   0% {
     transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
   }
-  24% {
-    transform: translateY(28px) scale(0.96);
+  44% {
+    transform: translateY(30px) scale(0.96);
+    animation-timing-function: linear;
   }
-  52% {
+  62% {
     transform: translateY(-22%) scale(1.02);
+    animation-timing-function: ease-out;
   }
-  76% {
+  82% {
     transform: translateY(5px) scale(1);
   }
   100% {
@@ -4081,41 +4204,41 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-clash-you-won .bm-clash-win {
   position: relative;
   z-index: 2;
-  animation: bm-clash-shoot-up 0.76s ease-in-out 1.2s forwards;
+  animation: bm-clash-shoot-up 0.90s linear 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-you-won .bm-clash-lose {
   position: relative;
   z-index: 6;
-  animation: bm-clash-lose-top 0.76s ease-in-out 1.2s forwards;
+  animation: bm-clash-lose-top 0.90s linear 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-opp-won .bm-clash-win {
   position: relative;
   z-index: 2;
-  animation: bm-clash-shoot-down 0.76s ease-in-out 1.2s forwards;
+  animation: bm-clash-shoot-down 0.90s linear 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-opp-won .bm-clash-lose {
   position: relative;
   z-index: 6;
-  animation: bm-clash-lose-bot 0.76s ease-in-out 1.2s forwards;
+  animation: bm-clash-lose-bot 0.90s linear 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-left {
-  animation: bm-clash-split-left-fly 0.50s ease-out 1.58s forwards;
+  animation: bm-clash-split-left-fly 0.42s ease-out 1.76s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-right {
-  animation: bm-clash-split-right-fly 0.50s ease-out 1.58s forwards;
+  animation: bm-clash-split-right-fly 0.42s ease-out 1.76s forwards;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(1) {
-  animation: bm-clash-tie-top 0.72s ease-in-out 1.2s both;
+  animation: bm-clash-tie-top 0.88s linear 1.2s both;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(2) {
-  animation: bm-clash-tie-bot 0.72s ease-in-out 1.2s both;
+  animation: bm-clash-tie-bot 0.88s linear 1.2s both;
 }
 
 /* 8. Accessibility: honor OS reduced-motion preference */

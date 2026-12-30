@@ -269,10 +269,10 @@ export function createMatch({
     initialPowerUps = { A: [], B: [] };
   }
 
-  const roundSetup = !skipArrange
-    ? { phase: "arrange_deck", rngState: initialRng, currentRound: null }
-    : powerUpDraftPending
-      ? { phase: "choose_powerup", rngState: initialRng, currentRound: null }
+  const roundSetup = powerUpDraftPending
+    ? { phase: "choose_powerup", rngState: initialRng, currentRound: null }
+    : !skipArrange
+      ? { phase: "arrange_deck", rngState: initialRng, currentRound: null }
       : prepareNextRound({
           resolvedRoundNumber: 1,
           attemptNumber: 1,
@@ -456,6 +456,17 @@ export function choosePowerUp(state, player, powerUpId, cardsData, chemistry) {
       ...state,
       powerUpPicks: nextPicks,
       powerUps: nextPowerUps,
+    };
+  }
+
+  if (!state.arrangeLocks?.A || !state.arrangeLocks?.B) {
+    return {
+      ...state,
+      powerUpPicks: nextPicks,
+      powerUps: nextPowerUps,
+      powerUpDraftPending: false,
+      phase: "arrange_deck",
+      currentRound: null,
     };
   }
 

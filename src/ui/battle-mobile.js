@@ -761,19 +761,17 @@ function formatPowerUpPhaseLabel(phase) {
 }
 
 function formatPowerUpTimingSentence(turnScope, categoryPhase) {
-  const pickText =
-    turnScope === "own_pick"
-      ? "own pick"
-      : turnScope === "opp_pick"
-        ? "opponent's pick"
-        : "any pick";
-  const phaseText =
-    categoryPhase === "before_category"
-      ? "before category is chosen"
-      : categoryPhase === "after_category"
-        ? "once category is chosen"
-        : "at any time";
-  return `Playable on ${pickText}, ${phaseText}.`;
+  if (turnScope === "own_pick") {
+    if (categoryPhase === "before_category") return "Playable before choosing own category.";
+    if (categoryPhase === "after_category") return "Playable after choosing own category.";
+  } else if (turnScope === "opp_pick") {
+    if (categoryPhase === "after_category") return "Playable when opponent has chosen category.";
+    if (categoryPhase === "before_category") return "Playable before opponent chooses category.";
+  } else {
+    if (categoryPhase === "before_category") return "Playable before category is chosen.";
+    if (categoryPhase === "after_category") return "Playable after category is chosen.";
+  }
+  return "Playable at any time.";
 }
 
 function formatBucketLabel(bucket) {

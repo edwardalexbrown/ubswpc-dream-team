@@ -1717,12 +1717,12 @@ export function devAutoWinCampaignAMatch(run, cardsData, chemistryData) {
   const fixture = curr.ladder[curr.matchIndex];
   const { statMeta } = indexCards(cardsData);
   let m = curr.activeMatch;
-  if (m.phase === "arrange_deck") {
-    m = lockDeckOrder(m, "A", cardsData, chemistryData);
-    m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
-  }
   if (m.phase === "choose_powerup" && !m.powerUpPicks?.A) {
     m = choosePowerUp(m, "A", m.powerUpOffers.A[0], cardsData, chemistryData);
+    m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
+  }
+  if (m.phase === "arrange_deck") {
+    m = lockDeckOrder(m, "A", cardsData, chemistryData);
     m = advanceMatchAiIfNeeded(m, fixture.aiDifficulty, cardsData, chemistryData);
   }
   let guard = 0;

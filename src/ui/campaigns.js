@@ -103,6 +103,10 @@ function preloadCampaignBackgrounds() {
     img.decode?.().catch(() => {});
     preloadedCampaignImgs.push(img);
   }
+  if (typeof document !== "undefined" && document.fonts?.load) {
+    document.fonts.load('16px "SmoothMarker"').catch(() => {});
+    document.fonts.load('16px "DkMidnightChalker"').catch(() => {});
+  }
 }
 
 function renderCampaignViewToggleBar(prefix, setup) {
@@ -1114,7 +1118,7 @@ function formatRetroCalendarEvent(d, run) {
   }
   if (d.eventType === "training") return "Training";
   if (d.eventType === "social") return "Social";
-  if (d.eventType === "draft") return "Draft";
+  if (d.day === 1 || d.eventType === "draft") return "Preseason";
   return "";
 }
 
