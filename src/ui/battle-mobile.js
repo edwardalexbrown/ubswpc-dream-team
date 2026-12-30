@@ -148,6 +148,21 @@ const POWERUP_ICON_FILES = {
   game_of_questions: "game-of-questions.png",
 };
 
+let powerUpIconsPreloaded = false;
+const preloadedPowerUpImgs = [];
+
+function preloadPowerUpIcons() {
+  if (powerUpIconsPreloaded || typeof Image === "undefined") return;
+  powerUpIconsPreloaded = true;
+  for (const file of Object.values(POWERUP_ICON_FILES)) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = new URL(`./assets/powerups/${file}`, import.meta.url).href;
+    img.decode?.().catch(() => {});
+    preloadedPowerUpImgs.push(img);
+  }
+}
+
 function getPowerUpIconUrl(id) {
   const file = POWERUP_ICON_FILES[id];
   if (!file) return "";
@@ -158,7 +173,7 @@ function renderPowerUpIconHtml(id, sizeClass = "bm-pu-icon-lg") {
   const url = getPowerUpIconUrl(id);
   if (!url) return "";
   const def = getPowerUpDef(id);
-  return `<img class="bm-pu-icon ${sizeClass}" src="${esc(url)}" alt="${esc(def?.name || id)}" loading="lazy" decoding="async" />`;
+  return `<img class="bm-pu-icon ${sizeClass}" src="${esc(url)}" alt="${esc(def?.name || id)}" loading="eager" decoding="async" />`;
 }
 
 export function applyLockedPowerUp(match, lockedId) {
@@ -410,16 +425,6 @@ const STAT_UNITS = {
   gpgVsTop3: " gpg",
   winRate: "%",
   awayWinRate: "%",
-  bestGameGoals: " goals",
-  scoringStreak: " streak",
-  concededPerGame: " conc/g",
-  cleanestGame: " conc",
-  goalDiffPerGame: " gd/g",
-  biggestWinMargin: " margin",
-  appearances: " apps",
-  appsPerSeason: " apps/s",
-  cupApps: " cup",
-  teammatesCount: " mates",
 };
 
 function formatStatUnit(categoryKey) {
@@ -753,6 +758,22 @@ function formatPowerUpPhaseLabel(phase) {
   if (phase === "before_category") return "Before Cat";
   if (phase === "after_category") return "After Cat";
   return "Any Phase";
+}
+
+function formatPowerUpTimingSentence(turnScope, categoryPhase) {
+  const pickText =
+    turnScope === "own_pick"
+      ? "own pick"
+      : turnScope === "opp_pick"
+        ? "opponent's pick"
+        : "any pick";
+  const phaseText =
+    categoryPhase === "before_category"
+      ? "before category is chosen"
+      : categoryPhase === "after_category"
+        ? "once category is chosen"
+        : "at any time";
+  return `Playable on ${pickText}, ${phaseText}.`;
 }
 
 function formatBucketLabel(bucket) {
@@ -1173,18 +1194,14 @@ function renderPowerUpDraftArena(view, styledCards = false) {
     .map((id) => {
       const def = getPowerUpDef(id);
       if (!def) return "";
-      const scopeTag = formatPowerUpScopeLabel(def.turnScope);
-      const phaseTag = formatPowerUpPhaseLabel(def.categoryPhase);
+      const timingSentence = formatPowerUpTimingSentence(def.turnScope, def.categoryPhase);
       return `
         <button type="button" class="bm-pu-draft-card" data-choose-powerup="${esc(id)}">
           <div class="bm-pu-draft-top">
             ${renderPowerUpIconHtml(id, "bm-pu-icon-draft")}
             <div class="bm-pu-draft-title">${esc(def.name)}</div>
           </div>
-          <div class="bm-pu-draft-tags">
-            <span class="bm-pu-tag">${esc(scopeTag)}</span>
-            <span class="bm-pu-tag">${esc(phaseTag)}</span>
-          </div>
+          <div class="bm-pu-draft-timing">${esc(timingSentence)}</div>
           <div class="bm-pu-draft-desc">${esc(def.description)}</div>
         </button>
       `;
@@ -1920,6 +1937,7 @@ export function mountEmbeddedMobileBattle(mountEl, {
   onRender,
 }) {
   if (!mountEl || !match) return;
+  preloadPowerUpIcons();
 
   const cardsById = new Map((cardsData?.cards || []).map((c) => [c.id, c]));
   const scope = syncScopeMatchKey(scopeKey, match);
@@ -2044,12 +2062,28 @@ export function mountEmbeddedMobileBattle(mountEl, {
     `;
   }
 
+  const dimForPowerUpArm = styledCards && scope.powerUpArmOpen && ownPuCount > 0;
+  const dimForCategory =
+    styledCards &&
+    view.phase === "choose_category" &&
+    !isChoosePowerUp &&
+    !hasPendingResult &&
+    !scope.powerUpTarget?.id &&
+    !dimForPowerUpArm;
+  const dimForClash = styledCards && hasPendingResult && Boolean(resultRecord);
+  const dimCls = dimForPowerUpArm
+    ? " is-arena-dim-strong"
+    : dimForCategory || dimForClash
+      ? " is-arena-dim-soft"
+      : "";
+
   mountEl.innerHTML = `
     <div class="bm-stage-wrap">
-      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+      <div class="bm-phone ${styledCards ? "bm-phone-styled" : ""}${dimCls}" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
         ${styledCards ? "" : renderHudHtml(view, hasPendingResult, resultRecord, clashStatRevealed)}
         ${renderOpponentRowHtml(view, hasPendingResult, resultRecord, styledCards, scope)}
         ${wonPilesHtml}
+        ${dimCls ? `<div class="bm-dim-scrim" aria-hidden="true"></div>` : ""}
         <div class="bm-arena">${arenaHtml}</div>
         ${showActionRail ? renderActionRailHtml(view, statMeta, scope, Boolean(onArrangeBenchSwap), styledCards, eligiblePuCount) : ""}
         ${renderBottomDockHtml(view, hasPendingResult, isFinished, scope, styledCards)}

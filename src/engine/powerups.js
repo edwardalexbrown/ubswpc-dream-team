@@ -27,7 +27,7 @@ export const POWERUP_CATALOG = Object.freeze([
     id: "score_sheet",
     name: "Score Sheet",
     turnScope: "own_pick",
-    categoryPhase: "all",
+    categoryPhase: "before_category",
     requiresTarget: false,
     description:
       "Reveal opponent's remaining card names and tiers for 1 round.",
@@ -63,7 +63,7 @@ export const POWERUP_CATALOG = Object.freeze([
     id: "bomb_squad",
     name: "Bomb Squad",
     turnScope: "all",
-    categoryPhase: "all",
+    categoryPhase: "after_category",
     requiresTarget: true,
     description:
       "Swap 1 card from a lost round into a chosen hand slot.",
@@ -81,7 +81,7 @@ export const POWERUP_CATALOG = Object.freeze([
     id: "one_five_team",
     name: "1.5s Team",
     turnScope: "all",
-    categoryPhase: "all",
+    categoryPhase: "after_category",
     requiresTarget: true,
     description:
       "Replace 1 chosen card in hand with a 1-of-2.",
@@ -99,7 +99,7 @@ export const POWERUP_CATALOG = Object.freeze([
     id: "exchange_student",
     name: "Exchange Student",
     turnScope: "own_pick",
-    categoryPhase: "all",
+    categoryPhase: "before_category",
     requiresTarget: true,
     description:
       "Swap 1 card in hand with opponent's card in the same slot.",
@@ -135,7 +135,7 @@ export const POWERUP_CATALOG = Object.freeze([
     id: "chairman",
     name: "Chairman",
     turnScope: "all",
-    categoryPhase: "all",
+    categoryPhase: "after_category",
     requiresTarget: true,
     description:
       "Turn 1 card in hand into a Talisman for this match.",

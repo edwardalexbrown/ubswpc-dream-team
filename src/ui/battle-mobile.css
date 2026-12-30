@@ -149,8 +149,13 @@ body.bm-fullscreen-play {
   border-radius: 0;
   border-top: none;
   border-bottom: none;
+  background-color: #1c0c04;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.bm-fullscreen-play .bm-clash-card {
+  height: clamp(144px, 21.5dvh, 186px);
 }
 
 @media (max-width: 520px) {
@@ -1014,6 +1019,16 @@ button.bm-staged-styled-btn:active {
   width: 100%;
   max-width: 162px;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  outline: none;
+}
+
+.bm-phone-styled .bm-lock-rail-btn:focus,
+.bm-phone-styled .bm-lock-rail-btn:focus-visible {
+  outline: none;
 }
 
 button.bm-draft-styled-btn:hover:not(:disabled),
@@ -1123,22 +1138,15 @@ button.bm-draft-styled-btn:active {
   filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.35));
 }
 
-.bm-clash-win .bm-clash-shell {
-  filter: drop-shadow(0 0 8px rgba(22, 163, 74, 0.55));
-}
-
-.bm-clash-lose .bm-clash-shell {
-  filter: drop-shadow(0 2px 5px rgba(153, 27, 27, 0.38)) saturate(0.75);
-  opacity: 0.88;
-}
-
+.bm-clash-win .bm-clash-shell,
+.bm-clash-lose .bm-clash-shell,
 .bm-clash-tie .bm-clash-shell {
-  filter: drop-shadow(0 0 6px rgba(217, 119, 6, 0.45));
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.35));
 }
 
 .bm-clash-card {
   width: auto;
-  height: clamp(178px, calc(var(--bm-h, 780px) * 0.26), 208px);
+  height: clamp(148px, calc(var(--bm-h, 780px) * 0.22), 188px);
   aspect-ratio: 5 / 7;
   padding: 8px 8px 6px;
   cursor: default;
@@ -2009,6 +2017,7 @@ button.bm-mini-card-btn:active {
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
+  background-color: #231309;
   image-rendering: pixelated;
   border: 3px solid #3b1d0a;
   border-radius: 0;
@@ -2022,20 +2031,20 @@ button.bm-mini-card-btn:active {
   font-family: inherit;
 }
 
-/* Unlabeled clickable hotspot directly over the HELO pot */
+/* Unlabeled clickable hotspot directly over the HELO pot (exact painted rim) */
 .bm-helo-hotspot {
   position: absolute;
-  left: 70.5%;
-  top: 56.0%;
-  width: 21.5%;
-  height: 12.5%;
+  left: 70.49%;
+  top: 56.05%;
+  width: 20.71%;
+  height: 12.25%;
   border-radius: 50%;
   background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
   z-index: 6;
-  transition: box-shadow 0.12s ease, transform 0.08s ease;
+  transition: box-shadow 0.2s ease, transform 0.08s ease;
 }
 
 button.bm-helo-hotspot:hover:not(:disabled),
@@ -2048,7 +2057,7 @@ button.bm-helo-hotspot:focus-visible {
 
 button.bm-helo-hotspot.is-pu-ready:hover:not(:disabled),
 button.bm-helo-hotspot.is-pu-ready:focus-visible {
-  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.95), 0 0 18px rgba(250, 204, 21, 0.72);
+  box-shadow: 0 0 0 2px rgba(218, 173, 72, 0.85), 0 0 10px rgba(218, 173, 72, 0.42);
 }
 
 .bm-helo-hotspot:active {
@@ -2150,7 +2159,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-lock-rail-btn {
   background: #651624;
   border: 3px solid #2b090f;
-  border-radius: 4px;
+  border-radius: 0;
   color: #f8d88e;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -2160,9 +2169,18 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -3px 0 #440d17,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  outline: none;
+}
+
+.bm-phone-styled .bm-lock-rail-btn:focus,
+.bm-phone-styled .bm-lock-rail-btn:focus-visible {
+  outline: none;
 }
 
 .bm-phone-styled .bm-cat-btn:hover,
@@ -2175,8 +2193,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #942e40,
     inset -2px 0 0 #591320,
     inset 0 -3px 0 #52101c,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-cat-btn:active,
@@ -2187,7 +2204,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -2px 0 #440d17,
-    0 2px 0 rgba(20, 6, 4, 0.72);
+    0 2px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-cat-btn {
@@ -2612,37 +2629,19 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-clash-stack-styled {
   width: auto;
   max-width: 100%;
-  gap: 10px;
+  gap: 12px;
+  padding: 6px 0;
 }
 
-.bm-phone-styled .bm-clash-shell {
+.bm-phone-styled .bm-clash-shell,
+.bm-phone-styled .bm-clash-win .bm-clash-shell,
+.bm-phone-styled .bm-clash-lose .bm-clash-shell,
+.bm-phone-styled .bm-clash-tie .bm-clash-shell {
   transition: transform 0.14s ease;
   filter:
     drop-shadow(0 2px 0 rgba(20, 9, 3, 0.95))
-    drop-shadow(4px 7px 0 rgba(12, 5, 2, 0.72))
-    drop-shadow(0 10px 12px rgba(0, 0, 0, 0.45));
-}
-
-.bm-phone-styled .bm-clash-win .bm-clash-shell {
-  filter:
-    drop-shadow(0 2px 0 rgba(20, 9, 3, 0.95))
-    drop-shadow(4px 8px 0 rgba(12, 5, 2, 0.75))
-    drop-shadow(0 0 6px rgba(74, 222, 128, 0.55));
-}
-
-.bm-phone-styled .bm-clash-lose .bm-clash-shell {
-  filter:
-    drop-shadow(0 1px 0 rgba(20, 9, 3, 0.9))
-    drop-shadow(2px 3px 0 rgba(12, 5, 2, 0.7))
-    saturate(0.72) brightness(0.92);
-  opacity: 0.9;
-}
-
-.bm-phone-styled .bm-clash-tie .bm-clash-shell {
-  filter:
-    drop-shadow(0 2px 0 rgba(20, 9, 3, 0.95))
-    drop-shadow(4px 7px 0 rgba(12, 5, 2, 0.72))
-    drop-shadow(0 0 5px rgba(251, 191, 36, 0.5));
+    drop-shadow(4px 7px 0 rgba(12, 5, 2, 0.72));
+  opacity: 1;
 }
 
 .bm-phone-styled .bm-clash-outcome {
@@ -2762,7 +2761,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .ca-retro-btn {
   background: #651624;
   border: 3px solid #2b090f;
-  border-radius: 4px;
+  border-radius: 0;
   color: #f8d88e;
   font-family: "Press Start 2P", monospace;
   font-size: 11px;
@@ -2777,9 +2776,18 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -3px 0 #440d17,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  outline: none;
+}
+
+.bm-phone-styled .bm-lock-rail-btn:focus,
+.bm-phone-styled .bm-lock-rail-btn:focus-visible {
+  outline: none;
 }
 
 .ca-retro-btn:hover:not(:disabled) {
@@ -2795,7 +2803,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -2px 0 #440d17,
-    0 2px 0 rgba(20, 6, 4, 0.72);
+    0 2px 0 #1a0608;
 }
 
 .ca-retro-btn:disabled {
@@ -2812,7 +2820,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #533c29,
     inset -2px 0 0 #2c1e14,
     inset 0 -3px 0 #24170f,
-    0 4px 0 rgba(20, 6, 4, 0.65);
+    0 4px 0 #1a0608;
 }
 
 .ca-retro-btn-secondary:hover:not(:disabled) {
@@ -2834,11 +2842,35 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
+  background-color: #2c302e;
   image-rendering: pixelated;
   border: 3px solid #2b1810;
   border-radius: 0;
   color: #f8f8f4;
   font-family: "DkMidnightChalker", "Patrick Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
+}
+
+/* Hide painted horizontal chalk lines when viewing a team match sheet */
+.bm-phone.ca-phone-matchsheet::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 20%;
+  bottom: 18%;
+  background: #2c302e;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ca-phone-matchsheet .ca-ms-hdr,
+.ca-phone-matchsheet .ca-ms-list,
+.ca-phone-matchsheet .ca-cal-footer {
+  z-index: 2;
+}
+
+.ca-phone-matchsheet .ca-ms-list {
+  background: transparent;
 }
 
 .ca-cal-week-hdr {
@@ -3235,6 +3267,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
+  background-color: #dce3ea;
   image-rendering: pixelated;
   border: 3px solid #334155;
   border-radius: 0;
@@ -3267,25 +3300,25 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .ca-wb-title {
-  font-size: 29px;
+  font-size: 24px;
   color: #1d4ed8;
   letter-spacing: 0.02em;
   line-height: 1.1;
 }
 
 .ca-wb-pts {
-  font-size: 21px;
+  font-size: 18px;
   color: #b91c1c;
   white-space: nowrap;
   line-height: 1.1;
 }
 
 .ca-wb-heading {
-  font-size: 22px;
+  font-size: 19px;
   color: #1d4ed8;
   text-align: center;
-  line-height: 1.2;
-  margin-top: 8px;
+  line-height: 1.15;
+  margin-top: 2px;
 }
 
 .ca-wb-drills {
@@ -3361,17 +3394,21 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .ca-wb-pick-list {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 0;
+  justify-content: space-evenly;
+  gap: 2px;
+  padding: 4px 0;
 }
 
 .ca-wb-pick-btn {
+  flex: 1 1 0;
+  min-height: 36px;
   width: 100%;
-  padding: 4px 2px;
+  padding: 4px 4px;
   font-family: "SmoothMarker", "Patrick Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
-  font-size: 20px;
+  font-size: clamp(19px, 5.2vw, 22px);
   background: transparent;
   border: none;
   border-radius: 0;
@@ -3381,8 +3418,39 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   cursor: pointer;
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+}
+
+.ca-wb-pick-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ca-wb-chem-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  transform: translateY(1px);
+}
+
+.ca-wb-chem-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.8px solid #1d4ed8;
+  background: transparent;
+  box-sizing: border-box;
+  opacity: 0.78;
+}
+
+.ca-wb-chem-dot.is-filled {
+  background: #1d4ed8;
+  opacity: 0.92;
 }
 
 .ca-wb-pick-btn:hover:not(:disabled) {
@@ -3588,37 +3656,6 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   animation-play-state: paused;
 }
 
-/* 3. Active-turn category button pulse (preserves maroon bevel inset shadows) */
-@keyframes bm-cat-pulse {
-  0%, 100% {
-    box-shadow:
-      inset 0 2px 0 #9b3648,
-      inset 2px 0 0 #822637,
-      inset -2px 0 0 #4d101b,
-      inset 0 -3px 0 #440d17,
-      0 4px 0 rgba(20, 6, 4, 0.72),
-      0 6px 12px rgba(0, 0, 0, 0.45);
-  }
-  50% {
-    box-shadow:
-      inset 0 2px 0 #b24357,
-      inset 2px 0 0 #942e40,
-      inset -2px 0 0 #4d101b,
-      inset 0 -3px 0 #440d17,
-      0 4px 0 rgba(20, 6, 4, 0.72),
-      0 0 12px rgba(250, 204, 21, 0.55);
-  }
-}
-
-.bm-phone-styled .bm-cat-btn {
-  animation: bm-cat-pulse 2.4s ease-in-out infinite;
-}
-
-.bm-phone-styled .bm-cat-btn:hover,
-.bm-phone-styled .bm-cat-btn:active {
-  animation: none;
-}
-
 /* 4. Opponent locked-card subtle cue */
 @keyframes bm-opp-locked-pulse {
   0%, 100% {
@@ -3665,13 +3702,19 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   animation: bm-hand-selected-float 2.4s ease-in-out infinite;
 }
 
-/* 6. HELO pot Power-Up hotspot glow strictly when playable */
+/* 6. HELO pot Power-Up hotspot subtle rare brushed-gold ring strictly when playable */
 @keyframes bm-helo-glint {
-  0%, 100% {
-    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55), 0 0 10px rgba(250, 204, 21, 0.4);
+  0%, 58% {
+    box-shadow: 0 0 0 1px rgba(201, 151, 59, 0.14);
   }
-  50% {
-    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.95), 0 0 18px rgba(250, 204, 21, 0.75);
+  74% {
+    box-shadow: 0 0 0 1.5px rgba(212, 166, 68, 0.56), 0 0 6px rgba(212, 166, 68, 0.24);
+  }
+  82% {
+    box-shadow: 0 0 0 2px rgba(218, 173, 72, 0.78), 0 0 8px rgba(218, 173, 72, 0.34);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(201, 151, 59, 0.14);
   }
 }
 
@@ -3681,7 +3724,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-helo-hotspot.is-pu-ready {
-  animation: bm-helo-glint 1.9s ease-in-out infinite;
+  animation: bm-helo-glint 6.5s ease-in-out infinite;
 }
 
 .bm-phone-styled .bm-helo-hotspot.is-lid-off {
@@ -3737,7 +3780,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   animation: bm-clash-win-pulse 1.8s ease-in-out infinite;
 }
 
-/* 7b. Clash strike-through & vertical losing-card split (+ tie bump) */
+/* 7b. Symmetric clash approach, 2x faster split, losing card stays put & winning card finishes beneath it (+ tie bump) */
 .bm-phone-styled .bm-clash-resolved .bm-clash-card-wrap {
   animation: none;
 }
@@ -3750,9 +3793,10 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   --bm-split-y: 14px;
 }
 
-.bm-phone-styled .bm-clash-splittable {
+.bm-phone-styled .bm-clash-splittable,
+.bm-phone-styled .bm-clash-lose {
   position: relative;
-  z-index: 4;
+  z-index: 6;
 }
 
 .bm-phone-styled .bm-clash-split-half {
@@ -3776,14 +3820,26 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  15% {
-    transform: translateY(10px) scale(0.97);
+  16% {
+    transform: translateY(8px) scale(0.98);
   }
-  42%, 54% {
-    transform: translateY(-108%) scale(1.06);
+  46% {
+    transform: translateY(-22%) scale(1.03);
   }
   100% {
+    transform: translateY(-64%) scale(1.02);
+  }
+}
+
+@keyframes bm-clash-lose-top {
+  0% {
     transform: translateY(0) scale(1);
+  }
+  16% {
+    transform: translateY(-8px) scale(0.98);
+  }
+  46%, 100% {
+    transform: translateY(22%) scale(1.03);
   }
 }
 
@@ -3791,14 +3847,26 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  15% {
-    transform: translateY(-10px) scale(0.97);
+  16% {
+    transform: translateY(-8px) scale(0.98);
   }
-  42%, 54% {
-    transform: translateY(108%) scale(1.06);
+  46% {
+    transform: translateY(22%) scale(1.03);
   }
   100% {
+    transform: translateY(64%) scale(1.02);
+  }
+}
+
+@keyframes bm-clash-lose-bot {
+  0% {
     transform: translateY(0) scale(1);
+  }
+  16% {
+    transform: translateY(8px) scale(0.98);
+  }
+  46%, 100% {
+    transform: translateY(-22%) scale(1.03);
   }
 }
 
@@ -3828,11 +3896,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  40% {
-    transform: translateY(18px) scale(1.02);
+  44% {
+    transform: translateY(22%) scale(1.02);
   }
-  70% {
-    transform: translateY(-6px) scale(1);
+  72% {
+    transform: translateY(-5px) scale(1);
   }
   100% {
     transform: translateY(0) scale(1);
@@ -3843,11 +3911,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   0% {
     transform: translateY(0) scale(1);
   }
-  40% {
-    transform: translateY(-18px) scale(1.02);
+  44% {
+    transform: translateY(-22%) scale(1.02);
   }
-  70% {
-    transform: translateY(6px) scale(1);
+  72% {
+    transform: translateY(5px) scale(1);
   }
   100% {
     transform: translateY(0) scale(1);
@@ -3856,30 +3924,42 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 
 .bm-phone-styled .bm-clash-you-won .bm-clash-win {
   position: relative;
-  z-index: 8;
-  animation: bm-clash-shoot-up 1.44s ease-in-out 1.2s both;
+  z-index: 2;
+  animation: bm-clash-shoot-up 0.72s ease-in-out 1.2s forwards;
+}
+
+.bm-phone-styled .bm-clash-you-won .bm-clash-lose {
+  position: relative;
+  z-index: 6;
+  animation: bm-clash-lose-top 0.72s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-opp-won .bm-clash-win {
   position: relative;
-  z-index: 8;
-  animation: bm-clash-shoot-down 1.44s ease-in-out 1.2s both;
+  z-index: 2;
+  animation: bm-clash-shoot-down 0.72s ease-in-out 1.2s forwards;
+}
+
+.bm-phone-styled .bm-clash-opp-won .bm-clash-lose {
+  position: relative;
+  z-index: 6;
+  animation: bm-clash-lose-bot 0.72s ease-in-out 1.2s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-left {
-  animation: bm-clash-split-left-fly 1.04s ease-out 1.56s forwards;
+  animation: bm-clash-split-left-fly 0.52s ease-out 1.53s forwards;
 }
 
 .bm-phone-styled .bm-clash-resolved .bm-clash-split-right {
-  animation: bm-clash-split-right-fly 1.04s ease-out 1.56s forwards;
+  animation: bm-clash-split-right-fly 0.52s ease-out 1.53s forwards;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(1) {
-  animation: bm-clash-tie-top 1.0s ease-in-out 1.2s both;
+  animation: bm-clash-tie-top 0.64s ease-in-out 1.2s both;
 }
 
 .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap:nth-child(2) {
-  animation: bm-clash-tie-bot 1.0s ease-in-out 1.2s both;
+  animation: bm-clash-tie-bot 0.64s ease-in-out 1.2s both;
 }
 
 /* 8. Accessibility: honor OS reduced-motion preference */
@@ -3900,7 +3980,9 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   .bm-phone-styled .bm-clash-card-wrap,
   .bm-phone-styled .bm-clash-win .bm-clash-stat-score,
   .bm-phone-styled .bm-clash-you-won .bm-clash-win,
+  .bm-phone-styled .bm-clash-you-won .bm-clash-lose,
   .bm-phone-styled .bm-clash-opp-won .bm-clash-win,
+  .bm-phone-styled .bm-clash-opp-won .bm-clash-lose,
   .bm-phone-styled .bm-clash-resolved .bm-clash-split-left,
   .bm-phone-styled .bm-clash-resolved .bm-clash-split-right,
   .bm-phone-styled .bm-clash-tied .bm-clash-card-wrap {
@@ -4619,11 +4701,15 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.bm-pu-draft-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 3px;
+.bm-pu-draft-timing {
+  font-size: 9.5px;
+  font-style: italic;
+  line-height: 1.3;
+  text-align: center;
+  color: #475569;
+  background: none;
+  border: none;
+  padding: 0;
 }
 
 .bm-pu-draft-desc {
@@ -4644,26 +4730,28 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-size: 9px;
   line-height: 1.4;
   color: #f8d88e;
-  background: rgba(24, 12, 6, 0.88);
-  border: 2px solid #facc15;
-  padding: 5px 8px;
-  text-shadow: 1px 1px 0 #1c0c04;
+  background: rgba(43, 9, 15, 0.94);
+  border: 3px solid #7a1c2d;
+  border-radius: 0;
+  padding: 6px 8px;
+  box-shadow: 0 3px 0 #1a0608;
+  text-shadow: 0 2px 0 #1c0c04;
 }
 
 .bm-phone-styled .bm-pu-draft-card {
-  background: rgba(28, 12, 4, 0.92);
-  border: 2px solid #facc15;
+  background: rgba(28, 12, 6, 0.94);
+  border: 3px solid #7a1c2d;
   border-radius: 0;
   color: #fef3c7;
-  box-shadow: 0 4px 0 rgba(12, 5, 2, 0.72);
+  box-shadow: 0 4px 0 #1a0608;
   padding: 8px 6px;
 }
 
 .bm-phone-styled .bm-pu-draft-card:hover,
 .bm-phone-styled .bm-pu-draft-card:focus-visible {
-  background: rgba(101, 22, 36, 0.94);
-  border-color: #fde047;
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.48);
+  background: rgba(101, 22, 36, 0.95);
+  border-color: #a83246;
+  box-shadow: 0 4px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-draft-title {
@@ -4671,6 +4759,13 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-size: 7px;
   line-height: 1.4;
   color: #f8d88e;
+}
+
+.bm-phone-styled .bm-pu-draft-timing {
+  font-family: system-ui, sans-serif;
+  font-size: 9.5px;
+  font-style: italic;
+  color: #e2c799;
 }
 
 .bm-phone-styled .bm-pu-draft-desc {
@@ -4728,13 +4823,11 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   filter: grayscale(0.6);
 }
 
-.bm-hand-dock.is-bench-swap-picking .bm-hand-card.is-sub-targetable,
 .bm-hand-dock.is-pu-targeting .bm-hand-card.is-pu-targetable {
   border-color: #0f4c81;
   box-shadow: 0 0 0 2px rgba(15, 76, 129, 0.35);
 }
 
-.bm-phone-styled .bm-hand-dock.is-bench-swap-picking .bm-mini-card-btn.is-sub-targetable,
 .bm-phone-styled .bm-hand-dock.is-pu-targeting .bm-mini-card-btn.is-pu-targetable {
   filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.85));
 }
@@ -4827,8 +4920,38 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   padding: 6px 10px;
 }
 
+.bm-dim-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.bm-phone-styled.is-arena-dim-strong .bm-dim-scrim {
+  background: rgba(10, 5, 2, 0.52);
+}
+
+.bm-phone-styled.is-arena-dim-soft .bm-dim-scrim {
+  background: rgba(10, 5, 2, 0.36);
+}
+
+.bm-phone-styled.is-arena-dim-strong .bm-arena,
+.bm-phone-styled.is-arena-dim-soft .bm-arena {
+  position: relative;
+  z-index: 9;
+}
+
 .bm-phone-styled .bm-pu-icon-arm {
-  filter: drop-shadow(0 4px 0 rgba(12, 5, 2, 0.85)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+  width: 118px;
+  height: 118px;
+  filter: drop-shadow(0 4px 0 rgba(12, 5, 2, 0.85));
+}
+
+@media (max-width: 375px), (max-height: 640px) {
+  .bm-phone-styled .bm-pu-icon-arm {
+    width: 96px;
+    height: 96px;
+  }
 }
 
 .bm-phone-styled .bm-pu-arm-title {
@@ -4864,7 +4987,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 .bm-phone-styled .bm-pu-arm-btn {
   font-family: "Press Start 2P", monospace;
   font-size: 8px;
-  border-radius: 4px;
+  border-radius: 0;
   padding: 8px 12px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -4884,8 +5007,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -3px 0 #440d17,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-btn.primary:hover {
@@ -4896,8 +5018,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #942e40,
     inset -2px 0 0 #591320,
     inset 0 -3px 0 #52101c,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-btn.primary:active {
@@ -4906,7 +5027,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #822637,
     inset -2px 0 0 #4d101b,
     inset 0 -2px 0 #440d17,
-    0 2px 0 rgba(20, 6, 4, 0.72);
+    0 2px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-cancel {
@@ -4918,8 +5039,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #542b11,
     inset -2px 0 0 #2b1407,
     inset 0 -3px 0 #241005,
-    0 4px 0 rgba(20, 6, 4, 0.72),
-    0 6px 12px rgba(0, 0, 0, 0.45);
+    0 4px 0 #1a0608;
 }
 
 .bm-phone-styled .bm-pu-arm-cancel:hover {
@@ -4933,7 +5053,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
     inset 2px 0 0 #542b11,
     inset -2px 0 0 #2b1407,
     inset 0 -2px 0 #241005,
-    0 2px 0 rgba(20, 6, 4, 0.72);
+    0 2px 0 #1a0608;
 }
 
 /* Minimal Inline Targeting Prompt & Bomb Squad Lost Card Row */
@@ -5033,7 +5153,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
 }
 
 .bm-phone-styled .bm-pu-target-x {
-  border-radius: 3px;
+  border-radius: 0;
   background: #651624;
   border: 2px solid #2b090f;
   color: #f8d88e;
@@ -5042,7 +5162,7 @@ button.bm-helo-hotspot.is-pu-ready:focus-visible {
   font-size: 15px;
   font-family: system-ui, sans-serif;
   font-weight: 700;
-  box-shadow: 0 2px 0 rgba(20, 6, 4, 0.72);
+  box-shadow: 0 2px 0 #1a0608;
 }
 
 /* On-Card Opponent Intel: Score Sheet & Game of Questions */
@@ -5229,15 +5349,16 @@ button.bm-opp-card.is-pu-targetable:focus-visible {
     0 2px 0 #1c0c04,
     0 -1px 0 #1c0c04,
     1px 0 0 #1c0c04,
-    -1px 0 0 #1c0c04,
-    0 2px 6px rgba(0, 0, 0, 0.85);
+    -1px 0 0 #1c0c04;
 }
 
 .bm-clash-skip-track {
   display: block;
   width: 112px;
-  height: 3px;
-  background: rgba(28, 12, 4, 0.58);
+  height: 4px;
+  border-radius: 0;
+  background: rgba(28, 12, 4, 0.78);
+  border: 1px solid #1c0c04;
   overflow: hidden;
 }
 
@@ -5245,6 +5366,7 @@ button.bm-opp-card.is-pu-targetable:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 0;
   background: #f8d88e;
   transform-origin: left center;
   animation: bm-clash-skip-drain 3.5s linear forwards;
@@ -5308,12 +5430,12 @@ button.bm-opp-card.is-pu-targetable:focus-visible {
 }
 
 .bm-phone-styled .bm-hold-preview {
-  background: radial-gradient(ellipse at center, rgba(20, 8, 3, 0.84) 0%, rgba(20, 8, 3, 0.62) 68%, rgba(20, 8, 3, 0) 100%);
-  border: none;
+  background: rgba(20, 8, 3, 0.86);
+  border: 2px solid #7a1c2d;
   border-radius: 0;
-  box-shadow: none;
+  box-shadow: 0 4px 0 #1a0608;
   color: #fef3c7;
-  padding: 14px 12px;
+  padding: 12px 12px;
 }
 
 .bm-phone-styled .bm-hold-preview-name {
@@ -5391,15 +5513,15 @@ button.bm-opp-card.is-ss-zoomed {
   font-size: 8.5px;
   line-height: 1.35;
   color: #f8d88e;
-  text-shadow: 0 2px 0 #1c0c04, 0 -1px 0 #1c0c04, 1px 0 0 #1c0c04, -1px 0 0 #1c0c04, 0 2px 6px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 0 #1c0c04, 0 -1px 0 #1c0c04, 1px 0 0 #1c0c04, -1px 0 0 #1c0c04;
 }
 
 .bm-phone-styled .bm-opp-ss-zoom-meta {
-  font-family: system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 700;
+  font-family: "Press Start 2P", monospace;
+  font-size: 7px;
+  line-height: 1.35;
   color: #fef3c7;
-  text-shadow: 0 1px 0 #1c0c04, 0 2px 6px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 0 #1c0c04;
 }
 
 /* 8. Thumb-zone ergonomics on tall phones (390x844–430x932) */

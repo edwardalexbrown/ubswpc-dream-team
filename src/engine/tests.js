@@ -2494,19 +2494,19 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(POWERUP_CATALOG.length === 15 && POWERUP_IDS.length === 15, "Must have exactly 15 power-ups");
       const expected = {
         bucs_play_app: ["BUCS Play App", "all", "after_category"],
-        score_sheet: ["Score Sheet", "own_pick", "all"],
+        score_sheet: ["Score Sheet", "own_pick", "before_category"],
         vuvuzela: ["Vuvuzela", "all", "after_category"],
         timeout: ["Timeout", "opp_pick", "after_category"],
         vk: ["VK", "all", "after_category"],
-        bomb_squad: ["Bomb Squad", "all", "all"],
+        bomb_squad: ["Bomb Squad", "all", "after_category"],
         reverse_social: ["Reverse Social", "own_pick", "after_category"],
-        one_five_team: ["1.5s Team", "all", "all"],
+        one_five_team: ["1.5s Team", "all", "after_category"],
         one_team_one_dream: ["1 Team 1 Dream", "all", "after_category"],
-        exchange_student: ["Exchange Student", "own_pick", "all"],
+        exchange_student: ["Exchange Student", "own_pick", "before_category"],
         double_pit: ["Double Pit", "all", "after_category"],
         mirror_blocking: ["Mirror Blocking", "all", "after_category"],
         empty_vessel: ["Empty Vessel", "own_pick", "after_category"],
-        chairman: ["Chairman", "all", "all"],
+        chairman: ["Chairman", "all", "after_category"],
         game_of_questions: ["Game of Questions", "opp_pick", "after_category"],
       };
       for (const [id, [name, ts, cp]] of Object.entries(expected)) {
@@ -2666,6 +2666,13 @@ export function runEngineTests(cardsData, chemistryData) {
       assert(viewSS.currentRound.intel.scoreSheet.length === 5, "Score Sheet reveals 5 opp cards");
       assert(viewSS.currentRound.intel.scoreSheet[0].stats === undefined, "Score Sheet must NOT leak stats");
 
+      // Exchange Student before category swaps a chosen slot (including middle slots) with opponent's equivalent slot
+      m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
+      const origA2 = m.handA[2];
+      const origB2 = m.handB[2];
+      m = activatePowerUp(m, "A", "exchange_student", { targetCardId: origA2 }, fakeCards, chem);
+      assert(m.handA[2] === origB2 && m.handB[2] === origA2, "Exchange Student must swap chosen slot with opponent's equivalent slot");
+
       // Pick category (force appearances for Round 1)
       m = {
         ...m,
@@ -2682,13 +2689,6 @@ export function runEngineTests(cardsData, chemistryData) {
       const viewB = getPublicMatchView(m, "B", fakeCards, chem);
       assert(viewB.currentRound.category === null && viewB.currentRound.categoryHidden === true, "B must not see category name");
       assert(viewB.currentRound.categoryBucket === "defence", "B must see bucket only");
-
-      // Exchange Student swaps a chosen slot (including middle slots) with opponent's equivalent slot
-      m = { ...m, currentRound: { ...m.currentRound, powerUpsUsed: { A: null, B: null } } };
-      const origA2 = m.handA[2];
-      const origB2 = m.handB[2];
-      m = activatePowerUp(m, "A", "exchange_student", { targetCardId: origA2 }, fakeCards, chem);
-      assert(m.handA[2] === origB2 && m.handB[2] === origA2, "Exchange Student must swap chosen slot with opponent's equivalent slot");
 
       // Chairman boosts teammates sharing >=1 Career season until played
       m = {

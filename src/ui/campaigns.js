@@ -3,6 +3,7 @@ import {
   shuffleArray,
   sanitizeCard,
   getCardChemistryOverview,
+  evaluateHandChemistry,
   getPublicMatchView,
   getPowerUpDef,
   canActivatePowerUp,
@@ -88,6 +89,21 @@ import { LAB_TIERS, renderCardHtml, renderMiniCardTopHtml, preloadCardSilhouette
 
 let campaignBattleViewMode = "mobile"; // "mobile" | "table"
 const tableArrangeSel = { campA: null, campB: null, campC: null };
+let campaignBgsPreloaded = false;
+const preloadedCampaignImgs = [];
+
+function preloadCampaignBackgrounds() {
+  if (campaignBgsPreloaded || typeof Image === "undefined") return;
+  campaignBgsPreloaded = true;
+  for (const name of ["pub-table-bg.jpg", "pub-calendar-bg.jpg", "pool-whiteboard-bg.jpg"]) {
+    const url = new URL(`./assets/${name}`, import.meta.url).href;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    img.decode?.().catch(() => {});
+    preloadedCampaignImgs.push(img);
+  }
+}
 
 function renderCampaignViewToggleBar(prefix, setup) {
   const isMob = campaignBattleViewMode === "mobile";
@@ -1148,7 +1164,7 @@ function renderRetroCalendarPhone(run, viewportPreset, actionMode) {
   const btnId = actionMode === "train" ? "btnCampACalTrain" : "btnCampAPlayMatch";
   return `
     <div class="bm-stage-wrap">
-      <div class="bm-phone ca-phone-calendar" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+      <div class="bm-phone ca-phone-calendar ca-phone-matchsheet" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
         <div class="ca-cal-week-hdr">Week ${weekNum}</div>
         <div class="ca-cal-rows">${rows.join("")}</div>
         <div class="ca-cal-footer">
@@ -1189,7 +1205,7 @@ function renderRetroMatchBlackboardPhone(run, viewportPreset) {
 
   return `
     <div class="bm-stage-wrap">
-      <div class="bm-phone ca-phone-calendar" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+      <div class="bm-phone ca-phone-calendar ca-phone-matchsheet" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
         <div class="ca-ms-hdr">
           <div class="ca-ms-result">${esc(resultText)}</div>
           ${subText ? `<div class="ca-ms-sub">${esc(subText)}</div>` : ""}
@@ -1366,13 +1382,25 @@ function renderRetroWhiteboardPhone(run, ctx) {
       </div>
     `;
   } else if (pickMode === "balloon_bar") {
+    const starterSet = new Set(run.starterIds);
+    const starterCards = run.starterIds.map((id) => cardsById.get(id)).filter(Boolean);
+    const handChem = evaluateHandChemistry(starterCards, ctx.chemistryData, {
+      runPlayerChemBonus: run.runPlayerChemBonus,
+    });
     const listHtml = allSquad.map((c) => {
-      const slotTag = c.id === gkId ? "GK" : run.starterIds.includes(c.id) ? "Starter" : "Sub";
+      const isStarter = starterSet.has(c.id);
+      const slotTag = c.id === gkId ? "GK" : isStarter ? "Starter" : "Sub";
       const bonus = Math.max(0, Number(run.runPlayerChemBonus?.[c.playerId] || 0));
       const tag = bonus > 0 ? `${slotTag} (+${bonus})` : slotTag;
+      const tier = isStarter ? Math.max(0, Math.min(3, handChem?.byCardId?.[c.id]?.tier || 0)) : 0;
+      const dotsHtml = isStarter
+        ? `<span class="ca-wb-chem-dots" aria-hidden="true">${[0, 1, 2]
+            .map((i) => `<span class="ca-wb-chem-dot${i < tier ? " is-filled" : ""}"></span>`)
+            .join("")}</span>`
+        : "";
       return `
         <button type="button" class="ca-wb-pick-btn" data-wb-balloon-id="${esc(c.id)}">
-          <span>${esc(c.name)}</span>
+          <span class="ca-wb-pick-name-wrap"><span>${esc(c.name)}</span>${dotsHtml}</span>
           <span class="ca-wb-pick-role">${tag}</span>
         </button>
       `;
@@ -1388,9 +1416,11 @@ function renderRetroWhiteboardPhone(run, ctx) {
     const listHtml = allSquad.map((c) => {
       const eligible = tieEligibleSet.has(c.id);
       const statusTag = c.tier === "Prime" ? "Prime" : eligible ? "→ Prime" : "No Prime";
+      const showTierParen = c.tier && c.tier !== "Career" && c.tier !== "Prime";
+      const displayName = showTierParen ? `${c.name} (${c.tier})` : c.name;
       return `
         <button type="button" class="ca-wb-pick-btn" data-wb-tie-id="${esc(c.id)}" ${eligible ? "" : "disabled"}>
-          <span>${esc(c.name)}</span>
+          <span>${esc(displayName)}</span>
           <span class="ca-wb-pick-role">${statusTag}</span>
         </button>
       `;
@@ -1462,6 +1492,7 @@ function renderRetroWhiteboardPhone(run, ctx) {
 }
 
 export function renderCampaignATab(container, ctx) {
+  preloadCampaignBackgrounds();
   const cs = ctx.campaignState;
   if (!cs.devSettingsA) cs.devSettingsA = getDefaultDevSettingsA();
   loadNotepadDefaults(ctx);
@@ -1968,7 +1999,9 @@ export function renderCampaignATab(container, ctx) {
                 ${allSquad.map((c) => {
                   const ok = tieEligibleSet.has(c.id);
                   const note = c.tier === "Prime" ? "Already Prime" : ok ? `${c.tier} → Prime` : "No Prime card";
-                  return `<option value="${esc(c.id)}" ${ok ? "" : "disabled"}>${esc(c.name)} (${note})</option>`;
+                  const showTierParen = c.tier && c.tier !== "Career" && c.tier !== "Prime";
+                  const displayName = showTierParen ? `${c.name} (${c.tier})` : c.name;
+                  return `<option value="${esc(c.id)}" ${ok ? "" : "disabled"}>${esc(displayName)} (${note})</option>`;
                 }).join("")}
               </select>
               <button id="btnShopTie" ${locked || !tieAcqDrill?.affordable ? "disabled" : ""}>Upgrade (${tieAcqDrill?.cost ?? 2} Pts)</button>
@@ -2166,6 +2199,7 @@ export function renderCampaignATab(container, ctx) {
     ctx.onRender();
   });
   document.getElementById("btnCampACalTrain")?.addEventListener("click", () => {
+    markMobilePhaseTransition(300);
     cs.trainingCalendarGateA = false;
     cs.shopPickModeA = null;
     ctx.onRender();
@@ -2347,23 +2381,33 @@ export function renderCampaignATab(container, ctx) {
 
   // Whiteboard Retro Shop handlers
   document.getElementById("btnWbOpenRespin")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.shopPickModeA = "respin";
     ctx.onRender();
   });
   document.getElementById("btnWbOpenBalloonBar")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.shopPickModeA = "balloon_bar";
     ctx.onRender();
   });
   document.getElementById("btnWbOpenTieAcq")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.shopPickModeA = "tie_acquisition";
     ctx.onRender();
   });
   document.getElementById("btnWbCancelPick")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.shopPickModeA = null;
     ctx.onRender();
   });
   container.querySelectorAll("[data-wb-respin-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (isMobilePhaseGuarded()) return;
+      markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopRespin(cs.runA, btn.dataset.wbRespinId, ctx.cardsData);
       ctx.onRender();
@@ -2371,6 +2415,8 @@ export function renderCampaignATab(container, ctx) {
   });
   container.querySelectorAll("[data-wb-balloon-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (isMobilePhaseGuarded()) return;
+      markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopBalloonBar(cs.runA, btn.dataset.wbBalloonId, ctx.cardsData);
       ctx.onRender();
@@ -2378,13 +2424,16 @@ export function renderCampaignATab(container, ctx) {
   });
   container.querySelectorAll("[data-wb-tie-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.disabled) return;
+      if (isMobilePhaseGuarded() || btn.disabled) return;
+      markMobilePhaseTransition(300);
       cs.shopPickModeA = null;
       cs.runA = buyCampaignAShopTieAcquisition(cs.runA, btn.dataset.wbTieId, ctx.cardsData);
       ctx.onRender();
     });
   });
   document.getElementById("btnWbBuySkipSocial")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.runA = buyCampaignAShopSkipSocial(cs.runA);
     ctx.onRender();
   });
@@ -2414,10 +2463,14 @@ export function renderCampaignATab(container, ctx) {
     }
   });
   document.getElementById("btnShopRespinSwap")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.runA = resolveCampaignAShopAction(cs.runA, { decision: "swap" });
     ctx.onRender();
   });
   document.getElementById("btnShopRespinKeep")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.runA = resolveCampaignAShopAction(cs.runA, { decision: "keep" });
     ctx.onRender();
   });
@@ -2464,6 +2517,8 @@ export function renderCampaignATab(container, ctx) {
     ctx.onRender();
   });
   document.getElementById("btnCampALeaveShop")?.addEventListener("click", () => {
+    if (isMobilePhaseGuarded()) return;
+    markMobilePhaseTransition(300);
     cs.runA = leaveCampaignATrainingShop(cs.runA);
     ctx.onRender();
   });

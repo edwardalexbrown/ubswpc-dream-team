@@ -47,3 +47,4 @@ Unscheduled ideas parked here so active Spokes stay focused. Review matching tag
 - **GPG vs Somerset Unis (Bath, UWE)** (`[Spoke 1: Data & Cards]`): New stat category / filter for Goals Per Game against Somerset universities (Bath & UWE).
 - **Power-up: Upgrade to Prime** (`[Spoke 2: VS Mode]`): Power-up that upgrades a player's active card to their `Prime` card for the round/match.
 - **Power-up: Respin Both Cards** (`[Spoke 2: VS Mode]`): Played **before reveal** to sacrifice a bad card. Both players lose their originally played card, and both cards are respinned from each player's remaining cards (the card landed on in the respin remains in the deck).
+- **Power-up: Swap Played Cards** (`[Spoke 2: VS Mode]`): Swaps your and your opponent's chosen players for the current round.
