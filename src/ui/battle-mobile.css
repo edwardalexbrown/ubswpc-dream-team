@@ -1049,10 +1049,23 @@ button.bm-draft-styled-btn:active {
   width: 100%;
 }
 
+.bm-draft-styled-btn {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.bm-draft-styled-btn .cl-card-shell {
+  width: 100%;
+  max-width: 162px;
+}
+
 .bm-draft-cl-card {
   width: 100%;
   max-width: 162px;
   height: 224px;
+  box-sizing: border-box;
   padding: 9px 9px 8px;
 }
 

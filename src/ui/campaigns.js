@@ -1164,7 +1164,7 @@ function renderRetroCalendarPhone(run, viewportPreset, actionMode) {
   const btnId = actionMode === "train" ? "btnCampACalTrain" : "btnCampAPlayMatch";
   return `
     <div class="bm-stage-wrap">
-      <div class="bm-phone ca-phone-calendar ca-phone-matchsheet" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
+      <div class="bm-phone ca-phone-calendar" style="--bm-w:${esc(vw)}px;--bm-h:${esc(vh)}px;">
         <div class="ca-cal-week-hdr">Week ${weekNum}</div>
         <div class="ca-cal-rows">${rows.join("")}</div>
         <div class="ca-cal-footer">
