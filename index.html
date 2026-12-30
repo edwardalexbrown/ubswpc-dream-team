@@ -54,6 +54,21 @@
     summary { font-size: 13px; color: #555e68; cursor: pointer; padding: 6px 0; }
     ul { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
     li { margin-bottom: 6px; }
+    .mobile-version-tag {
+      display: none;
+    }
+    @media (max-width: 520px) {
+      .mobile-version-tag {
+        display: block;
+        position: fixed;
+        right: 8px;
+        bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+        font-size: 11px;
+        color: #7b848e;
+        pointer-events: none;
+        user-select: none;
+      }
+    }
   </style>
 </head>
 <body>
@@ -179,5 +194,6 @@
     modeSelect.addEventListener("change", syncMode);
     syncMode();
   </script>
+  <div class="mobile-version-tag" aria-label="Build version">0.1</div>
 </body>
 </html>
